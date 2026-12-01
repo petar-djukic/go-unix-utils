@@ -6,18 +6,15 @@ title: "go-unix-utils Architecture"
 <!-- field: overview -->
 ## Overview
 
-<!-- field: summary -->
-### Summary
-
 go-unix-utils is a pipeline from C-source-derived specifications to verified Go
 binaries. Each utility follows the same four-stage flow: extract, specify, synthesize,
 verify. The synthesis stage is driven by mage-claude-orchestrator, an automated code
 generation system. Specification development is human-guided. A shared pkg/ library
 accumulates common logic as utilities are added.
 
-<!-- field: lifecycle -->
-### Lifecycle
+lifecycle:
 
+```yaml
 For each utility a human operator clones the C source repository, analyzes flags and
 edge cases, and uses the make-work and do-work Claude Code skills to produce two
 specification artifacts: a SRD (numbered requirements and acceptance criteria covering
@@ -30,15 +27,17 @@ refines the SRD and the orchestrator re-generates.
 
 Shared library components (pkg/sys, pkg/format, pkg/testutils) may also have SRDs
 when their requirements are non-trivial and span multiple utilities.
+```
 
-<!-- field: coordination_pattern -->
-### Coordination pattern
+coordination pattern:
 
+```yaml
 The human operator owns the specification phase. The mage-claude-orchestrator owns
 the synthesis and verification phases. Mage targets (magefiles/orchestrator.go)
 expose the boundary between them: the operator calls mage targets to hand off to
 the orchestrator after the spec is ready. The differential testing harness in
 pkg/testutils/ is the shared acceptance criterion for both phases.
+```
 
 <!-- field: interfaces -->
 ## Interfaces
@@ -56,8 +55,8 @@ Specified in docs/interfaces/ifc-events.yaml.
 <!-- field: components -->
 ## Components
 
-<!-- component: Human Operator -->
-### Human Operator
+<!-- component: human-operator -->
+### human-operator
 
 Guides specification development for each utility. Clones the C source, analyzes
 flags and edge cases, and uses the make-work and do-work Claude Code skills to
@@ -73,8 +72,8 @@ requirements warrant it. References: .claude/commands/.
 - do-work skill works through individual specification issues
 - C source analysis via cloned coreutils/moreutils/grep/findutils repositories
 
-<!-- component: Specification Repository -->
-### Specification Repository
+<!-- component: specification-repository -->
+### specification-repository
 
 Holds the formal per-utility SRDs and use cases alongside this documentation suite.
 Serves as the source of truth for synthesis and verification. Shared library
@@ -88,8 +87,8 @@ components (pkg/) may also have SRDs. References: docs/.
 - VISION.yaml and ARCHITECTURE.yaml project-level docs
 - Test suites under docs/specs/test-suites/
 
-<!-- component: cmd/ -->
-### cmd/
+<!-- component: cmd -->
+### cmd
 
 Holds the Go implementation of each utility. Each sub-package compiles to a
 standalone binary and contains its differential tests alongside the implementation.
@@ -106,8 +105,8 @@ excluded (LD_PRELOAD injection not possible in pure Go). References: cmd/.
 - Active roadmap in road-map.yaml for current release and use case status
 - Full catalog in docs/utilities.yaml for difficulty, memory model, and implementation profile of each utility
 
-<!-- component: pkg/sys/ -->
-### pkg/sys/
+<!-- component: pkg-sys -->
+### pkg-sys
 
 Wraps Darwin and Linux syscalls and signal handling. Provides a stable interface
 that cmd/ packages use to avoid platform-specific code in utility implementations.
@@ -123,8 +122,8 @@ standard library does not expose cleanly, belong here. References: pkg/sys/.
 - Process group management (setpgid, killpg) for timeout and xargs -P
 - Process priority (setpriority) for nice and renice
 
-<!-- component: pkg/format/ -->
-### pkg/format/
+<!-- component: pkg-format -->
+### pkg-format
 
 Provides output formatting shared across utilities including table alignment,
 ANSI color output, and human-readable unit conversion (bytes to K/M/G). References: pkg/format/.
@@ -136,8 +135,8 @@ ANSI color output, and human-readable unit conversion (bytes to K/M/G). Referenc
 - ANSI color codes for file types and permissions
 - Human-readable size formatting
 
-<!-- component: pkg/testutils/ -->
-### pkg/testutils/
+<!-- component: pkg-testutils -->
+### pkg-testutils
 
 The differential testing harness. Executes a Go binary and a reference GNU binary
 with the same inputs and compares stdout, stderr, and exit code byte-for-byte or
@@ -151,8 +150,8 @@ with configured normalization. References: pkg/testutils/.
 - Report divergence with the input, expected output, and actual output
 - Support normalization hooks for known acceptable differences (e.g., timestamps)
 
-<!-- component: magefiles/ -->
-### magefiles/
+<!-- component: magefiles -->
+### magefiles
 
 Mage build targets for the project. Wraps build, lint, test, stats, and analyze
 operations. Delegates to the mage-claude-orchestrator library, which drives Claude
@@ -357,30 +356,40 @@ tables in-house is out of scope.
 <!-- field: project_structure -->
 ## Project structure
 
-| path | role |
-| --- | --- |
-| docs/ | Specification and documentation suite (VISION, ARCHITECTURE, SRDs, use cases, test suites) |
-| docs/VISION.md | Project goals, success criteria, risks, and explicit boundaries |
-| docs/ARCHITECTURE.md | Component descriptions, design decisions, and technology choices |
-| docs/utilities.yaml | Full catalog of 123 target utilities with difficulty, memory model, and implementation profiles |
-| docs/road-map.yaml | Release schedule; maps use cases to releases with status |
-| docs/specs/software-requirements/ | Per-utility SRDs; also SRDs for shared pkg/ components |
-| docs/specs/use-cases/ | Per-utility use cases (concrete execution paths through the system) |
-| docs/specs/test-suites/ | Per-use-case test suites with explicit inputs and expected outputs |
-| docs/engineering/ | Engineering guidelines (conventions, practices, patterns above the code) |
-| cmd/ | Go implementation of each utility, one package per utility; grows with road-map.yaml |
-| pkg/sys/ | Darwin and Linux syscall abstractions |
-| pkg/format/ | Shared output formatting (tables, colors, units) |
-| pkg/testutils/ | Differential testing harness |
-| magefiles/ | Mage build targets (build, lint, stats, analyze, credentials) |
-| configuration.yaml | Orchestrator configuration |
-| go.mod | Go module definition (module github.com/petar-djukic/go-unix-utils) |
+docs/ — Specification and documentation suite (VISION, ARCHITECTURE, SRDs, use cases, test suites)
+
+docs/VISION.yaml — Project goals, success criteria, risks, and explicit boundaries
+
+docs/ARCHITECTURE.yaml — Component descriptions, design decisions, and technology choices
+
+docs/utilities.yaml — Full catalog of 123 target utilities with difficulty, memory model, and implementation profiles
+
+docs/road-map.yaml — Release schedule; maps use cases to releases with status
+
+docs/specs/software-requirements/ — Per-utility SRDs; also SRDs for shared pkg/ components
+
+docs/specs/use-cases/ — Per-utility use cases (concrete execution paths through the system)
+
+docs/specs/test-suites/ — Per-use-case test suites with explicit inputs and expected outputs
+
+docs/engineering/ — Engineering guidelines (conventions, practices, patterns above the code)
+
+cmd/ — Go implementation of each utility, one package per utility; grows with road-map.yaml
+
+pkg/sys/ — Darwin and Linux syscall abstractions
+
+pkg/format/ — Shared output formatting (tables, colors, units)
+
+pkg/testutils/ — Differential testing harness
+
+magefiles/ — Mage build targets (build, lint, stats, analyze, credentials)
+
+configuration.yaml — Orchestrator configuration
+
+go.mod — Go module definition (module github.com/petar-djukic/go-unix-utils)
 
 <!-- field: implementation_status -->
 ## Implementation status
-
-<!-- field: current_focus -->
-### Current focus
 
 The working branch contains specifications only. Generated Go code (4,586 LOC across
 22 files) lives at the generation-merged tags from the first pipeline run: Gen A
@@ -394,30 +403,37 @@ means SRD, use case, and test suite exist but code generation has not run yet.
 "pending" means no SRD yet. See road-map.yaml for the active release and
 docs/utilities.yaml for the full catalog.
 
-<!-- field: progress | form: "tree" -->
-### Progress
+pkg/testutils: spec complete (rel01.0), code at generation-merged tags
 
-1. - "pkg/testutils": spec complete (rel01.0), code at generation-merged tags
-1. - "pkg/sys": spec complete (rel02.0), code at generation-merged tags
-1. - "pkg/format": spec complete (rel02.0), code at generation-merged tags
-1. - "cmd/ts": spec complete (rel01.0), code at generation-merged tags
-1. - "cmd/wc": spec complete (rel01.1), code at generation-merged tags
-1. - "cmd/cat": spec complete (rel01.1), code at generation-merged tags
-1. - "cmd/sponge": spec complete (rel01.1), code at generation-merged tags
-1. - "cmd/ls": specs written (rel02.0 core / rel02.1 extended) — SRD, use case, and test suite complete; code generation pending
-1. - "cmd/du": specs written (rel02.0) — SRD, use case, and test suite complete; code generation pending
-1. - "cmd/grep": pending
-1. - "cmd/find": pending
-1. - "cmd/xargs": pending
-1. - "remaining 110 utilities": cataloged in docs/utilities.yaml, not yet scheduled
+pkg/sys: spec complete (rel02.0), code at generation-merged tags
+
+pkg/format: spec complete (rel02.0), code at generation-merged tags
+
+cmd/ts: spec complete (rel01.0), code at generation-merged tags
+
+cmd/wc: spec complete (rel01.1), code at generation-merged tags
+
+cmd/cat: spec complete (rel01.1), code at generation-merged tags
+
+cmd/sponge: spec complete (rel01.1), code at generation-merged tags
+
+cmd/ls: specs written (rel02.0 core / rel02.1 extended) — SRD, use case, and test suite complete; code generation pending
+
+cmd/du: specs written (rel02.0) — SRD, use case, and test suite complete; code generation pending
+
+cmd/grep: pending
+
+cmd/find: pending
+
+cmd/xargs: pending
+
+remaining 110 utilities: cataloged in docs/utilities.yaml, not yet scheduled
 
 <!-- field: related_documents -->
 ## Related documents
 
-| doc | purpose |
-| --- | --- |
-| docs/VISION.md | Project goals, success criteria, risks, and explicit boundaries. |
-| docs/utilities.yaml | Full catalog of 123 target utilities with difficulty and memory model profiles. |
-| docs/road-map.yaml | Release schedule; current release and use case status. |
-| docs/engineering/eng01-spec-extraction.md | Engineering guideline for extracting specifications from C/Perl source. |
-| configuration.yaml | Orchestrator configuration for build, analysis, and generation targets. |
+- go-unix-utils-vision
+- docs/utilities.yaml
+- go-unix-utils-roadmap
+- eng01-spec-extraction
+- configuration.yaml

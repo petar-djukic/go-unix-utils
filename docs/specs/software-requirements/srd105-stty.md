@@ -163,9 +163,3 @@ cmd/stty compiles with no warnings under golangci-lint.
 - [R7.1](#r71)
 - [R7.2](#r72)
 - [R7.3](#r73)
-
-<!-- field: external_contracts | form: "tree" -->
-## External contracts
-
-- imports:
-  1. github.com/petar-djukic/go-unix-utils/pkg/sys

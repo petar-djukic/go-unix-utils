@@ -240,9 +240,3 @@ cmd/dircolors compiles with no warnings under golangci-lint.
 - [R3.3](#r33)
 - [R3.4](#r34)
 - [R3.5](#r35)
-
-<!-- field: external_contracts | form: "tree" -->
-## External contracts
-
-- imports:
-  1. github.com/petar-djukic/go-unix-utils/pkg/sys

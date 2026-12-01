@@ -139,9 +139,3 @@ cmd/test compiles with no warnings under golangci-lint.
 - [R3.2](#r32)
 - [R4.1](#r41)
 - [R4.2](#r42)
-
-<!-- field: external_contracts | form: "tree" -->
-## External contracts
-
-- imports:
-  1. github.com/petar-djukic/go-unix-utils/pkg/sys

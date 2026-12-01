@@ -54,61 +54,6 @@ spec detail the orchestrator needs, how it handles complex flag interactions, an
 whether differential testing catches the gaps. The shared Go library (pkg/) is a
 by-product, not the goal.
 
-<!-- field: construction_sequence -->
-## Construction sequence
-
-<!-- construction_sequence_entry: phase-1 -->
-### phase-1
-
-<!-- field: step -->
-#### Step
-
-Foundation: pipeline infrastructure, first utility (ts), shared pkg/ skeleton.
-
-<!-- field: guidance -->
-#### Guidance
-
-Differential testing harness in pkg/testutils/, pkg/sys/ and pkg/format/ initial implementations, cmd/ts/ with SRD and passing differential tests.
-
-<!-- construction_sequence_entry: phase-2 -->
-### phase-2
-
-<!-- field: step -->
-#### Step
-
-Moreutils: remaining moreutils tools (sponge, vidir, pee, chronic).
-
-<!-- field: guidance -->
-#### Guidance
-
-SRD and Go implementation for sponge, vidir, pee, and chronic. Differential tests for each moreutils utility.
-
-<!-- construction_sequence_entry: phase-3 -->
-### phase-3
-
-<!-- field: step -->
-#### Step
-
-Coreutils: high-complexity coreutils tools (ls, cat, cp, mv, wc, du).
-
-<!-- field: guidance -->
-#### Guidance
-
-SRD and Go implementation for each coreutils utility. Shared formatting and syscall logic promoted to pkg/.
-
-<!-- construction_sequence_entry: phase-4 -->
-### phase-4
-
-<!-- field: step -->
-#### Step
-
-Search Utilities: grep, egrep, fgrep (grep package) and find, xargs (findutils).
-
-<!-- field: guidance -->
-#### Guidance
-
-SRD and Go implementations for all grep and findutils tools. Full differential test coverage for the search utility suite.
-
 <!-- field: success_criteria -->
 ## Success criteria
 

@@ -133,9 +133,3 @@ cmd/ptx compiles with no warnings under golangci-lint.
 - [R4.2](#r42)
 - [R5.1](#r51)
 - [R5.2](#r52)
-
-<!-- field: external_contracts | form: "tree" -->
-## External contracts
-
-- imports:
-  1. github.com/petar-djukic/go-unix-utils/pkg/sys

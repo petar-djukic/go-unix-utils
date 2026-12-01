@@ -19,19 +19,34 @@ command -v yq > /dev/null || { echo "reshape-corpus: yq is required" >&2; exit 1
 # other characters a hyphen, none at either end.
 slug='downcase | sub("[^a-z0-9]+"; "-") | sub("^-+"; "") | sub("-+$"; "")'
 
+# The SRDs' package contracts and dependencies, which sdlc-manager's SRD
+# schema gives no field, become the engineering document
+# eng27-package-contracts: one section per SRD that holds either, its content
+# the YAML it held.
+if [ ! -f "$docs/engineering/eng27-package-contracts.yaml" ] && grep -q -E '^(package_contract|depends_on):' "$docs"/specs/software-requirements/srd*.yaml 2> /dev/null; then
+  yq ea -N '
+    select(has("package_contract") or has("depends_on")) as $s ireduce ([]; . + [{"id": $s.id, "title": $s.title,
+      "held": ($s | with_entries(select(.key == "package_contract" or .key == "depends_on")))}])
+    | {"id": "eng27-package-contracts",
+       "title": "Package contracts",
+       "introduction": "Each SRD'"'"'s package contract, the exported symbols and the imports its package may use, and the packages it depends on. They moved here from the SRDs when the corpus became Markdown, as the SRD schema has no field for them (GH-5693). cobbler'"'"'s analyzer reads them through the YAML view of the corpus.",
+       "sections": [.[] | {"id": (.id | '"$slug"'), "title": .id,
+         "content": ("The package contract of " + .id + ", " + .title + ".\n\n```yaml\n" + (.held | to_yaml | sub("\s+$"; "")) + "\n```")}],
+       "references": ["docs/SPECIFICATIONS.yaml -- The index of the SRDs these contracts belong to"]}
+  ' "$docs"/specs/software-requirements/srd*.yaml > "$docs/engineering/eng27-package-contracts.yaml"
+fi
+
 # SRDs: a requirement item R1.1: {text: ...} is the string itself, and a
 # list inside its text is one paragraph per item, as an item holds prose
 # only, and an operator that opens the text, such as "+ TOKEN", is inline
-# code rather than a list marker; depends_on moves into depends_on_note and package_contract, the
-# package's public surface, into external_contracts, both fields the format
-# declares with any content, in the order it lists them.
+# code rather than a list marker; the package contract and dependencies,
+# kept in eng27, leave the SRD.
 for f in "$docs"/specs/software-requirements/srd*.yaml; do
   [ -e "$f" ] || continue
   yq -i '
     (.requirements[].items[]) |= with_entries(.value |= ((select(tag == "!!map") | .text) // .))
     | (.requirements[].items[]) |= with_entries(.value |= (select(tag == "!!str") | sub("\n[ \t]*- "; "\n\n") | sub("^([-*+]) "; "`$1` ")) // .)
-    | with(select(has("depends_on")); .depends_on_note = .depends_on | del(.depends_on))
-    | with(select(has("package_contract")); .external_contracts = .package_contract | del(.package_contract))
+    | del(.depends_on) | del(.package_contract)
   ' "$f"
 done
 
@@ -99,12 +114,20 @@ if [ -f "$eng24" ]; then
 fi
 
 # VISION: its id is its own, apart from ARCHITECTURE's; a success criterion
-# SC1 takes the declared key form sc1; each implementation phase is a
-# construction_sequence entry, its focus the step and its deliverables the
-# guidance; and its risks, which
-# the vision format has no field for, become the engineering document
-# eng25-risks, one section per risk.
+# SC1 takes the declared key form sc1; and its risks and implementation
+# phases, which sdlc-manager's vision schema has no field for, become the
+# engineering documents eng25-risks and eng28-implementation-phases, one
+# section per risk or phase.
 if [ -f "$docs/VISION.yaml" ]; then
+  if [ "$(yq '.implementation_phases | length' "$docs/VISION.yaml")" -gt 0 ] && [ ! -f "$docs/engineering/eng28-implementation-phases.yaml" ]; then
+    yq '{"id": "eng28-implementation-phases",
+      "title": "Implementation phases",
+      "introduction": "The phases the vision laid out for building go-unix-utils, each with its focus and deliverables. They moved here from VISION when the corpus became Markdown, as the vision schema has no field for them (GH-5693); the road map holds the releases.",
+      "sections": [.implementation_phases[] | {"id": ("phase " + (.phase | tostring) | '"$slug"'), "title": ("Phase " + (.phase | tostring)),
+        "content": ("Focus: " + .focus + "\n\nDeliverables: " + .deliverables)}],
+      "references": ["docs/VISION.yaml -- The vision these phases build toward", "docs/road-map.yaml -- The releases that carry the phases out"]}
+    ' "$docs/VISION.yaml" > "$docs/engineering/eng28-implementation-phases.yaml"
+  fi
   if [ "$(yq '.risks | length' "$docs/VISION.yaml")" -gt 0 ] && [ ! -f "$docs/engineering/eng25-risks.yaml" ]; then
     yq "{
       \"id\": \"eng25-risks\",
@@ -120,13 +143,7 @@ if [ -f "$docs/VISION.yaml" ]; then
   yq -i '
     .id = (if .id == "go-unix-utils" then "go-unix-utils-vision" else .id end)
     | .success_criteria |= with_entries(.key |= downcase)
-    | with(select(has("implementation_phases"));
-        .construction_sequence = [.implementation_phases[] | {"name": ("phase-" + (.phase | tostring)), "step": .focus, "guidance": .deliverables}]
-        | del(.implementation_phases))
-    | with_entries(select(.key == "id" or .key == "title" or .key == "executive_summary" or .key == "problem" or .key == "what_this_does" or .key == "why_we_build_this"))
-      + with_entries(select(.key == "construction_sequence"))
-      + .
-    | del(.risks)
+    | del(.implementation_phases) | del(.risks)
   ' "$docs/VISION.yaml"
 fi
 
@@ -152,8 +169,11 @@ if [ -f "$docs/ARCHITECTURE.yaml" ] && [ "$(yq '(.shared_protocols // []) + (.co
   yq -i 'del(.shared_protocols) | del(.component_dependencies)' "$docs/ARCHITECTURE.yaml"
 fi
 
-# ARCHITECTURE: its id is its own, apart from VISION's; each technology
-# choice is one line per cell; a component's references end its
+# ARCHITECTURE: its id is its own, apart from VISION's; a related document is
+# its id, or its path when it has none; the project structure is one
+# paragraph per path; the overview is its summary, then each other part as
+# a YAML block; the implementation status is its current focus and one
+# paragraph per item of progress; a component's name is a slug; a component's references end its
 # responsibility, as a component declares no references field; each technology
 # choice is one line per cell, as the format prints them as a table; and an
 # interface's spec_file is the sentence of its summary, as an interface holds
@@ -161,6 +181,24 @@ fi
 if [ -f "$docs/ARCHITECTURE.yaml" ]; then
   yq -i '
     .id = (if .id == "go-unix-utils" then "go-unix-utils-architecture" else .id end)
+    | .related_documents[]? |= (if tag == "!!map" then
+        (.doc | tostring) as $d
+        | (if ($d | test("^docs/engineering/eng[^/]*\\.yaml$")) then ($d | sub("^docs/engineering/"; "") | sub("\\.yaml$"; ""))
+           elif $d == "docs/VISION.yaml" then "go-unix-utils-vision"
+           elif $d == "docs/road-map.yaml" then "go-unix-utils-roadmap"
+           elif $d == "docs/ARCHITECTURE.yaml" then "go-unix-utils-architecture"
+           else $d end)
+      else . end)
+    | with(select(.project_structure | tag == "!!seq");
+        .project_structure = ([.project_structure[] | (.path // "" | tostring) + " — " + (.role // .description // "" | tostring)] | join("\n\n")))
+    | .components[]?.name |= ('"$slug"')
+    | with(select(.overview | tag == "!!map");
+        .overview = ((.overview.summary // "" | sub("\\s+$"; ""))
+          + ([.overview | to_entries | .[] | select(.key != "summary")
+              | "\n\n" + (.key | sub("_"; " ")) + ":\n\n```yaml\n" + (.value | to_yaml | sub("\\s+$"; "")) + "\n```"] | join(""))))
+    | with(select(.implementation_status | tag == "!!map");
+        .implementation_status = ((.implementation_status.current_focus // "" | sub("\\s+$"; ""))
+          + ([(.implementation_status.progress // [])[] | "\n\n" + (to_entries | .[0] | .key + ": " + (.value | tostring))] | join(""))))
     | .components[]? |= (with(select(has("references"));
         .responsibility = ((.responsibility // "" | sub("\s+$"; "")) + " References: " + ([.references[] | tostring] | join(", ")) + ".")
         | del(.references)))
@@ -171,13 +209,33 @@ if [ -f "$docs/ARCHITECTURE.yaml" ]; then
   ' "$docs/ARCHITECTURE.yaml"
 fi
 
-# SPECIFICATIONS: the traceability diagram, a Mermaid block, ends its
+# SPECIFICATIONS: the SRD to use case mapping, which the specifications
+# schema has no field for, becomes the engineering document
+# eng29-srd-use-case-traceability, one table; a roadmap summary entry
+# takes its release's status from the road map, the tracking database, as the
+# summary's own had gone stale, and spec_complete is specified; the coverage notes are one coverage gap entry;
+# the traceability diagram, a Mermaid block, ends its
 # overview, as the format declares no field of its own for it; and it gains
 # the indexes the format requires, in the order it lists them: the
 # foundation documents, and no config formats or semantic models.
 if [ -f "$docs/SPECIFICATIONS.yaml" ]; then
-  yq -i '
-    with(select(has("traceability_diagram"));
+  if [ "$(yq '.srd_to_use_case_mapping | length' "$docs/SPECIFICATIONS.yaml")" -gt 0 ] && [ ! -f "$docs/engineering/eng29-srd-use-case-traceability.yaml" ]; then
+    yq '{"id": "eng29-srd-use-case-traceability",
+      "title": "SRD to use case traceability",
+      "introduction": "Which SRD each use case exercises, why the use case needs it, and how far the use case covers it. This table moved here from SPECIFICATIONS when the corpus became Markdown, as the specifications schema has no field for it (GH-5693).",
+      "sections": [{"id": "mapping", "title": "Mapping",
+        "content": ("| Use case | SRD | Why required | Coverage |\n| --- | --- | --- | --- |\n"
+          + ([.srd_to_use_case_mapping[] | "| " + ([.use_case, .srd, .why_required, .coverage] | map(. // "" | tostring | sub("\\s*\\n\\s*"; " ") | sub("\\|"; "/") | sub("\\s+$"; "")) | join(" | ")) + " |"] | join("\n")))}],
+      "references": ["docs/SPECIFICATIONS.yaml -- The index of SRDs, use cases, and test suites this table traces"]}
+    ' "$docs/SPECIFICATIONS.yaml" > "$docs/engineering/eng29-srd-use-case-traceability.yaml"
+  fi
+  RM="$docs/road-map.yaml" yq -i '
+    del(.srd_to_use_case_mapping)
+    | .roadmap_summary[]? |= (.version as $v | .status as $own
+        | .status = ([load(strenv(RM)).releases[] | select(.version == $v or ("rel" + .version) == $v) | .status] | .[0] // $own))
+    | .roadmap_summary[]?.status |= (if . == "spec_complete" then "specified" else . end)
+    | with(select(.coverage_gaps | tag == "!!str"); .coverage_gaps = [{"id": "coverage-notes", "gap": .coverage_gaps}])
+    | with(select(has("traceability_diagram"));
       .overview = ((.overview // "" | sub("\s+$"; "")) + "\n\n" + (.traceability_diagram | sub("\s+$"; "")) + "\n")
       | del(.traceability_diagram))
     | if has("foundation_document_index") then . else

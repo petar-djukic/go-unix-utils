@@ -90,9 +90,3 @@ cmd/pee compiles with no warnings under golangci-lint.
 - [R1.3](#r13)
 - [R2.1](#r21)
 - [R2.2](#r22)
-
-<!-- field: external_contracts | form: "tree" -->
-## External contracts
-
-- imports:
-  1. github.com/petar-djukic/go-unix-utils/pkg/sys
