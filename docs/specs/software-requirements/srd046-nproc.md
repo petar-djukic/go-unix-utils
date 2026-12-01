@@ -1,6 +1,7 @@
 ---
 id: srd046-nproc
 title: "cmd/nproc: Print Number of Available Processing Units"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

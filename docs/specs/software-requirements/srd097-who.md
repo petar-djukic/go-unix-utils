@@ -1,6 +1,7 @@
 ---
 id: srd097-who
 title: "cmd/who: Show Who Is Logged On"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

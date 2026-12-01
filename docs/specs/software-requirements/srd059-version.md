@@ -1,6 +1,7 @@
 ---
 id: srd059-version
 title: "cmd/version: Version Identity Binary"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

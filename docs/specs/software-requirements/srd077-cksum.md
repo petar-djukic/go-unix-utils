@@ -1,6 +1,7 @@
 ---
 id: srd077-cksum
 title: "cmd/cksum: Print CRC Checksum and Byte Count"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

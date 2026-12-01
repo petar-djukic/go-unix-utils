@@ -1,6 +1,7 @@
 ---
 id: srd038-unlink
 title: "cmd/unlink: Remove a Single File"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

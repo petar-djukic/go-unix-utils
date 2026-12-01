@@ -1,6 +1,7 @@
 ---
 id: srd004-ts
 title: "cmd/ts: Timestamp Stdin Lines"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd009-du
 title: "cmd/du: Recursive Directory Disk Usage"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

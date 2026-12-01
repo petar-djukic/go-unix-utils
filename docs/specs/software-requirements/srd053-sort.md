@@ -1,6 +1,7 @@
 ---
 id: srd053-sort
 title: "cmd/sort: Sort Lines of Text Files"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

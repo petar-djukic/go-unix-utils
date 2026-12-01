@@ -1,6 +1,7 @@
 ---
 id: srd023-fold
 title: "cmd/fold: Wrap Long Lines to a Specified Width"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

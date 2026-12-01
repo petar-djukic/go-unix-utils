@@ -1,6 +1,7 @@
 ---
 id: srd076-b2sum
 title: "cmd/b2sum: Compute and Check BLAKE2 Message Digests"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

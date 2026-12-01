@@ -1,6 +1,7 @@
 ---
 id: srd026-cut
 title: "cmd/cut: Remove Sections from Lines"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

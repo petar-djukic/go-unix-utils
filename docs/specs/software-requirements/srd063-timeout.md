@@ -1,6 +1,7 @@
 ---
 id: srd063-timeout
 title: "cmd/timeout: Run a Command with a Time Limit"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

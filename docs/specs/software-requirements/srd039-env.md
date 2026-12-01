@@ -1,6 +1,7 @@
 ---
 id: srd039-env
 title: "cmd/env: Run a Command in a Modified Environment"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

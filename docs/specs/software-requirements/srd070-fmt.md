@@ -1,6 +1,7 @@
 ---
 id: srd070-fmt
 title: "cmd/fmt: Simple Text Formatter"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

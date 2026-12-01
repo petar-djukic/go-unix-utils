@@ -1,6 +1,7 @@
 ---
 id: srd019-seq
 title: "cmd/seq: Print a Sequence of Numbers"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

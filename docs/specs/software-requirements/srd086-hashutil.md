@@ -1,6 +1,7 @@
 ---
 id: srd086-hashutil
 title: "pkg/hashutil: Shared Hash Output and Verification Library"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

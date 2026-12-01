@@ -1,6 +1,7 @@
 ---
 id: srd081-basenc
 title: "cmd/basenc: Encode and Decode with Multiple Alphabets"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

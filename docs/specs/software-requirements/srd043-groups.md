@@ -1,6 +1,7 @@
 ---
 id: srd043-groups
 title: "cmd/groups: Print Group Memberships"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd055-tail
 title: "cmd/tail: Print the Last Lines or Bytes of Files"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

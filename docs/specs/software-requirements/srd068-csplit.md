@@ -1,6 +1,7 @@
 ---
 id: srd068-csplit
 title: "cmd/csplit: Split a File into Context-Determined Pieces"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

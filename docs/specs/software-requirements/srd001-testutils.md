@@ -1,6 +1,7 @@
 ---
 id: srd001-testutils
 title: "pkg/testutils: Differential Testing Harness"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

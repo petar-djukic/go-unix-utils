@@ -1,6 +1,7 @@
 ---
 id: srd114-vidir
 title: "cmd/vidir: Edit a Directory in a Text Editor"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

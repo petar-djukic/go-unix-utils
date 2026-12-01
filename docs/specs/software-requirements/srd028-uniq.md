@@ -1,6 +1,7 @@
 ---
 id: srd028-uniq
 title: "cmd/uniq: Report or Filter Adjacent Duplicate Lines"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

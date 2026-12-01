@@ -1,6 +1,7 @@
 ---
 id: srd047-hostname
 title: "cmd/hostname: Print System Hostname"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

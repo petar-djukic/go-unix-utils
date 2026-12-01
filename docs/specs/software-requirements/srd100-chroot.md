@@ -1,6 +1,7 @@
 ---
 id: srd100-chroot
 title: "cmd/chroot: Run a Command with a Different Root Directory"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

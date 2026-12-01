@@ -1,6 +1,7 @@
 ---
 id: srd040-printenv
 title: "cmd/printenv: Print Environment Variables"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

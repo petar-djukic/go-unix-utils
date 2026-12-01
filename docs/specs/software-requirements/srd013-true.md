@@ -1,6 +1,7 @@
 ---
 id: srd013-true
 title: "cmd/true: Exit Successfully"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

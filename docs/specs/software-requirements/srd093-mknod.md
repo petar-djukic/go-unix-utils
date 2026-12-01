@@ -1,6 +1,7 @@
 ---
 id: srd093-mknod
 title: "cmd/mknod: Make Block or Character Special Files"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

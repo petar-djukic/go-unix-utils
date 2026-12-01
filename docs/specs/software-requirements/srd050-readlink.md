@@ -1,6 +1,7 @@
 ---
 id: srd050-readlink
 title: "cmd/readlink: Print Symlink Target or Canonical Path"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

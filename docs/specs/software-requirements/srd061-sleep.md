@@ -1,6 +1,7 @@
 ---
 id: srd061-sleep
 title: "cmd/sleep: Pause for a Specified Duration"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

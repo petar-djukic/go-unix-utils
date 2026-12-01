@@ -1,6 +1,7 @@
 ---
 id: srd078-sum
 title: "cmd/sum: Checksum and Count Blocks in a File"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

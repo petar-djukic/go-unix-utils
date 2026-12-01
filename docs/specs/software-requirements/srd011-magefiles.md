@@ -1,6 +1,7 @@
 ---
 id: srd011-magefiles
 title: "magefiles: Build Lifecycle Targets (scaffold-provided)"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

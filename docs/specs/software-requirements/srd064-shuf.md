@@ -1,6 +1,7 @@
 ---
 id: srd064-shuf
 title: "cmd/shuf: Shuffle Lines Randomly"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

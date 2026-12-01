@@ -1,6 +1,7 @@
 ---
 id: srd110-pr
 title: "cmd/pr: Paginate or Columnate Files for Printing"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

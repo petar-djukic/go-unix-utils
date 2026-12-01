@@ -1,6 +1,7 @@
 ---
 id: srd082-stat
 title: "cmd/stat: Display File Status"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

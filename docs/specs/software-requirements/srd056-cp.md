@@ -1,6 +1,7 @@
 ---
 id: srd056-cp
 title: "cmd/cp: Copy Files and Directories"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

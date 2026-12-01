@@ -1,6 +1,7 @@
 ---
 id: srd074-sha224sum
 title: "cmd/sha224sum: Compute and Check SHA-224 Message Digests"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

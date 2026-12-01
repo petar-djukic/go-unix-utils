@@ -1,6 +1,7 @@
 ---
 id: srd111-ptx
 title: "cmd/ptx: Produce a Permuted Index"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

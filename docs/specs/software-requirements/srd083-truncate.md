@@ -1,6 +1,7 @@
 ---
 id: srd083-truncate
 title: "cmd/truncate: Shrink or Extend File Size"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

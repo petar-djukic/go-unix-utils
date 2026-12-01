@@ -1,6 +1,7 @@
 ---
 id: srd109-dircolors
 title: "cmd/dircolors: Color Setup for ls"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

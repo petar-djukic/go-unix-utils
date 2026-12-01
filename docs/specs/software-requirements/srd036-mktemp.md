@@ -1,6 +1,7 @@
 ---
 id: srd036-mktemp
 title: "cmd/mktemp: Create Temporary Files or Directories"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

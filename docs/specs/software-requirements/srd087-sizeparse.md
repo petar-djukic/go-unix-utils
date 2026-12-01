@@ -1,6 +1,7 @@
 ---
 id: srd087-sizeparse
 title: "pkg/sizeparse: Size String Parser with Unit Suffixes"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

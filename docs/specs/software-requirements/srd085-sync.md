@@ -1,6 +1,7 @@
 ---
 id: srd085-sync
 title: "cmd/sync: Synchronize Cached Writes to Persistent Storage"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

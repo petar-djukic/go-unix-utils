@@ -1,6 +1,7 @@
 ---
 id: srd041-id
 title: "cmd/id: Print User and Group Information"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

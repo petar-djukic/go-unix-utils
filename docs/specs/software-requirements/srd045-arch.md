@@ -1,6 +1,7 @@
 ---
 id: srd045-arch
 title: "cmd/arch: Print Machine Hardware Name"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd016-dirname
 title: "cmd/dirname: Strip Last Component from File Paths"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

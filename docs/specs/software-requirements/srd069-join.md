@@ -1,6 +1,7 @@
 ---
 id: srd069-join
 title: "cmd/join: Join Lines of Two Files on a Common Field"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

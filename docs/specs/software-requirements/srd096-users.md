@@ -1,6 +1,7 @@
 ---
 id: srd096-users
 title: "cmd/users: Print Login Names of Currently Logged-In Users"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

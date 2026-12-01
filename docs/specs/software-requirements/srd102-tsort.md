@@ -1,6 +1,7 @@
 ---
 id: srd102-tsort
 title: "cmd/tsort: Topological Sort"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

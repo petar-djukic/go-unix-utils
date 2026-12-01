@@ -1,6 +1,7 @@
 ---
 id: srd062-touch
 title: "cmd/touch: Create Files and Update Timestamps"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

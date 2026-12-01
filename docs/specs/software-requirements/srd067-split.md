@@ -1,6 +1,7 @@
 ---
 id: srd067-split
 title: "cmd/split: Split a File into Pieces"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

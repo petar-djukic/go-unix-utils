@@ -1,6 +1,7 @@
 ---
 id: srd065-factor
 title: "cmd/factor: Prime Factorization"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

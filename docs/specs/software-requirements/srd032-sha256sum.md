@@ -1,6 +1,7 @@
 ---
 id: srd032-sha256sum
 title: "cmd/sha256sum: Compute and Check SHA-256 Message Digests"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

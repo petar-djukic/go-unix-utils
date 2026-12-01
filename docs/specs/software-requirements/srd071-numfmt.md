@@ -1,6 +1,7 @@
 ---
 id: srd071-numfmt
 title: "cmd/numfmt: Convert Numbers from/to Human-Readable Strings"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

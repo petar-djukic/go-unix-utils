@@ -1,6 +1,7 @@
 ---
 id: srd108-vdir
 title: "cmd/vdir: List Directory Contents Verbosely"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

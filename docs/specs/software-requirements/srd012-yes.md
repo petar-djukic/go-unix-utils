@@ -1,6 +1,7 @@
 ---
 id: srd012-yes
 title: "cmd/yes: Repeatedly Output a String"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

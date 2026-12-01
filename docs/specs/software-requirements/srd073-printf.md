@@ -1,6 +1,7 @@
 ---
 id: srd073-printf
 title: "cmd/printf: Format and Print Data"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

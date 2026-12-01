@@ -1,6 +1,7 @@
 ---
 id: srd058-rm
 title: "cmd/rm: Remove Files or Directories"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

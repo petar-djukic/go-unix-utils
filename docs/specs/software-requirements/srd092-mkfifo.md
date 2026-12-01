@@ -1,6 +1,7 @@
 ---
 id: srd092-mkfifo
 title: "cmd/mkfifo: Make FIFOs (Named Pipes)"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->
