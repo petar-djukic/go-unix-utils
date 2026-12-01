@@ -10,10 +10,14 @@ word files each one; admission puts it in the active sprint's milestone. A
 story that an issue already implements, open or closed, is skipped, so a
 second run files nothing.
 
+The issues go to the repository the checkout's origin names (`git remote
+get-url origin`), so a clone of a build repository files into that one;
+`--project owner/name` overrides it.
+
 Run it from the main checkout, on main, after the stories have merged, with a
 token that can write the repository:
 
-    GH_TOKEN=$(gh auth token --user petar-djukic) python3 scripts/file-story-issues.py [--dry-run] [--limit N]
+    GH_TOKEN=$(gh auth token --user petar-djukic) python3 scripts/file-story-issues.py [--dry-run] [--limit N] [--project owner/name]
 """
 
 import argparse
@@ -24,7 +28,6 @@ import re
 import subprocess
 import tempfile
 
-PROJECT = "petar-djukic/go-unix-utils"
 ROOT = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
 WORD = ["agent-kernel", "--profile", ".sdlc-manager/agents/issue-file/profile.yaml",
         "--core-root", ".sdlc-manager/agent-core", "--directory", "."]
@@ -77,8 +80,17 @@ def body(s):
     return "\n".join(lines) + "\n"
 
 
-def implemented():
-    out = subprocess.check_output(["gh", "issue", "list", "-R", PROJECT, "--state", "all", "--limit", "2000",
+def origin_project():
+    """owner/name from the checkout's origin, an https or ssh GitHub URL."""
+    url = subprocess.check_output(["git", "remote", "get-url", "origin"], cwd=ROOT, text=True).strip()
+    m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    if not m:
+        raise SystemExit("origin %r names no GitHub repository; pass --project owner/name" % url)
+    return m.group(1)
+
+
+def implemented(project):
+    out = subprocess.check_output(["gh", "issue", "list", "-R", project, "--state", "all", "--limit", "2000",
                                    "--search", "Implements in:body", "--json", "number,body"], text=True)
     done = {}
     for issue in json.loads(out):
@@ -91,17 +103,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="print each request and file nothing")
     ap.add_argument("--limit", type=int, default=0, help="file at most N issues")
+    ap.add_argument("--project", default="", help="owner/name to file into; default the origin's")
     args = ap.parse_args()
+    project = args.project or origin_project()
     os.chdir(ROOT)
     stories = sorted((story(p) for p in glob.glob("docs/specs/stories/st*.md")), key=lambda s: s["rank"])
-    done = {} if args.dry_run else implemented()
+    done = {} if args.dry_run else implemented(project)
     filed = 0
     for s in stories:
         if s["id"] in done:
             continue
         if args.limit and filed >= args.limit:
             break
-        request = {"project": PROJECT, "title": s["title"], "body": body(s)}
+        request = {"project": project, "title": s["title"], "body": body(s)}
         if s["spec"]:
             request["path"] = ["docs/specs/software-requirements", "docs/specs/use-cases", "docs/specs/test-suites"]
         else:
