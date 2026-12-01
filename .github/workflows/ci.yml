@@ -1,0 +1,54 @@
+# The merge checks of control/policy.yaml, run on every pull request and on
+# each push to main, against Homebrew's GNU coreutils and moreutils so the
+# differential tests compare rather than skip (GH-5697).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: GNU reference binaries
+        run: brew install coreutils moreutils
+      - name: build
+        run: go build ./...
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test ./...
+
+  # The sdlc-manager check. agent-kernel's release is in a private repository,
+  # so the job runs only when the secret AGENT_KERNEL_TOKEN can read it.
+  check:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.AGENT_KERNEL_TOKEN }}
+      AGENT_KERNEL_VERSION: v0.20261127.0
+    steps:
+      - name: Without the token
+        if: env.GH_TOKEN == ''
+        run: echo "AGENT_KERNEL_TOKEN is not set, so the check is skipped."
+      - uses: actions/checkout@v4
+        if: env.GH_TOKEN != ''
+        with:
+          fetch-depth: 0
+      - name: Install agent-kernel
+        if: env.GH_TOKEN != ''
+        run: |
+          gh api repos/mesh-intelligence/air-apparent/contents/install.sh -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/ak-install.sh"
+          sh "$RUNNER_TEMP/ak-install.sh" "$AGENT_KERNEL_VERSION"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: check
+        if: env.GH_TOKEN != ''
+        run: agent-kernel --profile .sdlc-manager/agents/check/profile.yaml --core-root .sdlc-manager/agent-core --directory .
