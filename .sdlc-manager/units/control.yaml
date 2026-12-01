@@ -1,0 +1,256 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The program's control files as admission and filing read them (st012,
+# tpm ARCHITECTURE decisions 8 and 9): control/labels.yaml, control/policy.yaml,
+# control/trackers.yaml's program group, and the subsystem SRDs under docs/specs/software-requirements, read with yq
+# from the checkout of the program's system repository. It replaces the Go
+# words' LoadPolicy and LoadSubsystems, which read the Markdown files through
+# the tracker.
+#
+# The control checkout is the request's control, else the control (and
+# control_ref) .sdlc-manager.yaml names, else the run's checkout when it holds
+# control/trackers, else the one sibling checkout that does, as the Go words
+# find the system repository beside a checkout, else the system repository's
+# checkout at its group path, ../../<owner>/<name>, or, for a checkout laid
+# out by group (its folder's parent named for its origin's owner), the one
+# checkout under ../../*/* that holds control/trackers (GH-159). A run whose
+# .sdlc-manager.yaml names the system repository and finds none is refused;
+# otherwise, with none found, the defaults srd001 fixes apply and no
+# component is read. A ref reads every file at that
+# ref with git show; none reads the working tree. A control file in Markdown
+# is refused, since reading it as absent would apply the defaults in its
+# place; a subsystem SRD in Markdown reads through the corpus unit's view
+# (st004, ARCHITECTURE decision 17), and one held in both forms is refused.
+#
+# A machine labels the step control; it reads the step labelled request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-control
+imports:
+  - control-types.yaml
+tools:
+  - name: read_control
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        refuse() { echo "$*"; exit 1; }
+        arg() { if [ "$1" = "-" ]; then echo ""; else echo "$1"; fi; }
+        control=$(arg "$1")
+        ref=$(arg "$2")
+        system=$(arg "$3")
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        top=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
+        # The run's .sdlc-manager.yaml may name the control checkout and its
+        # ref, as a member taking sdlc-manager names the program's YAML
+        # control during the roll, and names the program's system repository
+        # as owner/name (GH-159). The request's control and ref win.
+        want=$system
+        declared=
+        settings=$top/.sdlc-manager.yaml
+        if [ -f "$settings" ]; then
+          if [ -z "$control" ]; then
+            control=$(yq -r '.control // ""' "$settings") || refuse "$settings does not parse as YAML"
+            if [ -n "$control" ] && [ -z "$ref" ]; then
+              ref=$(yq -r '.control_ref // ""' "$settings") || refuse "$settings does not parse as YAML"
+            fi
+            case "$control" in
+              "") ;;
+              "~/"*) control=$HOME/$(printf '%s' "$control" | sed 's#^~/##') ;;
+              /*) ;;
+              *) control=$top/$control ;;
+            esac
+          fi
+          declared=$(yq -r '.system // ""' "$settings") || refuse "$settings does not parse as YAML"
+          [ -n "$want" ] || want=$declared
+        fi
+        if [ -n "$want" ] && ! printf '%s' "$want" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; then
+          refuse "the program's system repository $want is not owner/name"
+        fi
+        # One per repository: a worktree of the system repository is the same
+        # repository as its main checkout, which wins.
+        collect() {
+          [ -f "$1" ] || return 0
+          d=$(cd "$(dirname "$1")/.." && pwd -P)
+          common=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo "$d")
+          main=1
+          [ -d "$d/.git" ] || main=2
+          printf '%s\t%s\t%s\n' "$common" "$main" "$d" >> "$work/found"
+        }
+        pick() {
+          sort -u "$work/found" | sort -t "$(printf '\t')" -k1,1 -k2,2n | awk -F '\t' '!seen[$1]++ {print $3}' > "$work/repos"
+          n=$(wc -l < "$work/repos" | tr -d ' ')
+          if [ "$n" -gt 1 ]; then
+            refuse "several $1 checkouts hold control/trackers ($(tr '\n' ' ' < "$work/repos" | sed 's/ $//')); name the program's system checkout as control, or its repository as system in .sdlc-manager.yaml"
+          fi
+          control=$(cat "$work/repos")
+        }
+        if [ -z "$control" ]; then
+          if [ -f "$top/control/trackers.yaml" ] || [ -f "$top/control/trackers.md" ]; then
+            control=$top
+          else
+            : > "$work/found"
+            for t in "$top"/../*/control/trackers.yaml "$top"/../*/control/trackers.md; do collect "$t"; done
+            pick sibling
+            # The checkouts skill lays each repository at its group path, so
+            # the system checkout of a member in another group is at
+            # ../../<owner>/<name> (GH-159).
+            if [ -z "$control" ] && [ -n "$want" ]; then
+              d=$top/../../$want
+              if [ -f "$d/control/trackers.yaml" ] || [ -f "$d/control/trackers.md" ]; then control=$(cd "$d" && pwd -P); fi
+            fi
+            # Only a checkout laid out by group, whose folder's parent is
+            # named for its origin's owner, looks across the groups.
+            self=$(git -C "$top" config --get remote.origin.url 2>/dev/null | sed -E 's#^.*github\.com[:/]##; s#\.git$##' || true)
+            if [ -z "$control" ] && [ -n "$self" ] && [ "$(printf '%s' "$self" | cut -d/ -f1)" = "$(basename "$(dirname "$top")")" ]; then
+              : > "$work/found"
+              for t in "$top"/../../*/*/control/trackers.yaml "$top"/../../*/*/control/trackers.md; do collect "$t"; done
+              pick group
+            fi
+            # A member whose .sdlc-manager.yaml names its program does not run
+            # on the defaults; a request naming one still finds none.
+            if [ -z "$control" ] && [ -n "$declared" ]; then
+              refuse "no checkout of the program's system repository $declared holds control/trackers beside $top or at its group path ../../$declared; lay it down with the checkouts skill, or name its checkout as control in the request or .sdlc-manager.yaml"
+            fi
+          fi
+        fi
+        origin=
+        if [ -n "$control" ]; then
+          [ -d "$control" ] || refuse "control $control is no directory; name the checkout of the program's system repository"
+          origin=$(git -C "$control" config --get remote.origin.url 2>/dev/null || true)
+          if [ -n "$ref" ]; then
+            git -C "$control" rev-parse --verify -q "$ref^{commit}" > /dev/null || refuse "$control has no ref $ref"
+          fi
+        fi
+        have() {
+          if [ -n "$ref" ]; then git -C "$control" cat-file -e "$ref:$1" 2> /dev/null; else [ -f "$control/$1" ]; fi
+        }
+        show() {
+          if [ -n "$ref" ]; then git -C "$control" show "$ref:$1"; else cat "$control/$1"; fi
+        }
+        srds() {
+          if [ -n "$ref" ]; then
+            git -C "$control" ls-tree --name-only "$ref" docs/specs/software-requirements/ 2> /dev/null || true
+          elif [ -d "$control/docs/specs/software-requirements" ]; then
+            (cd "$control" && ls docs/specs/software-requirements/* 2> /dev/null) || true
+          fi
+        }
+        for f in labels policy trackers; do
+          echo null > "$work/$f.json"
+          [ -n "$control" ] || continue
+          if have "control/$f.yaml"; then
+            show "control/$f.yaml" | yq -o=json -I=0 '.' > "$work/$f.json" || refuse "control/$f.yaml in $control does not parse as YAML"
+          elif have "control/$f.md"; then
+            refuse "control/$f.md in $control is Markdown; convert it to control/$f.yaml with mage convert"
+          fi
+        done
+        : > "$work/srds.json"
+        if [ -n "$control" ]; then
+          srds | LC_ALL=C sort > "$work/srd-paths"
+          # A subsystem SRD is Markdown with marker tags, else YAML, never both
+          # (st004, ARCHITECTURE decision 17). The Markdown ones read through
+          # the corpus unit's view, the engine's format parser, run only when
+          # one exists.
+          sed -n -E 's/[.](md|yaml)$//p' "$work/srd-paths" | sort | uniq -d > "$work/twice"
+          if [ -s "$work/twice" ]; then
+            refuse "$(head -n 1 "$work/twice") in $control is held both as Markdown and as YAML; keep one of the two"
+          fi
+          if grep -q '/srd[^/]*[.]md$' "$work/srd-paths"; then
+            agents=$(printenv SDLC_MANAGER_AGENTS || true)
+            if [ -z "$agents" ]; then
+              for d in "$top/.sdlc-manager/agents" "$top/plugin/agents"; do
+                if [ -f "$d/corpus-view/profile.yaml" ]; then agents=$d; break; fi
+              done
+            fi
+            [ -n "$agents" ] && [ -f "$agents/corpus-view/profile.yaml" ] || refuse "the subsystem SRDs in $control are Markdown, and no corpus-view profile is vendored here to read them; take the release that reads Markdown with the upgrade"
+            command -v agent-kernel > /dev/null || refuse "the subsystem SRDs in $control are Markdown, and agent-kernel is not on PATH to read them"
+            jq -n -c --arg dir "$control" --arg ref "$ref" --arg out "$work/view" --arg agents "$agents" \
+              '{dir: $dir, ref: $ref, paths: ["docs/specs/software-requirements"], out: $out, profiles: $agents}' > "$work/view.json"
+            if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$top" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err"; then
+              refuse "the subsystem SRDs in $control do not read: $(jq -r '.refused // [] | join("; ")' "$work/view.out" 2> /dev/null || head -c 400 "$work/view.out")"
+            fi
+          fi
+          while IFS= read -r p; do
+            case "$p" in */srd*.yaml | */srd*.md) ;; *) continue ;; esac
+            case "$p" in
+              *.yaml) show "$p" ;;
+              *) cat "$work/view/$(printf '%s' "$p" | sed 's/[.]md$/.yaml/')" ;;
+            esac | yq -o=json -I=0 '{"id": (.id // ""), "owner": (.context.owner // ""), "scrum": (.context.scrum_repository // ""), "initiative": (.context.initiative // ""), "components": [(.implementation_targets // [])[] | {"name": (.name // ""), "repository": (.repository // ""), "path": (.path // "")}]}' >> "$work/srds.json" 2> /dev/null || true
+          done < "$work/srd-paths"
+        fi
+        jq -n --compact-output --arg control "$control" --arg ref "$ref" --arg system "$system" --arg origin "$origin" \
+          --slurpfile labels "$work/labels.json" --slurpfile policy "$work/policy.json" --slurpfile trackers "$work/trackers.json" --slurpfile srds "$work/srds.json" '
+          def project_path:
+            sub("/$"; "") | sub("\\.git$"; "")
+            | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+              elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+              else . end
+            | gsub("^/+|/+$"; "");
+          def names($axis; $default):
+            ([($labels[0].axes[$axis].values // [])[]? | .name // "" | tostring]) as $v
+            | if ($v | length) > 0 then $v else $default end;
+          def canonical_types:
+            map(if . == "epic" then "tracking" else . end)
+            | reduce .[] as $t ([]; if any(.[]; . == $t) then . else . + [$t] end);
+          ($policy[0].admission // {}) as $a
+          | [$srds[] | select(.owner != "" and (.components | length) > 0)] as $subs
+          | {
+              control: $control,
+              ref: $ref,
+              system: (if $system != "" then $system elif $origin != "" then ($origin | project_path) else "" end),
+              group: ($trackers[0].group // "" | tostring),
+              planes: names("plane"; ["management", "control", "data"]),
+              types: (names("type"; ["tracking", "sprint", "recurring"]) | canonical_types),
+              kinds: names("kind"; ["build", "experiment", "research", "spec", "review", "consume", "handoff", "release", "defect", "request", "question"]),
+              require_ac: (if $a.require_acceptance_criteria == false then [] else ["build", "experiment", "research", "spec"] end),
+              rules: (if ($a.rules | type) == "array" then [$a.rules[] | tostring] else null end),
+              require_milestone: (if ($a.require_milestone | type) == "boolean" then $a.require_milestone else true end),
+              management_filers: ($a.management_filers | if type == "array" then map(tostring) elif type == "string" then [.] else [] end),
+              triage_label: "needs-triage",
+              components_read: ($control != ""),
+              components: [$subs[].components[].name],
+              subsystems: $subs
+            }'
+      - read-control
+    argv:
+      - {field: control, positional: true, position: 1, source: $from(request).control, optional: true, default: "-"}
+      - {field: ref, positional: true, position: 2, source: $from(request).ref, optional: true, default: "-"}
+      - {field: system, positional: true, position: 3, source: $from(request).system, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: Read the program's label axes, admission policy, and subsystem SRDs from its system checkout, the defaults where a file is absent, refusing a Markdown control file or a checkout that is not there.
+    signature:
+      input: builtin.Message<sdlc-manager-control-types.ControlInput>
+      emits:
+        - {signal: ControlRead, message: builtin.Message<sdlc-manager-control-types.Control>}
+        - {signal: ControlRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ControlRead, parse: json}
+      - {exit: 1, signal: ControlRefused}
+      - {default: CommandError}
+    output:
+      description: The policy, label values, and subsystems admission and filing apply.
+    side_effects:
+      - kind: none
+        target: control files
+        description: Reads the control checkout's files; nothing is written.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: ControlRefused
+        condition: the control checkout is not a directory, has no such ref, is ambiguous among siblings, holds a control file in Markdown, holds a subsystem SRD in both forms or one whose Markdown does not read
+        message_shape: <the reason and its fix>
+        state_after_failure: nothing was read or written
+      - signal: CommandError
+        condition: sh, git, yq, or jq cannot run
+        message_shape: 'read_control: <error>'
+        state_after_failure: nothing was read or written

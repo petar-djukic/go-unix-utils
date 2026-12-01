@@ -1,0 +1,87 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The add-worktree word as a machine template (st009 R1.2; srd064): it
+# starts in Place, awaiting worktree_place, which the word before it runs on
+# leaving with the label place. It opens the issue's sibling worktree on its
+# branch, or reuses the one at the path, and reaches Added on the transition
+# that runs next_action, whose output is the run's report. NotAdded is a
+# worktree git would not add or check out, which a re-run finishes. It reads
+# the label branch the claim publishes, and publishes place.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-add-worktree-machine
+purpose: |-
+  The worktree word: it opens the sibling worktree for the branch beside
+  the checkout, or reuses one already there, with the branch checked out
+  and a git-crypt key linked where the repository has one.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Added; empty runs none.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Place
+states:
+- {name: Place, meaning: worktree_place reads where the worktree goes.}
+- {name: Absent, meaning: worktree_absent asks whether one is there.}
+- {name: Fetch, meaning: worktree_fetch fetches the branch.}
+- {name: Local, meaning: worktree_local asks whether the checkout has the branch.}
+- {name: Add, meaning: 'worktree_add or worktree_add_tracking adds the worktree, its files not yet checked out.'}
+- {name: Key, meaning: 'worktree_key links the repository''s git-crypt key where it has one.'}
+- {name: Checkout, meaning: 'worktree_checkout checks the worktree''s files out.'}
+- name: Added
+  run_status: succeeded
+  meaning: |
+    Final. The worktree is beside the checkout on the branch, added now or
+    already there; the host maps it to what follows.
+- name: NotAdded
+  run_status: failed
+  meaning: |
+    Final. git would not add the worktree or check it out, and the signal
+    says which; the claim and the branch stand, and a re-run finishes it.
+- {name: Failed, run_status: failed, meaning: Final. The run failed outside the word.}
+terminal_states:
+- Added
+- NotAdded
+- Failed
+signals:
+- {name: Placed, trigger: 'The worktree''s place is read.'}
+- {name: NotACheckout, trigger: The run is in no git checkout.}
+- {name: WorktreeAbsent, trigger: Nothing is at the path.}
+- {name: WorktreeThere, trigger: Something is at the path.}
+- {name: BranchFetched, trigger: git fetched the branch.}
+- {name: BranchUnfetched, trigger: git could not fetch it.}
+- {name: LocalBranch, trigger: The checkout has the branch.}
+- {name: NoLocalBranch, trigger: The checkout does not have it.}
+- {name: WorktreeAdded, trigger: git added the worktree.}
+- {name: WorktreeUnadded, trigger: git refused it.}
+- {name: KeyLinked, trigger: 'The git-crypt key is linked, or there is none.'}
+- {name: KeyUnlinked, trigger: The key could not be linked.}
+- {name: CheckedOut, trigger: 'The worktree''s files are checked out.'}
+- {name: NotCheckedOut, trigger: git could not check them out.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Place, signal: Placed, next: Absent, action: worktree_absent}
+- {state: Place, signal: NotACheckout, next: NotAdded}
+- {state: Place, signal: CommandError, next: Failed}
+- {state: Absent, signal: WorktreeAbsent, next: Fetch, action: worktree_fetch}
+- {state: Absent, signal: WorktreeThere, next: Added, action: $param(next_action), label: $param(next_label), summary: true}
+- {state: Absent, signal: CommandError, next: Failed}
+- {state: Fetch, signal: BranchFetched, next: Local, action: worktree_local}
+- {state: Fetch, signal: BranchUnfetched, next: NotAdded}
+- {state: Fetch, signal: CommandError, next: Failed}
+- {state: Local, signal: LocalBranch, next: Add, action: worktree_add}
+- {state: Local, signal: NoLocalBranch, next: Add, action: worktree_add_tracking}
+- {state: Local, signal: CommandError, next: Failed}
+- {state: Add, signal: WorktreeAdded, next: Key, action: worktree_key}
+- {state: Add, signal: WorktreeUnadded, next: NotAdded}
+- {state: Add, signal: CommandError, next: Failed}
+- {state: Key, signal: KeyLinked, next: Checkout, action: worktree_checkout}
+- {state: Key, signal: KeyUnlinked, next: NotAdded}
+- {state: Key, signal: CommandError, next: Failed}
+- {state: Checkout, signal: CheckedOut, next: Added, action: $param(next_action), label: $param(next_label), summary: true}
+- {state: Checkout, signal: NotCheckedOut, next: NotAdded}
+- {state: Checkout, signal: CommandError, next: Failed}

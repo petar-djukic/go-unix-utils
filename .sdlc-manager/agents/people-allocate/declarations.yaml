@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The people-allocate machine's words (st014): the request, the system checkout,
+# and people allocate, from plugin/units.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-people-allocate-declarations
+imports:
+  - ../../units/people.yaml
+  - ../../units/control.yaml
+tools: []

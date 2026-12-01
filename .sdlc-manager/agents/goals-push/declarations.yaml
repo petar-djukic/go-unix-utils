@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The goals-push machine's words (st015, sdlc-manager#70): the request
+# (plan.yaml), the control files (control.yaml), the release's sources, the
+# teams' Sprint Goals, each team's Sprint Goal and its planned event, and the
+# report (goals.yaml), the write table (plan-push.yaml), and the GitHub rest
+# unit's issue and comment writes. No word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-goals-push-declarations
+imports:
+  - ../../units/plan.yaml
+  - ../../units/control.yaml
+  - ../../units/goals.yaml
+  - ../../units/plan-push.yaml
+  - ../../units/github-words.yaml
+tools: []

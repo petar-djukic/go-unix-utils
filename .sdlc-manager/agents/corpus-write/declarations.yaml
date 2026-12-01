@@ -1,0 +1,163 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The corpus_write word (st003, ARCHITECTURE decision 17, eng06): sh over git,
+# yq, jq, awk, and jv, with agent-kernel from PATH running corpus-read, the
+# engine's own format parser through its read_resource builtin; no
+# sdlc-manager binary. Its parameters come from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-write-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: corpus_write
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # corpus write (st003, ARCHITECTURE decision 17, eng06): one write to one
+        # corpus document, read back through corpus view and checked against its
+        # level's schema, restored when it does not read back. The write is its
+        # front matter (a yq expression), one marker-tag section (its new Markdown,
+        # from its marker to the next marker of the same or a higher level), or the
+        # whole document from a template. No brace parameter expansion: agent-kernel
+        # expands each dollar-brace reference in a declaration before the shell
+        # reads it.
+        refuse() { printf 'corpus write: %s\n' "$*"; exit 1; }
+        req=$1
+        q() { printf '%s' "$req" | jq -r "(if type == \"object\" then (.parameters // .) else {} end) | $1"; }
+        dir=$(q '.dir // "."')
+        path=$(q '.path // ""')
+        expr=$(q '.frontmatter // ""')
+        marker=$(q '.section.marker // ""')
+        template=$(q '.template // ""')
+        append=$(q '.section.append // false')
+        profiles=$(q '.profiles // ""')
+        schemas=$(q '.schemas // ""')
+        here=$(pwd -P)
+        dir=$(cd "$dir" 2> /dev/null && pwd -P) || refuse "dir $dir is no directory"
+        [ -n "$path" ] || refuse "name path, the document to write"
+        n=0
+        [ -z "$expr" ] || n=$((n + 1))
+        [ -z "$marker" ] || n=$((n + 1))
+        [ -z "$template" ] || n=$((n + 1))
+        [ "$n" -eq 1 ] || refuse "name one write: frontmatter, section, or template"
+        stem=$(printf '%s' "$path" | sed -E 's/\.(md|yaml)$//')
+        file=
+        case "$path" in
+          *.md | *.yaml) file=$path ;;
+          *)
+            if [ -f "$dir/$stem.md" ] && [ -f "$dir/$stem.yaml" ]; then refuse "$stem.md and $stem.yaml both hold the document; keep one of the two"; fi
+            if [ -f "$dir/$stem.yaml" ]; then file=$stem.yaml; else file=$stem.md; fi
+            ;;
+        esac
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        existed=false
+        if [ -f "$dir/$file" ]; then existed=true; cp "$dir/$file" "$work/before"; fi
+        restore() {
+          if [ "$existed" = true ]; then cp "$work/before" "$dir/$file"; else rm -f "$dir/$file"; fi
+        }
+        if [ -n "$template" ]; then
+          [ "$existed" = false ] || refuse "$file already exists; a template writes a new document"
+          [ -f "$template" ] || refuse "no template $template"
+          mkdir -p "$(dirname "$dir/$file")"
+          cp "$template" "$dir/$file"
+        elif [ -n "$expr" ]; then
+          [ "$existed" = true ] || refuse "no document $file to write the front matter of"
+          case "$file" in
+            *.md) yq -i --front-matter=process "$expr" "$dir/$file" 2> "$work/err" || { restore; refuse "$file: $(cat "$work/err")"; } ;;
+            *) yq -i "$expr" "$dir/$file" 2> "$work/err" || { restore; refuse "$file: $(cat "$work/err")"; } ;;
+          esac
+        else
+          [ "$existed" = true ] || refuse "no document $file to write a section of"
+          case "$file" in *.md) ;; *) refuse "$file is YAML; a section is a Markdown document's" ;; esac
+          q '.section.markdown // ""' > "$work/section"
+          [ -s "$work/section" ] || refuse "name the section's markdown"
+          awk -v marker="$marker" -v append="$append" -v repl="$work/section" '
+            function level(s) { if (match(s, /^#+ /)) return RLENGTH - 1; return 0 }
+            function heading_after(i,   j) { for (j = i + 1; j <= NR; j++) if (line[j] != "") return level(line[j]); return 0 }
+            { line[NR] = $0 }
+            END {
+              start = 0
+              for (i = 1; i <= NR; i++) {
+                if (line[i] == "<!-- " marker " -->" || index(line[i], "<!-- " marker " |") == 1) { start = i; break }
+              }
+              if (start == 0 && append != "true") { print "no section " marker > "/dev/stderr"; exit 3 }
+              n = 0
+              while ((getline r < repl) > 0) section[++n] = r
+              while (n > 0 && section[n] == "") n--
+              if (start == 0) {
+                last = NR
+                while (last > 0 && line[last] == "") last--
+                for (i = 1; i <= last; i++) print line[i]
+                print ""
+                for (i = 1; i <= n; i++) print section[i]
+                exit 0
+              }
+              lvl = heading_after(start)
+              stop = NR + 1
+              for (i = start + 1; i <= NR; i++) {
+                if (line[i] ~ /^<!-- [a-z_]+: /) {
+                  h = heading_after(i)
+                  if (h > 0 && h <= lvl) { stop = i; break }
+                }
+              }
+              for (i = 1; i < start; i++) print line[i]
+              for (i = 1; i <= n; i++) print section[i]
+              if (stop <= NR) print ""
+              for (i = stop; i <= NR; i++) print line[i]
+            }' "$dir/$file" > "$work/after" 2> "$work/err" || refuse "$file: $(cat "$work/err")"
+          cp "$work/after" "$dir/$file"
+        fi
+        # Read the document back, with its schema.
+        if [ -z "$profiles" ]; then
+          for d in "$here/.sdlc-manager/agents" "$here/plugin/agents"; do
+            if [ -f "$d/corpus-view/profile.yaml" ]; then profiles=$d; break; fi
+          done
+        fi
+        jq -n -c --arg dir "$dir" --arg stem "$stem" --arg out "$work/view" --arg profiles "$profiles" --arg schemas "$schemas" \
+          '{dir: $dir, paths: [$stem], out: $out, check: true} + (if $profiles != "" then {profiles: $profiles} else {} end) + (if $schemas != "" then {schemas: $schemas} else {} end)' > "$work/view.json"
+        if ! agent-kernel --profile "$profiles/corpus-view/profile.yaml" --directory "$here" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err"; then
+          restore
+          refuse "$file does not read back, so it is restored: $(jq -r '.refused // [] | join("; ")' "$work/view.out" 2> /dev/null || head -c 400 "$work/view.out")"
+        fi
+        jq -e '.documents | length == 1' "$work/view.out" > /dev/null 2>&1 || { restore; refuse "$file does not read back, so it is restored: $(head -c 400 "$work/view.out")"; }
+        jq -n -c --arg path "$file" --slurpfile tree "$work/view/$stem.yaml" '{path: $path, written: true, tree: $tree[0]}'
+      - corpus-write
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(seed).$}
+    visibility: internal
+    category: word
+    description: "Write one corpus document's front matter, one marker-tag section, or the whole document from a template, and read it back within its schema, restoring it when it does not (st003)."
+    signature:
+      input: builtin.Message<sdlc-manager-corpus-write-declarations-types.CorpusWriteInput>
+      emits:
+        - {signal: DocumentWritten, message: builtin.Message<builtin.Text>}
+        - {signal: WriteRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: DocumentWritten}
+      - {exit: 1, signal: WriteRefused}
+      - {default: CommandError}
+    output:
+      description: The document's path and its tree as it reads back, as JSON.
+    side_effects:
+      - {kind: filesystem_write, target: the corpus document, description: 'Writes the one document the request names; a write that does not read back is undone.'}
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: A write that does not read back is restored; a written one is kept, as a person reverts an edit.
+    errors:
+      - signal: WriteRefused
+        condition: the request names no document to read or write, a document is held both as Markdown and as YAML, its Markdown does not parse, or it fails its level's schema
+        message_shape: '<the word>: <the reason, naming the document>'
+        state_after_failure: nothing in the repository changed
+      - signal: CommandError
+        condition: sh, git, yq, jq, awk, jv, or agent-kernel cannot run
+        message_shape: 'corpus_write: <error>'
+        state_after_failure: nothing in the repository changed

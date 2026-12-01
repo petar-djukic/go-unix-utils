@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: builtin-manifest-bind-references
+imports:
+  - ../../units/types-manifest.yaml
+tools:
+  - name: bind_references
+    type: builtin
+    init: bind_references
+    category: word
+    visibility: internal
+    description: Bind each parsed document's ownership roots, and under the closure policy assemble its package closure through the existing resolver.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Bound, message: builtin.Message<builtin-types-manifest.BlobSet>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The blob set after this phase, with the diagnostics accumulated so far.
+    errors:
+      - signal: CommandError
+        condition: the previous phase's blob set is not in command state under the declared label
+        message_shape: '<tool>: input <selector> did not resolve'
+        state_after_failure: nothing changed; the machine routes the fault to Failed, apart from an invalid document
+    config:
+      # The previous phase's whole output, by its transition label (GH-34).
+      input_from: $from(parsed).$

@@ -1,0 +1,63 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's words (srd065): each the fields the model
+# passes, which seed the ported profile its word runs as a child (st019
+# R1.4). Every one is required, so the model passes "" for one it leaves
+# unset, which the child reads as unset (st016).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-design-declarations-types
+types:
+  - name: IssueFileInput
+    schema:
+      type: object
+      required: [project, title, body_file, path, kind, milestone, system, control]
+      properties:
+        project:
+          description: 'The repository, owner/name.'
+          type: string
+        title:
+          description: 'The issue''s title.'
+          type: string
+        body_file:
+          description: 'The file holding the body, such as issue.md.'
+          type: string
+        path:
+          description: 'The documents the design changes, only docs/ARCHITECTURE (.md or .yaml) and files under docs/engineering/; plane and kind follow from the set.'
+          type: array
+          items:
+            type: string
+        kind:
+          description: 'The kind, on data issues, when no path decides it; empty lets the paths decide.'
+          type: string
+        milestone:
+          description: 'The milestone''s title; empty is the active sprint''s.'
+          type: string
+        system:
+          description: 'The system repository, owner/name, whose subsystem SRDs give the component; empty is the control checkout''s origin.'
+          type: string
+        control:
+          description: 'The checkout of the program''s system repository holding control/; empty finds it.'
+          type: string
+  - name: IssueLintInput
+    schema:
+      type: object
+      required: [project, issue, control]
+      properties:
+        project:
+          description: 'The repository, owner/name.'
+          type: string
+        issue:
+          description: 'The issue''s number, such as "24".'
+          type: string
+        control:
+          description: 'The checkout of the program''s system repository holding control/; empty finds it.'
+          type: string
+  - name: BacklogComponentsInput
+    schema:
+      type: object
+      required: [dir]
+      properties:
+        dir:
+          description: 'The repository''s checkout; empty is the run''s directory.'
+          type: string

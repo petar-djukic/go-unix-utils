@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065; st011).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-merge-declarations-types
+types:
+  - name: PartialInput
+    schema:
+      type: object
+      properties:
+        deliver_json: {type: string, description: "merge-branch's report."}
+        closed_text: {type: string, description: "close-delivered's report, when it printed one."}
+  - name: ReportInput
+    schema:
+      type: object
+      properties:
+        deliver_json: {type: string, description: "merge-branch's report."}
+        recorded_text: {type: string, description: "backlog-record's report."}
+        cleaned_text: {type: string, description: "clean-up's report, or why nothing was cleaned up."}

@@ -1,0 +1,80 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of client.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-rest-client-types
+types:
+  - name: RestClientCreateInput
+    schema:
+      properties:
+        params:
+          type: object
+      type: object
+  - name: RestClientCreateOutput
+    schema:
+      properties:
+        body:
+          type: object
+        operation:
+          type: string
+        resource_id:
+          type: string
+        status:
+          type: integer
+      type: object
+  - name: RestClientDeleteInput
+    schema:
+      properties:
+        params:
+          type: object
+      type: object
+  - name: RestClientDeleteOutput
+    schema:
+      properties:
+        body:
+          type: object
+        operation:
+          type: string
+        resource_id:
+          type: string
+        status:
+          type: integer
+      type: object
+  - name: RestClientGetInput
+    schema:
+      properties:
+        params:
+          description: Declared operation parameters.
+          type: object
+      type: object
+  - name: RestClientGetOutput
+    schema:
+      properties:
+        body:
+          type: object
+        operation:
+          type: string
+        resource_id:
+          type: string
+        status:
+          type: integer
+      type: object
+  - name: RestClientSetInput
+    schema:
+      properties:
+        params:
+          type: object
+      type: object
+  - name: RestClientSetOutput
+    schema:
+      properties:
+        body:
+          type: object
+        operation:
+          type: string
+        resource_id:
+          type: string
+        status:
+          type: integer
+      type: object

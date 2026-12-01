@@ -1,0 +1,454 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The close machine's words (st008, GH-8; srd013 R5, srd042 R2.3): the
+# request, the issue from the GitHub rest unit, git in the run's checkout
+# finding the merge commit that delivered it, gh reading the default branch
+# and the issue's events, jq composing the comments, the value predicates
+# that branch on what they read, and the unit's create_comment and
+# close_issue. No word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-close-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/request.yaml
+  - ../../units/issue-facts.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: close_plan
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        def slug: ascii_downcase | gsub("[^a-z0-9]+"; "-") | sub("^-+"; "") | sub("-+$"; "")
+          | if length > 40 then .[:40] | sub("-+$"; "") else . end
+          | if . == "" then "issue" else . end;
+        def quote_meta: gsub("(?<c>[\\\\.+*?()|\\[\\]{}^$])"; "\\\(.c)");
+        def refuse($why): ($why + "\n") | halt_error(1);
+        $ARGS.positional[0] as $request
+        | "\($request.project)#\($request.issue)" as $cite
+        # A moved repository answers its former name from its new home
+        # (sdlc-manager#291): the issue's url names where it is now, and a
+        # merge may cite it under either name. A read that answers with
+        # another issue is refused, naming both.
+        | ((.body.html_url // "") | capture("github\\.com/(?<project>[^/]+/[^/]+)/issues/(?<number>[0-9]+)") // null) as $now
+        | if $now != null and $now.number != ($request.issue | tostring) then
+            refuse("\($cite) answered as \($now.project)#\($now.number), a different issue, so nothing closed; close it under the name GitHub gives it now")
+          else . end
+        | (if $now != null and ($now.project | ascii_downcase) != ($request.project | ascii_downcase)
+           then [$cite, "\($now.project)#\($request.issue)"] else [$cite] end) as $cites
+        | ($cites | map(quote_meta) | join("|")) as $either
+        | ($request.commit // "" | tostring) as $commit
+        | "\(.body.number)-\(.body.title | slug)" as $branch
+        | {
+            cite: ($cites | join(" or ")),
+            branch: $branch,
+            branch_ref: "refs/heads/\($branch)",
+            grep: "--grep=(\($either))([^0-9]|$)",
+            own_grep: "--grep=(\($either)|GH-\($request.issue))([^0-9]|$)",
+            not_branch_ref: "^refs/heads/\($branch)",
+            since: (if $commit == "" and (.body.created_at // "") != "" then "--since=\(.body.created_at)" else "--since=1970-01-01T00:00:00Z" end),
+            commit: $commit,
+            comments: "repos/\($request.project)/issues/\($request.issue)/comments?per_page=100",
+            report: (($request.report_complete // false) | tostring | ascii_downcase)
+          }
+      - --jsonargs
+    stdin_source: $from(issue).$
+    argv:
+      - {field: request, positional: true, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: 'How a merge cites the issue, under the repository''s former name too where the issue read shows it moved (sdlc-manager#291), and where to look for it, the issue''s pop branch and its created time, and the merge the request names.'
+    signature:
+      input: builtin.Message<sdlc-manager-close-declarations-types.PlanInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-close-declarations-types.Plan>}
+        - {signal: IssueMoved, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {exit: 1, signal: IssueMoved}
+      - {default: CommandError}
+    output:
+      description: cite, branch, branch_ref, grep, own_grep, since, and commit.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the issue and the request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: IssueMoved, condition: 'the issue read answers with another issue, as a redirect to a transferred issue does', message_shape: '<project>#<n> answered as <project>#<m>, a different issue, so nothing closed; ...', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'close_plan: <error>', state_after_failure: nothing was written}
+
+  - name: default_branch
+    type: exec
+    binary: gh
+    args: [repo, view, --json, defaultBranchRef, --jq, '{base: .defaultBranchRef.name, base_ref: ("refs/heads/" + .defaultBranchRef.name)}']
+    argv:
+      - {field: project, positional: true, source: $from(request).project}
+    visibility: internal
+    category: boundary
+    description: The repository's default branch, where a delivering merge lands.
+    signature:
+      input: builtin.Message<sdlc-manager-close-declarations-types.BaseInput>
+      emits:
+        - {signal: BaseRead, message: builtin.Message<sdlc-manager-close-declarations-types.Base>}
+        - {signal: BaseUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BaseRead, parse: json}
+      - {exit: 1, signal: BaseUnread}
+      - {default: CommandError}
+    output:
+      description: base and base_ref.
+    side_effects:
+      - {kind: external_api, target: github.repository, state: read_only, description: Reads the repository.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: BaseUnread, condition: gh cannot read the repository, message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: gh cannot start, message_shape: 'default_branch: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: pop_branch_here
+    type: exec
+    binary: git
+    args: [rev-parse, --verify, -q]
+    precondition: git_repo
+    argv:
+      - {field: branch_ref, positional: true, source: $from(plan).branch_ref}
+    visibility: internal
+    category: word
+    description: Whether the issue's pop branch is in this checkout, so the merge must bring it in.
+    signature:
+      input: builtin.Message<sdlc-manager-close-declarations-types.RefInput>
+      emits:
+        - {signal: BranchHere, message: builtin.Message<builtin.Text>}
+        - {signal: NoBranchHere, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BranchHere}
+      - {exit: 1, signal: NoBranchHere}
+      - {default: CommandError}
+    output:
+      description: The branch's tip when it is here.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads a ref.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the run's directory is not a git checkout, message_shape: '<the precondition''s reason>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: git cannot start, message_shape: 'pop_branch_here: <error>', state_after_failure: nothing was written}
+
+  - name: merges_of_branch
+    type: exec
+    binary: git
+    args: [rev-list, --ancestry-path, --merges, --reverse, -E]
+    precondition: git_repo
+    argv:
+      - {field: grep, positional: true, position: 1, source: $from(plan).grep}
+      - {field: not_branch_ref, positional: true, position: 2, source: $from(plan).not_branch_ref}
+      - {field: base_ref, positional: true, position: 3, source: $from(base).base_ref}
+    visibility: internal
+    category: word
+    description: The merges on the default branch citing the issue that bring its pop branch in, oldest first.
+    signature:
+      input: builtin.Message<sdlc-manager-close-declarations-types.MergesInput>
+      emits:
+        - {signal: MergesRead, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: MergesRead}
+      - {exit: [1, 128, 129], signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: The merges, one commit a line.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads history.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ToolFailed, condition: 'git cannot read the history, as when the default branch is not in this checkout', message_shape: '<git''s output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: git cannot start, message_shape: 'merges_of_branch: <error>', state_after_failure: nothing was written}
+
+  - name: merges_since_opened
+    type: exec
+    binary: git
+    args: [rev-list, --first-parent, --merges, --reverse, -E]
+    precondition: git_repo
+    argv:
+      - {field: grep, positional: true, position: 1, source: $from(plan).grep}
+      - {field: since, positional: true, position: 2, source: $from(plan).since}
+      - {field: base_ref, positional: true, position: 3, source: $from(base).base_ref}
+    visibility: internal
+    category: word
+    description: The merges on the default branch's first parents citing an issue with no pop branch here, made after it opened, oldest first.
+    signature:
+      input: builtin.Message<sdlc-manager-close-declarations-types.MergesInput>
+      emits:
+        - {signal: MergesRead, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: MergesRead}
+      - {exit: [1, 128, 129], signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: The merges, one commit a line.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads history.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ToolFailed, condition: git cannot read the history, message_shape: '<git''s output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: git cannot start, message_shape: 'merges_since_opened: <error>', state_after_failure: nothing was written}
+
+  - name: brought_citing
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        # The commits the merge the request names brings in that cite the
+        # issue (GH-272): as project#number, or as GH-number when the issue
+        # is this checkout's own. A merge delivered under another issue's
+        # name, as #230's merge delivered #231 with its commits naming
+        # (GH-230, GH-231), delivers each issue its own commits cite. With no
+        # merge named, or a commit that is no merge, nothing.
+        commit=$1 cite=$2 grep=$3 own=$4
+        [ -n "$commit" ] || exit 0
+        git rev-parse -q --verify "$commit^2" > /dev/null 2>&1 || exit 0
+        project=$(printf '%s' "$cite" | sed 's/#[0-9]*$//')
+        url=$(git remote get-url origin 2> /dev/null || true)
+        case "$url" in
+          *[/:]"$project" | *[/:]"$project".git | *[/:]"$project"/) git rev-list -E "$own" "$commit^1..$commit" ;;
+          *) git rev-list -E "$grep" "$commit^1..$commit" ;;
+        esac
+      - brought_citing
+    precondition: git_repo
+    argv:
+      - {field: commit, positional: true, position: 1, source: $from(plan).commit}
+      - {field: cite, positional: true, position: 2, source: $from(plan).cite}
+      - {field: grep, positional: true, position: 3, source: $from(plan).grep}
+      - {field: own_grep, positional: true, position: 4, source: $from(plan).own_grep}
+    visibility: internal
+    category: word
+    description: The commits the merge the request names brings in that cite the issue, so a merge delivered under another issue's name delivers each issue its own commits cite (GH-272).
+    signature:
+      input: builtin.Message<sdlc-manager-close-declarations-types.BroughtInput>
+      emits:
+        - {signal: BroughtRead, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BroughtRead}
+      - {exit: [1, 128, 129], signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: The citing commits, one a line, or nothing.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads history.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ToolFailed, condition: git cannot read the merge's history, message_shape: '<git''s output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: sh or git cannot start, message_shape: 'brought_citing: <error>', state_after_failure: nothing was written}
+
+  - name: delivered_by
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        ($ARGS.positional[0] | split("\n") | map(gsub("\\s"; "")) | map(select(. != ""))) as $merges
+        | $ARGS.positional[1] as $base
+        | ($ARGS.positional[2] | test("^[0-9a-f]{7,}")) as $here
+        | (($ARGS.positional[3] // "") | split("\n") | map(gsub("\\s"; "")) | map(select(. != ""))) as $brought
+        | .commit as $commit
+        | if $commit != "" then
+            (if ($merges | index($commit)) != null or ($brought | length) > 0 then $commit
+             else refuse("the merge \($commit) does not deliver \(.cite) on \($base): neither its message nor a commit it brings in cites it") end)
+          elif ($merges | length) > 0 then $merges[0]
+          elif $here then refuse("\(.branch) is not merged into \($base) by a merge commit citing \(.cite) (git merge --no-ff)")
+          else refuse("no merge commit on \($base) cites \(.cite), and it has no pop branch") end
+        | {commit: ., text: "Closed by the merge \(.)."}
+      - --args
+    stdin_source: $from(plan).$
+    argv:
+      - {field: merges, positional: true, position: 1, source: $from(merges).$, optional: true, default: " "}
+      - {field: base, positional: true, position: 2, source: $from(base).base}
+      - {field: here, positional: true, position: 3, source: $from(here).$, optional: true, default: " "}
+      - {field: brought, positional: true, position: 4, source: $from(brought).$, optional: true, default: " "}
+    visibility: internal
+    category: word
+    description: 'The merge that delivered the issue: the one the request names when it is among them, or when a commit it brings in cites the issue, or else the first, refusing when none does and saying why (srd042 R2.3, GH-272).'
+    signature:
+      input: builtin.Message<sdlc-manager-close-declarations-types.DeliveryInput>
+      emits:
+        - {signal: Delivered, message: builtin.Message<sdlc-manager-close-declarations-types.Delivery>}
+        - {signal: NotDelivered, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Delivered, parse: json}
+      - {exit: 1, signal: NotDelivered}
+      - {default: CommandError}
+    output:
+      description: The delivering commit and the comment that closes the issue on it.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the plan and the merges.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: NotDelivered, condition: 'no merge commit on the default branch cites the issue, or the one the request names neither cites it nor brings in a commit that does', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'delivered_by: <error>', state_after_failure: nothing was written}
+
+  - name: reports_complete
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the request asks for a Sprint Goal's reported_complete, as close-delivered does for each issue a merge closes besides its own.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Reports, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: ReportsNothing, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(plan).report
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: Reports
+      unsatisfied: ReportsNothing
+
+  - name: goal_posts
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether goal_report found a Sprint Goal whose ledger lacks the event.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GoalPosts, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: GoalUnchanged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(note).post
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: GoalPosts
+      unsatisfied: GoalUnchanged
+
+  - name: still_open
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the issue is still open once its merge is found; a closed one stays as it is.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: IssueOpen, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: IssueClosed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(issue).mapped.state
+      op: eq
+      right: open
+      operand_type: string
+      satisfied: IssueOpen
+      unsatisfied: IssueClosed
+
+  - name: goal_events
+    type: exec
+    binary: gh
+    args: [api, --paginate, --jq, '[.[] | .body | select(contains("sdlc-manager program event="))]']
+    argv:
+      - {field: comments, positional: true, source: $from(plan).comments}
+    visibility: internal
+    category: boundary
+    description: The issue's comments that carry an event marker, a JSON array a page (srd006).
+    signature:
+      input: builtin.Message<sdlc-manager-close-declarations-types.EventsInput>
+      emits:
+        - {signal: EventsRead, message: builtin.Message<builtin.Text>}
+        - {signal: EventsUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: EventsRead}
+      - {exit: 1, signal: EventsUnread}
+      - {default: CommandError}
+    output:
+      description: The event comments' bodies.
+    side_effects:
+      - {kind: external_api, target: github.issue.comments, state: read_only, description: 'Reads the issue''s comments.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: EventsUnread, condition: 'gh cannot read the issue''s comments', message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: gh cannot start, message_shape: 'goal_events: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: goal_report
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        def fields: [scan("[a-z_]+=\\S+")] | map(capture("^(?<k>[a-z_]+)=(?<v>.*)$")) | map({(.k): .v}) | add // {};
+        def event: [scan("<!--\\s*sdlc-manager program (event=\\S+(?:\\s+[a-z_]+=\\S+)*)\\s*-->")] as $m
+          | if ($m | length) == 1 then ($m[0][0] | fields) else null end;
+        ($ARGS.positional[0] | fromjson) as $request
+        | ($ARGS.positional[1] | split("\n") | map(select(gsub("\\s"; "") != "") | fromjson) | add // []) as $bodies
+        | ($request.commit // "" | tostring) as $commit
+        | (.body.body // "") as $description
+        | (if ($description | contains("<!-- sdlc-manager goals sprint-goal ")) then
+             ($description | split("<!-- sdlc-manager goals sprint-goal ")[1] | split("-->")[0] | fields | .release)
+           elif ($description | contains("<!-- sdlc-manager goals objective=")) then
+             ($description | split("<!-- sdlc-manager goals objective=")[1] | split("-->")[0] | fields | .release)
+           else null end) as $release
+        | [$bodies[] | event | select(. != null)] as $events
+        | if $release == null then {post: "false", text: "", why: "not a Sprint Goal"}
+          else
+            (if .body.state == "closed" then
+               ($events | any(.event == "met" or .event == "reported_complete"))
+             else
+               ($events | any(.event == "reported_complete" and .release == $release and .commit == $commit))
+             end) as $already
+            | if $already then {post: "false", text: "", why: "its ledger has the event"}
+              else {
+                post: "true",
+                why: "a Sprint Goal for release \($release)",
+                text: "Reported complete for release \($release) by the sprint-end merge \($commit); not yet met: met needs evidence (srd038 R2.2).\n\n<!-- sdlc-manager program event=reported_complete release=\($release) commit=\($commit) -->"
+              } end
+          end
+      - --args
+    stdin_source: $from(issue).$
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: events, positional: true, position: 2, source: $from(events).$, optional: true, default: " "}
+    visibility: internal
+    category: word
+    description: Whether to post a reported_complete event on a Sprint Goal the merge closes (srd038 R2.2, srd013 R5.7) — once for this merge, or, on one another merge closed first, only when its ledger has neither met nor reported_complete — and the event's comment.
+    signature:
+      input: builtin.Message<sdlc-manager-close-declarations-types.GoalInput>
+      emits:
+        - {signal: GoalRead, message: builtin.Message<sdlc-manager-close-declarations-types.Goal>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: GoalRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: post, the event's text, and why.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the issue, the request, and its events.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'goal_report: <error>', state_after_failure: nothing was written}

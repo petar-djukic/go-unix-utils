@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-current-branch
+imports:
+  - current-branch-types.yaml
+tools:
+  - name: current_branch
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        branch=$(git rev-parse --abbrev-ref HEAD)
+        printf '{"branch": "%s"}\n' "$branch"
+    description: Report the checked-out branch as JSON, so a machine can compare it with the release branch.
+    precondition: git_repo
+    category: boundary
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-current-branch-types.CurrentBranchOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: "JSON with the branch name: {\"branch\": \"main\"}."
+      mode: raw
+    side_effects:
+      - kind: child_process
+        target: git
+        state: read_only
+        description: Executes read-only Git subprocesses.
+      - kind: filesystem_read
+        target: git_repository
+        state: read_only
+        description: Reads repository metadata and refs.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: Read-only Git inspection has no repository effects to reverse.
+    errors:
+      - signal: CommandError
+        condition: the shell process cannot be started
+        message_shape: 'current_branch: <error>'
+        state_after_failure: repository state is unchanged
+      - signal: ToolFailed
+        condition: the workspace is not a Git repository or the inspection exits non-zero
+        message_shape: '<captured output>'
+        state_after_failure: repository state is unchanged

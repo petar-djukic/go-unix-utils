@@ -1,0 +1,61 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-sprint-end-declarations-types
+types:
+  - name: SprintEndFactsInput
+    schema:
+      properties:
+        artifact:
+          description: The artifact the repository releases.
+          type: string
+        control:
+          description: The checkout of the program's system repository, holding control/; empty finds it beside the worktree.
+          type: string
+        from:
+          description: The period's first week, YYYY-Www.
+          type: string
+        project:
+          description: The repository the sprint-end issue is in.
+          type: string
+        to:
+          description: The period's last week, YYYY-Www.
+          type: string
+      required:
+        - project
+        - from
+        - to
+        - artifact
+        - control
+      type: object
+  - name: SprintEndStoriesInput
+    schema:
+      properties:
+        dir:
+          description: The sprint-end issue's worktree; empty is the run's directory.
+          type: string
+        done:
+          description: The done stories, project#story or a story id, comma-separated; empty records none.
+          type: string
+        project:
+          description: The project a bare story id belongs to.
+          type: string
+        release:
+          description: The release whose summary records them.
+          type: string
+        summary:
+          description: The summary's prose, which the word writes as the whole summary, in the form the repository's corpus holds; empty keeps the summary written in the worktree.
+          type: string
+        title:
+          description: The summary's heading, written with its prose; empty is none.
+          type: string
+      required:
+        - dir
+        - release
+        - done
+        - project
+        - summary
+        - title
+      type: object

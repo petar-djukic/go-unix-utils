@@ -1,0 +1,163 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-file-declarations-types
+types:
+  - name: IssueFileInput
+    schema:
+      description: The request issue file reads, its fields at the top level or under parameters; project, title, and body_file or body are required, and file_request refuses a request without them.
+      properties:
+        body_file:
+          description: File holding the body, read from the run's directory.
+          type: string
+        body:
+          description: The body as text, in place of body_file, as a word that computes it passes it (st015).
+          type: string
+        labels:
+          description: The labels to file the issue with, a list or comma-separated, in place of those derived from the plane, type, kind, and component, as a word that decides them passes them (st015).
+          items:
+            type: string
+          type: array
+        component:
+          description: Component, when the system's SRDs do not decide it.
+          type: string
+        control:
+          description: The checkout of the program's system repository holding control/; empty finds it in or beside the run's checkout.
+          type: string
+        due:
+          description: Due date, YYYY-MM-DD; a recurring issue's first instance.
+          type: string
+        kind:
+          description: Kind, on data issues, when no path decides it.
+          type: string
+        milestone:
+          description: Milestone title; empty takes the active sprint's for a data issue.
+          type: string
+        path:
+          description: The paths the request changes, a list or one path; plane and kind follow from the set.
+          items:
+            type: string
+          type: array
+        plane:
+          description: Plane, management, control, or data, when no path decides it.
+          type: string
+        project:
+          description: The repository the issue is filed in, owner/name.
+          type: string
+        ref:
+          description: The ref the control files are read at; empty reads the control checkout's working tree.
+          type: string
+        system:
+          description: The system repository as owner/name; empty is the control checkout's origin.
+          type: string
+        take:
+          description: With true, pop runs on the filed issue as the run's child, so the run files and takes it at once (GH-237).
+          type: string
+        title:
+          description: The issue's title.
+          type: string
+        type:
+          description: Issue type, such as recurring (srd001 R8).
+          type: string
+        parameters:
+          description: The same fields, when a runner wraps them; file_request reads them from here first.
+          type: object
+      type: object
+  - name: FileRequest
+    schema:
+      description: The request as file_request reads it, with the body's text.
+      type: object
+      required: [project, owner, name, title, text, labels, paths, plane, kind, component, type, milestone, due, control, ref, system, take]
+      properties:
+        project: {type: string}
+        owner: {type: string}
+        name: {type: string}
+        title: {type: string}
+        text:
+          description: The body file's text, or the body the request passes, with the link-line targets the request settles exactly written out (GH-247).
+          type: string
+        fixes:
+          description: Each link-line target file_request wrote out, as what it was and what it is.
+          type: array
+          items: {type: string}
+        labels:
+          description: The labels the request names, empty when they are derived.
+          type: array
+          items: {type: string}
+        paths: {type: array, items: {type: string}}
+        plane: {type: string}
+        kind: {type: string}
+        component: {type: string}
+        type: {type: string}
+        milestone: {type: string}
+        due: {type: string}
+        control: {type: string}
+        ref: {type: string}
+        system: {type: string}
+        take: {type: string}
+  - name: FileSubject
+    schema:
+      description: The issue to file, as admission reads it, and how its labels and milestone were decided.
+      type: object
+      required: [title, text, labels, milestone, author, milestone_number, plane, kind, component, milestone_reason]
+      properties:
+        title: {type: string}
+        text: {type: string}
+        labels: {type: array, items: {type: string}}
+        milestone: {type: string}
+        author: {type: string}
+        milestone_number:
+          description: The milestone's number, or null for none.
+        plane: {type: string}
+        kind: {type: string}
+        component: {type: string}
+        derived:
+          description: The plane and kind derived from the paths, and why; absent when the request named the plane or no path.
+          type: object
+        milestone_reason:
+          description: Why a data issue filed without a milestone carries none; empty otherwise.
+          type: string
+  - name: FileReport
+    schema:
+      description: What issue file reports, as the Go word's --json did.
+      type: object
+      required: [project, iid, web_url, lint, plane]
+      properties:
+        project: {type: string}
+        iid: {type: integer}
+        web_url: {type: string}
+        lint:
+          description: Admission's verdict on the filed issue.
+          type: object
+        plane: {type: string}
+        kind: {type: string}
+        component: {type: string}
+        derived: {type: object}
+        milestone: {type: string}
+        milestone_reason: {type: string}
+        fixes:
+          description: Each fix the run made to the body before its lint, the request settling it exactly (GH-247).
+          type: array
+          items: {type: string}
+        dry_run: {type: boolean}
+  - name: DeriveInput
+    schema:
+      description: The steps the derivation reads, each as its whole JSON output.
+      type: object
+      required: [request, control, facts]
+      properties:
+        request: {description: The request as file_request read it., type: string}
+        control: {description: The control files as read_control read them., type: string}
+        facts: {description: GitHub's facts as sprint_facts read them., type: string}
+  - name: ReportInput
+    schema:
+      description: The steps the report reads, each as its whole JSON output.
+      type: object
+      required: [request, subject, lint, created]
+      properties:
+        request: {description: The request as file_request read it., type: string}
+        subject: {description: The issue as file_derive decided it., type: string}
+        lint: {description: Admission's verdict., type: string}
+        created: {description: GitHub's answer to the filing., type: string}

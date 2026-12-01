@@ -1,0 +1,331 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# air-apparent's specification-critic machine (applications/catalog/agents/
+# specification-critic/machine.yaml), ported as sdlc-manager's corpus audit
+# (st013): a probe before the load that skips a repository with nothing for
+# the critic to read, and the report as the run's summary, so the check
+# that runs this profile as its child prints the critic's findings.
+kind: machine
+schema_version: 1
+name: corpus-audit
+purpose: |-
+  Run agent-core's specification critic over the repository's Markdown
+  corpus (st013; tpm ep001 R6): the graph checks and charter checks that
+  mage audit ran, gated on the ones docs/corpus-charter.yaml names. Use when
+  the check profile audits a repository after its corpus gate passes, or a
+  person asks what the critic finds.
+
+  This machine has no model state: the critic's builtins on the stock
+  agent-kernel - load_corpus, validate_specs, its scans and reducers, and
+  format_report - with no sdlc-manager binary and no code added (eng06).
+  corpus_audit_probe runs first: a repository whose docs/ holds no Markdown
+  corpus document, or that has no docs/corpus-charter.yaml, ends the run in
+  Skipped, a success, since the critic has nothing there to read. Otherwise
+  the critic loads the corpus, builds its graph, runs the charter's checks,
+  and reports: an error-level finding ends the run in Failed with the
+  report, and a corpus with none ends it in Passed.
+configuration:
+  machine: plugin/agents/corpus-audit/machine.yaml
+  tools: plugin/agents/corpus-audit/tools.yaml
+invariants:
+- The audit never calls an LLM
+- Both pass and fail outcomes produce a formatted report, the run's summary
+- The corpus is loaded from the filesystem; no network calls
+- The graph is immutable once built; validation is read-only
+- Nothing in the checkout is written
+lifecycle: |-
+  1. Idle → Probe (Seed): corpus_audit_probe looks for a Markdown corpus
+     document under docs/ and docs/corpus-charter.yaml; Probe → Skipped
+     (Skip) without either
+  2. Probe → Loading (Audit): load_corpus from the run's directory, the
+     charter its suite
+  3. Loading → Validating (ToolDone): validate_specs
+  4. Validating → RefSearching: externally scan one ref_check at a time
+  5. RefSearching → RefReducing: reduce reference evidence
+  6. RefReducing → ConsistencySearching: externally scan consistency evidence
+  7. ConsistencySearching → ConsistencyReducing: evaluate YAML and path rules
+  8. ConsistencyReducing → Searching: run one declared jurist_rg word per grep_check
+  9. Searching → Reducing (GrepSearched): reduce_grep_checks
+  10. Reducing → Reporting (ValidationPassed/ValidationFailed): format_report
+  11. Reporting → Passed/Failed: validation completed with a formatted report
+  12. Any active step → Failed (CommandError): infrastructure error
+
+  Search iteration is deterministic and sequential, with no LLM calls.
+initial_state: Idle
+budget:
+  command_timeout: 15m
+  max_iterations: 100
+states:
+- name: Idle
+  meaning: Initial state before the probe.
+- name: Probe
+  meaning: |
+    The probe word: corpus_audit_probe looks under docs/ for a Markdown
+    corpus document and for docs/corpus-charter.yaml, the charter naming
+    the checks the critic gates on.
+- name: Loading
+  meaning: |
+    Loading the specification corpus from the run's directory: SRDs, use
+    cases, test suites, the indexes, and their cross-references, with the
+    charter as the critic's suite.
+- name: Validating
+  meaning: |
+    Running consistency checks on the specification graph:
+    orphan detection, missing references, duplicate IDs, cycle
+    detection, and coverage gap analysis.
+- name: Searching
+  meaning: Running declared ripgrep searches for each grep_check plan.
+- name: RefSearching
+  meaning: Running declared target and inventory scans for each ref_check plan.
+- name: RefReducing
+  meaning: Resolving extracted references against externally loaded inventories.
+- name: ConsistencySearching
+  meaning: Externally loading YAML documents and path inventories for consistency checks.
+- name: ConsistencyReducing
+  meaning: Evaluating YAML rules and provenance over externally loaded evidence.
+- name: Reducing
+  meaning: Shaping ripgrep events into match or missing findings with provenance.
+- name: Reporting
+  meaning: Formatting the validation results into a human-readable report.
+- name: Passed
+  run_status: succeeded
+  meaning: Terminal. All validation checks passed; the report is the run's last output.
+- name: Skipped
+  run_status: succeeded
+  meaning: |
+    Terminal. The repository holds no Markdown corpus document or no
+    docs/corpus-charter.yaml, so the critic has nothing to check; the
+    probe's reason is the run's last output.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. The critic found an error-level problem, its report the run's
+    last output, or an infrastructure error occurred.
+terminal_states:
+- Passed
+- Skipped
+- Failed
+signals:
+- name: Seed
+  trigger: Loop initialization.
+- name: Audit
+  trigger: The repository holds a Markdown corpus document and the charter.
+- name: Skip
+  trigger: It holds no Markdown corpus document or no charter.
+- name: ToolDone
+  trigger: A tool completed successfully.
+- name: ToolFailed
+  trigger: A tool completed with errors.
+- name: CommandError
+  trigger: Infrastructure-level error.
+- name: ValidationPassed
+  trigger: All consistency checks passed.
+- name: ValidationFailed
+  trigger: One or more consistency checks failed.
+- name: GrepSearched
+  trigger: All grep_check searches completed, including no-match outcomes.
+- name: RefSearched
+  trigger: All ref_check scans completed.
+- name: ConsistencySearched
+  trigger: All consistency_check file scans completed.
+transitions:
+- state: Idle
+  signal: Seed
+  next: Probe
+  action: corpus_audit_probe
+  summary: true
+- state: Probe
+  signal: Audit
+  next: Loading
+  action: load_corpus
+  label: loaded_corpus
+  summary: true
+- state: Probe
+  signal: Skip
+  next: Skipped
+- state: Probe
+  signal: ToolFailed
+  next: Failed
+- state: Probe
+  signal: CommandError
+  next: Failed
+- state: Loading
+  signal: ToolDone
+  next: Validating
+  action: validate_specs
+  summary: true
+- state: Loading
+  signal: CommandError
+  next: Failed
+- state: Validating
+  signal: ValidationPassed
+  next: RefSearching
+  action: jurist_ref_scan
+  label: ref_result
+  for_each:
+    items: $from(loaded_corpus).body.ref_checks
+    as: ref_check
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone]
+    abort_on: [ToolFailed, CommandError]
+    join:
+      next: RefSearching
+      label: ref_results
+      signals:
+        all_success: RefSearched
+        partial: CommandError
+        failed: CommandError
+        empty: RefSearched
+- state: Validating
+  signal: ValidationFailed
+  next: RefSearching
+  action: jurist_ref_scan
+  label: ref_result
+  for_each:
+    items: $from(loaded_corpus).body.ref_checks
+    as: ref_check
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone]
+    abort_on: [ToolFailed, CommandError]
+    join:
+      next: RefSearching
+      label: ref_results
+      signals:
+        all_success: RefSearched
+        partial: CommandError
+        failed: CommandError
+        empty: RefSearched
+- state: Validating
+  signal: CommandError
+  next: Failed
+- state: RefSearching
+  signal: RefSearched
+  next: RefReducing
+  action: reduce_ref_checks
+- state: RefSearching
+  signal: CommandError
+  next: Failed
+- state: RefReducing
+  signal: ValidationPassed
+  next: ConsistencySearching
+  action: jurist_consistency_scan
+  label: consistency_result
+  for_each:
+    items: $from(loaded_corpus).body.consistency_checks
+    as: consistency_check
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone]
+    abort_on: [ToolFailed, CommandError]
+    join:
+      next: ConsistencySearching
+      label: consistency_results
+      signals:
+        all_success: ConsistencySearched
+        partial: CommandError
+        failed: CommandError
+        empty: ConsistencySearched
+- state: RefReducing
+  signal: ValidationFailed
+  next: ConsistencySearching
+  action: jurist_consistency_scan
+  label: consistency_result
+  for_each:
+    items: $from(loaded_corpus).body.consistency_checks
+    as: consistency_check
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone]
+    abort_on: [ToolFailed, CommandError]
+    join:
+      next: ConsistencySearching
+      label: consistency_results
+      signals:
+        all_success: ConsistencySearched
+        partial: CommandError
+        failed: CommandError
+        empty: ConsistencySearched
+- state: RefReducing
+  signal: CommandError
+  next: Failed
+- state: ConsistencySearching
+  signal: ConsistencySearched
+  next: ConsistencyReducing
+  action: reduce_consistency_checks
+- state: ConsistencySearching
+  signal: CommandError
+  next: Failed
+- state: ConsistencyReducing
+  signal: ValidationPassed
+  next: Searching
+  action: jurist_rg
+  label: grep_result
+  for_each:
+    items: $from(loaded_corpus).body.grep_checks
+    as: grep_check
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone, ToolFailed]
+    abort_on: [CommandError]
+    join:
+      next: Searching
+      label: grep_results
+      signals:
+        all_success: GrepSearched
+        partial: CommandError
+        failed: CommandError
+        empty: GrepSearched
+- state: ConsistencyReducing
+  signal: ValidationFailed
+  next: Searching
+  action: jurist_rg
+  label: grep_result
+  for_each:
+    items: $from(loaded_corpus).body.grep_checks
+    as: grep_check
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone, ToolFailed]
+    abort_on: [CommandError]
+    join:
+      next: Searching
+      label: grep_results
+      signals:
+        all_success: GrepSearched
+        partial: CommandError
+        failed: CommandError
+        empty: GrepSearched
+- state: ConsistencyReducing
+  signal: CommandError
+  next: Failed
+- state: Searching
+  signal: GrepSearched
+  next: Reducing
+  action: reduce_grep_checks
+- state: Searching
+  signal: CommandError
+  next: Failed
+- state: Reducing
+  signal: ValidationPassed
+  next: Reporting
+  action: format_report
+  summary: true
+- state: Reducing
+  signal: ValidationFailed
+  next: Reporting
+  action: format_report
+  summary: true
+- state: Reducing
+  signal: CommandError
+  next: Failed
+- state: Reporting
+  signal: ToolDone
+  next: Passed
+- state: Reporting
+  signal: ToolFailed
+  next: Failed
+- state: Reporting
+  signal: CommandError
+  next: Failed

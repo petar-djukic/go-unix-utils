@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The corpus load, identical to the shipped declaration except for the
+# charter it binds and the corpus it accepts: each repository gates on its
+# own checks, named in its docs/corpus-charter.yaml, resolved against the
+# audited directory (GH-2310, GH-2346). The corpus is optional (st013): a
+# program's road map stays YAML (eng06), and a team's repository may hold
+# no SRD, so a document the critic would index and does not find is no
+# load failure; the charter's checks still run over what is there.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-audit-corpus-load
+imports:
+  - agent-core-tools:units/types-spec-validation.yaml
+tools:
+  - name: load_corpus
+    type: builtin
+    init: load_corpus
+    visibility: internal
+    config:
+      suite_paths:
+        - docs/corpus-charter.yaml
+      corpus_optional: true
+    emits:
+      - ToolDone
+      - CommandError
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin-types-spec-validation.LoadedCorpus>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Load the repository's Markdown specification corpus and its charter from the run's directory.
+    category: stateful_internal
+    side_effects:
+      - kind: state_mutation
+        target: validation_state
+        state: corpus_loaded
+        description: Loads specification documents into validation state.
+    undo:
+      strategy: session_state_restore
+      description: Restore validation state to the snapshot before loading the corpus.
+    errors:
+      - signal: CommandError
+        condition: required input, configuration, or runtime state is invalid
+        message_shape: 'load_corpus: <error>'
+        state_after_failure: no additional workflow step is executed by this tool
+    output:
+      description: Loaded corpus summary and the declared search plans consumed by the corpus-audit machine.

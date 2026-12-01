@@ -1,0 +1,40 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's words (srd065): each the fields the model
+# passes, which seed the ported profile its word runs as a child (st019
+# R1.4). Every one is required, so the model passes "" for one it leaves
+# unset, which the child reads as unset (st016).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-draft-declarations-types
+types:
+  - name: BacklogCheckInput
+    schema:
+      type: object
+      required: [dir, schemas]
+      properties:
+        dir:
+          description: 'The repository''s checkout; empty is the run''s directory.'
+          type: string
+        schemas:
+          description: 'The planning schemas'' directory; empty is the vendored .sdlc-manager/schemas, else this repository''s plugin/schemas.'
+          type: string
+  - name: BacklogTemplateInput
+    schema:
+      type: object
+      required: [kind, dir]
+      properties:
+        kind:
+          description: 'The document — theme, initiative, epic, feature, story, vision, or architecture.'
+          type: string
+        dir:
+          description: 'The repository the document goes in, which names an epic''s owner; empty is the run''s directory.'
+          type: string
+  - name: DraftCheckInput
+    schema:
+      type: object
+      required: [path]
+      properties:
+        path:
+          description: 'The document''s path from the repository''s root, such as docs/specs/stories/st001-score-trajectories, with or without its extension.'
+          type: string

@@ -1,0 +1,77 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-list-declarations-types
+types:
+  - name: IssueListInput
+    schema:
+      description: The request issue list reads, its fields at the top level or under parameters.
+      properties:
+        control:
+          description: With mine and no project, the checkout of the program's system repository; empty finds it in or beside the run's checkout.
+          type: string
+        dir:
+          description: The checkout holding the epic and its stories, for epic; empty is the run's directory.
+          type: string
+        epic:
+          description: This epic and every story under it, by id.
+          type: string
+        implements:
+          description: The story the issues implement, by id.
+          type: string
+        mine:
+          description: The open issues assigned to the caller, instead of a story's or an epic's.
+          type: boolean
+        project:
+          description: The repository, owner/name; with mine, empty is every repository of the program.
+          type: string
+        reviewing:
+          description: The open issues the caller signs off on; refused, as no declaration reads control/people yet.
+          type: boolean
+        parameters:
+          description: The same fields, when a runner wraps them.
+          type: object
+      type: object
+  - name: ListRequest
+    schema:
+      type: object
+      required: [project, implements, epic, dir, control, ref, system, mine, reviewing, mode]
+      properties:
+        project: {type: string}
+        implements: {type: string}
+        epic: {type: string}
+        dir: {type: string}
+        control: {type: string}
+        ref: {type: string}
+        system: {type: string}
+        mine: {type: boolean}
+        reviewing: {type: boolean}
+        mode: {description: "implements, epic, or mine.", type: string}
+  - name: ListInput
+    schema:
+      type: object
+      required: [request, control]
+      properties:
+        request: {description: "The request as list_request read it.", type: string}
+        control: {description: "The control files as read_control read them.", type: string}
+  - name: ListResult
+    schema:
+      description: What issue list reports, as the Go word's --json did.
+      type: object
+      required: [project, stories, issues, blocked]
+      properties:
+        project: {type: string}
+        stories:
+          description: The stories read, in rank order.
+          type: array
+          items: {type: string}
+        issues:
+          description: The open issues that can be worked now, in build order.
+          type: array
+          items: {type: object}
+        blocked:
+          description: Those an open blocker holds back.
+          type: array
+          items: {type: object}

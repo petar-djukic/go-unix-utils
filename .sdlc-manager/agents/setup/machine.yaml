@@ -1,0 +1,131 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: setup
+purpose: |-
+  Get a fresh clone ready to work in, with the program's other
+  repositories beside it and its skills. Use right after cloning, or when
+  asked how to get started.
+
+  This machine has no model state: words on the stock agent-kernel, with no
+  sdlc-manager binary (srd043; design.md D10, D14; st017). system_checkout finds the
+  system checkout - this one when it holds control/trackers.yaml, else the
+  system repository the request or the settings name, cloned beside this
+  checkout - and registry_read_system and checkouts_apply lay the program's
+  other repositories down beside it. Then install's render, plan, and apply
+  write every agent's skills, rendered from the release installed on this
+  host, writing nothing in .sdlc-manager.
+configuration:
+  machine: plugin/agents/setup/machine.yaml
+  tools: plugin/agents/setup/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run before any write
+- A rerun changes nothing that is current
+lifecycle: |-
+  1. Request: install_request_all reads dry_run and the agents, every agent by default.
+  2. System: system_checkout finds or clones the system checkout.
+  3. Named: system_found refuses a checkout that names no system repository.
+  4. Registry: registry_read_system reads the registry from the system checkout.
+  5. Found: registry_found refuses a system checkout with no subsystem SRD.
+  6. Clone: checkouts_apply clones and fast-forwards the program's repositories.
+  7. Source: install_source finds the release installed on this host.
+  8. Release: install_found refuses when no release is installed.
+  9. Render: install_skills_render renders the release's skills.
+  10. Plan: install_skills_plan decides each skill file.
+  11. Check: install_skills_allowed refuses a checkout that is no clone.
+  12. Skills: install_skills_apply writes the skills and the exclude block.
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 30m
+  max_iterations: 40
+states:
+- {name: Idle, meaning: Initial state before the request is read.}
+- {name: Request, meaning: "install_request_all reads dry_run and the agents, every agent by default."}
+- {name: System, meaning: "system_checkout finds or clones the system checkout."}
+- {name: Named, meaning: "system_found refuses a checkout that names no system repository."}
+- {name: Registry, meaning: "registry_read_system reads the registry from the system checkout."}
+- {name: Found, meaning: "registry_found refuses a system checkout with no subsystem SRD."}
+- {name: Clone, meaning: "checkouts_apply clones and fast-forwards the program's repositories."}
+- {name: Source, meaning: "install_source finds the release installed on this host."}
+- {name: Release, meaning: "install_found refuses when no release is installed."}
+- {name: Render, meaning: "install_skills_render renders the release's skills."}
+- {name: Plan, meaning: "install_skills_plan decides each skill file."}
+- {name: Check, meaning: "install_skills_allowed refuses a checkout that is no clone."}
+- {name: Skills, meaning: "install_skills_apply writes the skills and the exclude block."}
+- name: Done
+  run_status: succeeded
+  meaning: "Terminal. The program's repositories are checked out beside the system checkout and the skills are installed; the skills' report is the run's last output."
+- name: Refused
+  run_status: failed
+  meaning: "Terminal. The checkout names no system repository, the system checkout holds no subsystem SRD, or no release is installed on this host; the reason ends the run."
+- name: SkillsNotInstalled
+  run_status: failed
+  meaning: "Terminal. The program is checked out, but a skill could not be written; a rerun installs it."
+- name: Failed
+  run_status: failed
+  meaning: "Terminal. An infrastructure error outside the words' refusals."
+terminal_states:
+- Done
+- Refused
+- SkillsNotInstalled
+- Failed
+signals:
+- {name: Seed, trigger: "Seed"}
+- {name: InstallRequested, trigger: "InstallRequested"}
+- {name: SystemFound, trigger: "SystemFound"}
+- {name: SystemThere, trigger: "SystemThere"}
+- {name: NoSystem, trigger: "NoSystem"}
+- {name: RegistryRead, trigger: "RegistryRead"}
+- {name: RegistryFound, trigger: "RegistryFound"}
+- {name: NoRegistry, trigger: "NoRegistry"}
+- {name: CheckedOut, trigger: "CheckedOut"}
+- {name: SourceRead, trigger: "SourceRead"}
+- {name: SourceFound, trigger: "SourceFound"}
+- {name: NoSource, trigger: "NoSource"}
+- {name: SkillsRendered, trigger: "SkillsRendered"}
+- {name: SkillsUnrendered, trigger: "SkillsUnrendered"}
+- {name: SkillsPlanned, trigger: "SkillsPlanned"}
+- {name: SkillsUnplanned, trigger: "SkillsUnplanned"}
+- {name: SkillsAllowed, trigger: "SkillsAllowed"}
+- {name: SkillsRefused, trigger: "SkillsRefused"}
+- {name: SkillsInstalled, trigger: "SkillsInstalled"}
+- {name: SkillsUninstalled, trigger: "SkillsUninstalled"}
+- {name: CommandError, trigger: "CommandError"}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: install_request_all, label: install_request}
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Request, signal: InstallRequested, next: System, action: system_checkout, label: system}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: System, signal: SystemFound, next: Named, action: system_found}
+- {state: System, signal: CommandError, next: Failed}
+- {state: Named, signal: NoSystem, next: Refused}
+- {state: Named, signal: SystemThere, next: Registry, action: registry_read_system, label: registry}
+- {state: Named, signal: CommandError, next: Failed}
+- {state: Registry, signal: RegistryRead, next: Found, action: registry_found}
+- {state: Registry, signal: CommandError, next: Failed}
+- {state: Found, signal: NoRegistry, next: Refused}
+- {state: Found, signal: RegistryFound, next: Clone, action: checkouts_apply, label: checkouts}
+- {state: Found, signal: CommandError, next: Failed}
+- {state: Clone, signal: CheckedOut, next: Source, action: install_source, label: source}
+- {state: Clone, signal: CommandError, next: Failed}
+- {state: Source, signal: SourceRead, next: Release, action: install_found}
+- {state: Source, signal: CommandError, next: Failed}
+- {state: Release, signal: NoSource, next: Refused}
+- {state: Release, signal: SourceFound, next: Render, action: install_skills_render, label: skills_render}
+- {state: Release, signal: CommandError, next: Failed}
+- {state: Render, signal: SkillsUnrendered, next: SkillsNotInstalled}
+- {state: Render, signal: SkillsRendered, next: Plan, action: install_skills_plan, label: skills_plan}
+- {state: Render, signal: CommandError, next: Failed}
+- {state: Plan, signal: SkillsUnplanned, next: SkillsNotInstalled}
+- {state: Plan, signal: SkillsPlanned, next: Check, action: install_skills_allowed}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Check, signal: SkillsRefused, next: Refused}
+- {state: Check, signal: SkillsAllowed, next: Skills, action: install_skills_apply, label: skills, summary: true}
+- {state: Check, signal: CommandError, next: Failed}
+- {state: Skills, signal: SkillsUninstalled, next: SkillsNotInstalled}
+- {state: Skills, signal: SkillsInstalled, next: Done}
+- {state: Skills, signal: CommandError, next: Failed}

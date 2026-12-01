@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The goals-plan workflow as a declarative-agents profile (st015, design.md
+# D14): a model-free machine of jq, yq, git, and gh, which a skill runs with
+# agent-kernel, GH_TOKEN holding gh's credential.
+kind: agent-profile
+schema_version: 1
+name: goals-plan
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

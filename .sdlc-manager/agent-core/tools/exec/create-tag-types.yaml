@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of create-tag.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-create-tag-types
+types:
+  - name: CreateTagInput
+    schema:
+      properties:
+        message:
+          description: The annotation message.
+          type: string
+        name:
+          description: The tag name.
+          type: string
+      required:
+        - name
+        - message
+      type: object
+  - name: CreateTagOutput
+    schema:
+      type: string

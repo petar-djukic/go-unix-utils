@@ -1,0 +1,152 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: admit
+purpose: |-
+  Admit an issue to a milestone (srd041): the sprint it is planned in, by
+  default the active one, or a milestone the request names, created first
+  when the request says create "true", or none, which takes the issue out
+  of its milestone (sdlc-manager#293); and lint it again. Use when a person
+  asks to admit an issue, move it to a milestone, or take it out of one.
+
+  This machine has no model state and no sdlc-manager binary (st012,
+  ARCHITECTURE decision 8): the GitHub rest unit reads the issue, gh reads
+  the milestones and the sprints that ended, jq chooses the milestone as
+  issue milestone did, the rest unit puts the issue in it when it is not
+  there, behind a value predicate, and issue lint runs again as a child,
+  labelling the issue admitted or needs-triage. The request names the
+  project and issue, and optionally the milestone and the control checkout.
+configuration:
+  machine: plugin/agents/admit/machine.yaml
+  tools: plugin/agents/admit/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it, before the issue moves
+- The milestone is never a guess between two sprints
+lifecycle: |-
+  1. Idle → Request (Seed): read_request reads the project and issue
+  2. Request → Control (RequestRead): read_control reads the control files
+  3. Control → Issue (ControlRead): github_get_issue reads the issue
+  4. Issue → Facts (GitHubRead): sprint_facts reads the milestones and the sprints that ended
+  5. Facts → Plan (FactsRead): admit_plan chooses the milestone
+  6. Plan → Creating (Planned): admit_creates asks whether the milestone is to be created first
+  6a. Creating → Create (CreateNeeded): github_create_milestone_undated creates it, with no due date, its body naming no due_on, which GitHub refuses as null (sdlc-manager#324)
+  6b. Create → Replan (GitHubCreated): admit_created gives the plan the created milestone's number
+  6c. Creating or Replan → Moving (CreateNotNeeded, Planned): admit_moves asks whether the issue is in it
+  7. Moving → Move (MoveNeeded): github_set_milestone puts it there
+  8. Moving or Move → Lint: lint_again runs issue lint on it
+  9. Lint → Report (ToolDone): lint_result reads the verdict
+  10. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 12m
+  max_iterations: 20
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: read_request reads the run's request.}
+- {name: Control, meaning: read_control reads the program's control files.}
+- {name: Issue, meaning: github_get_issue reads the issue.}
+- {name: Facts, meaning: sprint_facts reads the milestones and the sprints that ended.}
+- {name: Plan, meaning: admit_plan chooses the milestone.}
+- {name: Creating, meaning: admit_creates asks whether the milestone is to be created first.}
+- {name: Create, meaning: github_create_milestone_undated creates the milestone.}
+- {name: Replan, meaning: admit_created gives the plan the created milestone's number.}
+- {name: Moving, meaning: admit_moves compares the issue's milestone with it.}
+- {name: Move, meaning: github_set_milestone puts the issue in the milestone.}
+- {name: Lint, meaning: lint_again runs issue lint on the issue.}
+- {name: Report, meaning: lint_result reads the lint's verdict.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The issue is in the milestone and linted; the run's output is
+    the lint's verdict.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. Admitting was refused, and the signal that ended the run names
+    why.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: The request names no repository or no issue.}
+- {name: ControlRead, trigger: The control files are read.}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or still in Markdown.'}
+- {name: FactsRead, trigger: GitHub's milestones are read.}
+- {name: FactsRefused, trigger: 'gh could not read the caller, the milestones, or the release issues.'}
+- {name: Planned, trigger: The milestone is chosen.}
+- {name: PlanRefused, trigger: 'The milestone is missing, or none was named and no single sprint covers today.'}
+- {name: CreateNeeded, trigger: 'The request says create, and the repository lacks the milestone.'}
+- {name: CreateNotNeeded, trigger: 'The repository has the milestone, or the issue leaves its milestone.'}
+- {name: GitHubCreated, trigger: GitHub created the milestone.}
+- {name: MoveNeeded, trigger: The issue is not in the milestone.}
+- {name: MoveNotNeeded, trigger: The issue is in the milestone already.}
+- {name: ToolDone, trigger: The lint ran.}
+- {name: ToolFailed, trigger: The lint refused or failed.}
+- {name: Reported, trigger: The verdict is read.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubWritten, trigger: GitHub moved the issue.}
+- {name: GitHubMissing, trigger: GitHub has no such issue or milestone.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the milestone.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: read_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Issue, action: github_get_issue, label: issue}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Facts, action: sprint_facts, label: facts}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Facts, signal: FactsRead, next: Plan, action: admit_plan, label: plan}
+- {state: Facts, signal: FactsRefused, next: Refused}
+- {state: Facts, signal: CommandError, next: Failed}
+- {state: Plan, signal: Planned, next: Creating, action: admit_creates}
+- {state: Creating, signal: CreateNeeded, next: Create, action: github_create_milestone_undated, label: created}
+- {state: Creating, signal: CreateNotNeeded, next: Moving, action: admit_moves}
+- {state: Creating, signal: CommandError, next: Failed}
+- {state: Create, signal: GitHubCreated, next: Replan, action: admit_created, label: plan}
+- {state: Create, signal: GitHubMissing, next: Refused}
+- {state: Create, signal: GitHubRejected, next: Refused}
+- {state: Create, signal: GitHubUnauthorized, next: Refused}
+- {state: Create, signal: GitHubForbidden, next: Refused}
+- {state: Create, signal: GitHubUnavailable, next: Failed}
+- {state: Create, signal: GitHubRefused, next: Failed}
+- {state: Create, signal: CommandError, next: Failed}
+- {state: Replan, signal: Planned, next: Moving, action: admit_moves}
+- {state: Replan, signal: CommandError, next: Failed}
+- {state: Plan, signal: PlanRefused, next: Refused}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Moving, signal: MoveNeeded, next: Move, action: github_set_milestone, label: moved}
+- {state: Moving, signal: MoveNotNeeded, next: Lint, action: lint_again, label: lint}
+- {state: Moving, signal: CommandError, next: Failed}
+- {state: Move, signal: GitHubWritten, next: Lint, action: lint_again, label: lint}
+- {state: Move, signal: GitHubMissing, next: Refused}
+- {state: Move, signal: GitHubUnauthorized, next: Refused}
+- {state: Move, signal: GitHubForbidden, next: Refused}
+- {state: Move, signal: GitHubRejected, next: Refused}
+- {state: Move, signal: GitHubUnavailable, next: Failed}
+- {state: Move, signal: GitHubRefused, next: Failed}
+- {state: Move, signal: CommandError, next: Failed}
+- {state: Lint, signal: ToolDone, next: Report, action: lint_result, label: report, summary: true}
+- {state: Lint, signal: ToolFailed, next: Refused}
+- {state: Lint, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

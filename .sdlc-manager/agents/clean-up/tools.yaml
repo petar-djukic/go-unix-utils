@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the clean-up machine: the facts, the predicates that
+# keep, the git words that remove, and the report, no model anywhere
+# (design.md D10, D14; st009).
+kind: tool-selection
+schema_version: 1
+tools:
+  - cleanup_facts
+  - cleanup_not_main
+  - cleanup_merged
+  - cleanup_has_worktree
+  - cleanup_clean
+  - cleanup_remove_worktree
+  - cleanup_has_branch
+  - cleanup_delete_branch
+  - cleanup_has_pull
+  - cleanup_close_pull
+  - cleanup_on_origin
+  - cleanup_delete_remote
+  - cleanup_report

@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: builtin-read-structured
+imports:
+  - ../units/types-core.yaml
+tools:
+  - name: read_structured
+    type: builtin
+    init: read_structured
+    category: word
+    visibility: internal
+    description: Read one YAML or JSON mapping from a workspace file into a message a machine selects from or iterates; a missing file emits the declared missing signal rather than failing (catalog srd027 R2.1, R2.3).
+    signature:
+      input: builtin.Message<builtin-types-core.NoParameters>
+      emits:
+        - {signal: Read, message: builtin.Message<builtin-types-core.AnyValue>}
+        - {signal: Missing, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The file's mapping as JSON, or a line naming the missing file.
+    errors:
+      - signal: CommandError
+        condition: the path escapes the workspace, the file cannot be read, or its content is not a YAML or JSON mapping
+        message_shape: 'read_structured: <error>'
+        state_after_failure: nothing is read
+    config:
+      # path is relative to the workspace root; found and missing name the
+      # signals a declaring machine branches on.
+      path: document.yaml
+      found: Read
+      missing: Missing

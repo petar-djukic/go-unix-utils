@@ -1,0 +1,36 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# An engineering document as YAML (st006): the fields tpm's
+# docs/constitutions/design.md lists for an engineering_guideline, in its
+# order. A document's keys follow the order of properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Engineering document
+description: How the repository's system or subsystem is structured, run, and deployed, and the practices its parts share, in the detail ARCHITECTURE has no room for.
+type: object
+required: [id, title, introduction, sections, references]
+properties:
+  id:
+    type: string
+    pattern: '^eng[0-9]{2}-[a-z0-9-]+$'
+  title: {$ref: common.schema.yaml#/$defs/name}
+  authors: {$ref: common.schema.yaml#/$defs/authors}
+  reviewer: {$ref: common.schema.yaml#/$defs/name}
+  introduction: {$ref: common.schema.yaml#/$defs/text}
+  sections:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      required: [id, title, content]
+      properties:
+        id:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        title: {$ref: common.schema.yaml#/$defs/name}
+        content: {$ref: common.schema.yaml#/$defs/text}
+      additionalProperties: false
+  references:
+    type: array
+    items: {$ref: common.schema.yaml#/$defs/text}
+additionalProperties: false

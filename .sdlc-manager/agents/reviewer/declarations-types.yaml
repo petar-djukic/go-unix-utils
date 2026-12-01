@@ -1,0 +1,58 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-reviewer-declarations-types
+types:
+  - name: Ask
+    schema:
+      type: object
+      required: [person, force]
+      properties:
+        person:
+          description: The login to name as the reviewer; empty drops the issue's Reviewer line.
+          type: string
+        force:
+          description: Whether to replace a reviewer the issue already names, true or false.
+          type: string
+  - name: ReviewerLineInput
+    schema:
+      type: object
+      properties:
+        ask:
+          description: The ask step's output, as JSON.
+          type: string
+  - name: ReviewerLine
+    schema:
+      type: object
+      required: [previous, new_body, changed, conflict, assigned]
+      properties:
+        previous:
+          description: The reviewer the issue's Reviewer line named before.
+          type: string
+        new_body:
+          description: The issue's body with its Reviewer line named or dropped.
+          type: string
+        changed:
+          description: Whether that body differs from the issue's, true or false.
+          type: string
+        conflict:
+          description: Whether the issue names someone else and the request does not force a replacement, true or false.
+          type: string
+        assigned:
+          description: Whether the reviewer is one of the issue's assignees, true or false.
+          type: string
+  - name: RequestReviewInput
+    schema:
+      type: object
+      properties:
+        branch:
+          description: The issue's pop branch.
+          type: string
+        repo:
+          description: The repository holding the branch.
+          type: string
+        person:
+          description: The reviewer.
+          type: string

@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: tool-declaration
+schema_version: 1
+unit: builtin-spec-validation-reduce-ref-checks
+imports:
+  - reduce-ref-checks-types.yaml
+tools:
+  - name: reduce_ref_checks
+    type: builtin
+    init: reduce_ref_checks
+    category: boundary
+    visibility: internal
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ValidationPassed, message: builtin.Message<builtin-spec-validation-reduce-ref-checks-types.ReduceRefChecksOutput>}
+        - {signal: ValidationFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Reduce joined external ref_check scans into deterministic findings.
+    output:
+      description: Aggregate validation finding counts after ref checks.
+    side_effects:
+      - {kind: state_mutation, target: specification findings, state: ref findings appended}
+    reversibility: {classification: reversible}
+    undo: {strategy: restore_snapshot, description: Restore prior validation findings.}
+    errors:
+      - signal: CommandError
+        condition: Joined scan evidence cannot be decoded or reduced.
+        state_after_failure: The prior validation snapshot remains recoverable.
+    config:
+      results_from: $from(ref_results).body.items

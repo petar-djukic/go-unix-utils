@@ -1,0 +1,194 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: sprint-end
+purpose: |-
+  Work the sprint-end issue, summarizing the period with the owner and
+  releasing on confirmation. Use when the owner takes it or asks to close
+  the period.
+
+  The sprint-end issue's Requirements are the steps; this profile names the
+  word for each. The model writes only the summary; every fact comes from
+  sdlc-manager (design.md D10, srd038 R1, R6). The input is the project path, the
+  sprint-end issue, the program's system repository, a central reports
+  checkout where the program still keeps one, the
+  period's first and last ISO weeks, and the artifact the repository
+  releases. A question the skill allows is asked in the conversation that
+  invoked it.
+
+  Once the run ends in Done, the summary's branch is pushed. Finish with
+  runs of their own, each from the issue's worktree with its parameters as
+  the top-level fields of its request, the profile <name> run as (st035):
+
+      agent-kernel --profile .sdlc-manager/agents/<name>/profile.yaml --core-root .sdlc-manager/agent-core --directory . --request request.json
+
+  1. merge, with project, issue, closes naming each Sprint Goal the owner
+     reports complete (project#iid, comma-separated), control, and clean_up
+     "false": it merges the summary, closes the issue and those Sprint
+     Goals, and keeps the worktree for the release.
+  2. With a version the owner confirmed: put the worktree on the merge
+     commit by fast-forwarding its branch, so clean-up still finds it on
+     its branch: git fetch -q origin, git merge -q --ff-only origin/HEAD,
+     and git branch --unset-upstream. Then release-gate, then release-tag,
+     each with project, issue, artifact, version, and control. Show the
+     tag.
+  3. Last, clean-up, with an empty request: it removes the issue's worktree
+     and its merged branch, here and on origin, and names what it kept
+     (GH-2796).
+
+  Run at top level, none of them has a child's time limit, so checks that
+  run past ten minutes still finish.
+configuration:
+  machine: plugin/agents/sprint-end/machine.yaml
+  tools: plugin/agents/sprint-end/tools.yaml
+  llm_configs: plugin/agents/sprint-end/llm/*.yaml
+invariants:
+- Every fact comes from sdlc-manager sprint-end facts; the model writes only the summary
+- The model acts only in the Summarize state, through the declared tools
+- The merge closes the issue and the complete Sprint Goals; the model closes nothing itself
+- No release without the owner's confirmation of the version
+lifecycle: |-
+  1. Idle → Summarize (Seed): the model closes the period through the
+     words
+  2. Summarize ↔ Parse: the model loop — invoke_llm, parse_response, $tool
+  3. Parse → Push (TaskCompleted): the model called done with the Sprint
+     Goals the owner reports complete and the version the owner confirmed;
+     git push publishes the summary's branch
+  4. Push → Done (ToolDone): the merge, the release, and the clean-up run
+     next, each as its own top-level run
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 100
+  max_consecutive_parse_errors: 5
+states:
+- name: Idle
+  meaning: Initial state before the request is read.
+- name: Summarize
+  meaning: |
+    Close the period through sdlc-manager, in the issue's worktree.
+    1. Take the issue with pop and work in its worktree.
+    2. Run sprint_end_facts (--project, --from, --to, --reports only for a
+       program still on a central reports repository,
+       --artifact, --control).
+    3. Draft the period's summary from the reports and those facts; this is
+       the one model-written text.
+    4. Ask the owner what to change in the summary, the Sprint Goals, or the
+       release, which Sprint Goals are complete, and which stories each Sprint
+       Goal lists are done. Apply the answers in the worktree.
+    5. Run sprint_end_stories (--release, --done, a story of another team
+       as project#story; --summary, the summary's prose, and --title, its
+       heading or empty): it writes docs/sprint-ends/<release>, as Markdown
+       when the repository's corpus holds Markdown, else as YAML, with its
+       stories done, and reads it back (st009). Then commit it (stage_all,
+       commit).
+    6. Ask the owner to confirm the release and its version (facts recommends
+       one); with no confirmation, or nothing to release, there is none.
+    7. Call done with a summary naming each Sprint Goal the owner reports
+       complete, project#iid comma-separated, and the confirmed version. The
+       machine pushes the branch; the merge, the release, and the clean-up
+       run after the run, each at top level.
+- name: Parse
+  meaning: |
+    The model's response is parsed into one tool call. A parse failure is
+    reported back to the model; the done call hands control back to the
+    machine.
+- name: Push
+  meaning: |
+    Publish the summary's branch: git push -u origin HEAD, for the merge
+    that runs next at top level.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The summary is committed and pushed, with the Sprint Goals the
+    owner reports complete and the version the owner confirmed; the merge,
+    the release, and the clean-up run next, each as its own top-level run
+    (srd038, st035).
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the word's refusals.
+- name: BudgetExceeded
+  run_status: budget_exceeded
+  meaning: Terminal. The iteration or parse-error budget was exhausted.
+terminal_states:
+- Done
+- Failed
+- BudgetExceeded
+signals:
+- name: Seed
+  trigger: Loop initialization.
+- name: LLMResponded
+  trigger: The model returned a response (invoke_llm completed).
+- name: ToolDone
+  trigger: A tool executed successfully.
+- name: ToolFailed
+  trigger: A tool executed but reported failure — for words, a refusal the model fixes.
+- name: ArgumentsRejected
+  trigger: A tool refused its call's arguments before running; the rejection goes back to the model to fix the call.
+- name: ParseFailed
+  trigger: The model response could not be parsed as a valid tool call.
+- name: TaskCompleted
+  trigger: The model called the done tool, declaring the work finished.
+- name: EditDone
+  trigger: A file edit tool completed — triggers a re-read nudge.
+- name: CommandError
+  trigger: Infrastructure-level error (not a tool failure).
+- name: BudgetExhausted
+  trigger: Iteration or parse-error budget limit reached.
+transitions:
+- state: Idle
+  signal: Seed
+  next: Summarize
+  action: invoke_llm
+- state: Summarize
+  signal: LLMResponded
+  next: Parse
+  action: parse_response
+  label: call
+- state: Parse
+  signal: ToolDone
+  next: Summarize
+  action: $tool
+- state: Summarize
+  signal: ArgumentsRejected
+  next: Summarize
+  action: invoke_llm
+- state: Parse
+  signal: ParseFailed
+  next: Summarize
+  action: report_parse_error
+- state: Parse
+  signal: TaskCompleted
+  next: Push
+  action: git_push
+- state: Push
+  signal: ToolDone
+  next: Done
+- state: Push
+  signal: ToolFailed
+  next: Failed
+- state: Summarize
+  signal: ToolDone
+  next: Summarize
+  action: invoke_llm
+- state: Summarize
+  signal: ToolFailed
+  next: Summarize
+  action: invoke_llm
+- state: Summarize
+  signal: EditDone
+  next: Summarize
+  action: nudge_reread
+- state: Summarize
+  signal: BudgetExhausted
+  next: BudgetExceeded
+- state: Summarize
+  signal: CommandError
+  next: Failed
+- state: Parse
+  signal: CommandError
+  next: Failed
+- state: Push
+  signal: CommandError
+  next: Failed

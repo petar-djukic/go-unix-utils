@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The milestone machine's GitHub client: the unit, aimed at the request's
+# repository, with the milestone's title, description, and due date, null
+# for none, from milestone_request.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-milestone-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      owner: $from(request).owner
+      repo: $from(request).name
+      milestone_title: $from(request).milestone_title
+      milestone_description: $from(request).milestone_description
+      milestone_due_on: $from(request).due_on
+rest: {}

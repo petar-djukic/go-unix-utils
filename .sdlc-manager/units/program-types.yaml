@@ -1,0 +1,95 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of program.yaml's words (st017 R1.4, R1.6). Inputs name every
+# argv field and require none, so a word refuses in its own predicate (st012).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-program-types
+types:
+  - name: SystemInput
+    schema:
+      type: object
+      properties:
+        system: {type: string, description: 'The program''s system repository as owner/name, for a checkout that is not it.'}
+        dry_run: {description: '"true" clones nothing.'}
+  - name: System
+    schema:
+      type: object
+      required: [dir, cloned, refusal, detail]
+      properties:
+        dir: {type: string, description: The system checkout.}
+        cloned: {type: boolean}
+        refusal: {type: string, description: 'Why no system checkout is found; empty when one is.'}
+        detail: {type: string}
+  - name: RegistryInput
+    schema:
+      type: object
+      properties:
+        dir: {type: string, description: 'The system checkout; the run''s checkout when absent.'}
+  - name: Registry
+    schema:
+      type: object
+      required: [refusal, repositories]
+      properties:
+        refusal: {type: string, description: 'Why the registry does not read; empty when it does.'}
+        root: {type: string}
+        origin: {type: string}
+        system: {type: string}
+        registry_root: {type: string}
+        group: {type: string}
+        repositories:
+          type: array
+          description: 'Each registered repository: its project, the URL as written, clone URL, checkout place and checkout, SRD, and role.'
+          items: {type: object}
+        subsystems: {type: array, items: {type: object}}
+        known: {type: array, items: {type: string}, description: The repositories the program declares as its own.}
+        declared: {type: array, items: {type: string}, description: The group's repositories control/program.yaml lists as not the program's.}
+        sweep_declared: {type: boolean, description: Whether control/program.yaml accounts for the group's other repositories.}
+  - name: ApplyInput
+    schema:
+      type: object
+      properties:
+        dry_run: {description: '"true" writes nothing; read from the request.'}
+  - name: Checkouts
+    schema:
+      type: object
+      required: [root, repositories, dry_run, summary]
+      properties:
+        root: {type: string}
+        repositories: {type: array, items: {type: object}}
+        dry_run: {type: boolean}
+        summary: {type: string}
+  - name: ReconcilePlan
+    schema:
+      type: object
+      required: [system, notes, repositories]
+      properties:
+        system: {type: string}
+        notes: {type: array, items: {type: string}}
+        repositories: {type: array, items: {type: object}}
+  - name: Reconcile
+    schema:
+      type: object
+      required: [repositories, notes, dry_run, summary]
+      properties:
+        repositories: {type: array, items: {type: object}}
+        notes: {type: array, items: {type: string}}
+        dry_run: {type: boolean}
+        summary: {type: string}
+  - name: RollInput
+    schema:
+      type: object
+      properties:
+        release: {type: string}
+        release_root: {type: string}
+        core_tools: {type: string}
+        dry_run: {description: '"true" files and pushes nothing.'}
+  - name: Roll
+    schema:
+      type: object
+      required: [release, repositories, dry_run, summary]
+      properties:
+        release: {type: string}
+        repositories: {type: array, items: {type: object}}
+        dry_run: {type: boolean}
+        summary: {type: string}

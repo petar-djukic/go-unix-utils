@@ -1,0 +1,104 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The backlog-components machine's one word (st010, sdlc-manager#16): a yq
+# query of ARCHITECTURE's components, which the stock agent-kernel runs (tpm
+# ARCHITECTURE decisions 8 and 9); a Markdown ARCHITECTURE is read through the
+# corpus unit's view (st005, ARCHITECTURE decision 17, eng06). Its parameter
+# comes from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-components-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_components
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # backlog components: the component ids the checkout's ARCHITECTURE declares,
+        # in its order (srd045 R8.6); $1 is the checkout, the request's dir. The
+        # ARCHITECTURE is docs/ARCHITECTURE.md, Markdown with marker tags read as
+        # its tree through the corpus unit's view, else docs/ARCHITECTURE.yaml,
+        # never both (ARCHITECTURE decision 17). The view's profiles are
+        # SDLC_MANAGER_AGENTS', else the vendored release's, else this
+        # repository's own; agent-kernel is the one on PATH.
+        dir=.
+        if [ $# -ge 1 ] && [ -n "$1" ]; then dir=$1; fi
+        here=$(pwd)
+        cd "$dir" 2>/dev/null || { echo "backlog components: $dir is no directory"; exit 2; }
+        arch=docs/ARCHITECTURE.yaml
+        if [ -f docs/ARCHITECTURE.md ]; then
+          top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+          agents=$(printenv SDLC_MANAGER_AGENTS || true)
+          if [ -z "$agents" ]; then
+            for a in "$here/.sdlc-manager/agents" "$here/plugin/agents" "$top/.sdlc-manager/agents" "$top/plugin/agents"; do
+              if [ -f "$a/corpus-view/profile.yaml" ]; then agents=$a; break; fi
+            done
+          fi
+          if [ -z "$agents" ] || [ ! -f "$agents/corpus-view/profile.yaml" ]; then
+            echo "backlog components: docs/ARCHITECTURE.md is Markdown, and no corpus-view profile is vendored here to read it; take the release that reads Markdown with the upgrade"
+            exit 2
+          fi
+          command -v agent-kernel > /dev/null || { echo "backlog components: docs/ARCHITECTURE.md is Markdown, and agent-kernel is not on PATH to read it"; exit 2; }
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          jq -n -c --arg dir "$(pwd)" --arg out "$work/view" --arg agents "$agents" \
+            '{dir: $dir, paths: ["docs/ARCHITECTURE"], out: $out, profiles: $agents}' > "$work/view.json"
+          if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$(pwd)" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err"; then
+            echo "backlog components: docs/ARCHITECTURE does not read: $(jq -r '.refused // [] | join("; ")' "$work/view.out" 2> /dev/null || head -c 400 "$work/view.out")"
+            exit 2
+          fi
+          arch=$work/view/docs/ARCHITECTURE.yaml
+        elif [ ! -f docs/ARCHITECTURE.yaml ]; then
+          echo '{"components":[]}'
+          exit 0
+        fi
+        if ! names=$(yq -o=json -I=0 '[.components[]? | .name | select(tag == "!!str")]' "$arch" 2>&1); then
+          echo "backlog components: docs/ARCHITECTURE.yaml does not read as YAML: $names"
+          exit 2
+        fi
+        printf '%s\n' "$names" | jq -c '{components: .}'
+      - backlog-components
+    description: List the component ids docs/ARCHITECTURE declares, in Markdown or in YAML, so planning checks a component exists before naming it (srd045 R8.6, GH-58).
+    category: boundary
+    signature:
+      input: builtin.Message<sdlc-manager-backlog-components-declarations-types.BacklogComponentsInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<sdlc-manager-backlog-components-declarations-types.BacklogComponents>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone, parse: json}
+      - {default: ToolFailed}
+    output:
+      description: The component ids, in ARCHITECTURE's order, as JSON; none when the checkout has no docs/ARCHITECTURE.md or docs/ARCHITECTURE.yaml.
+    side_effects:
+      - kind: filesystem_read
+        target: docs/ARCHITECTURE.md or docs/ARCHITECTURE.yaml
+        state: read_only
+        description: Reads ARCHITECTURE, a Markdown one through the corpus-view profile on agent-kernel, whose cache is under the git directory; writes nothing in the checkout.
+    reversibility:
+      classification: reversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: The word reads ARCHITECTURE and writes nothing.
+    errors:
+      - signal: CommandError
+        condition: the shell cannot start
+        message_shape: 'backlog_components: <error>'
+        state_after_failure: nothing ran
+      - signal: ToolFailed
+        condition: the checkout is no directory, its ARCHITECTURE does not read, is held both as Markdown and as YAML, or is Markdown with no corpus-view profile or agent-kernel to read it
+        message_shape: 'backlog components: <reason>'
+        state_after_failure: nothing was written
+    visibility: internal
+    argv:
+      - field: dir
+        positional: true
+        source: $from(seed).dir
+        optional: true
+        default: "."

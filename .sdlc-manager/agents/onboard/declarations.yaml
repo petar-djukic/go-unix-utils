@@ -1,0 +1,40 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The onboard machine's words (st017 R1.1): install's declarations in
+# plugin/units' install.yaml and the scaffolding words in scaffold.yaml.
+# No tool here names an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-onboard-declarations
+imports:
+  - ../../units/install.yaml
+  - ../../units/scaffold.yaml
+  - ../../units/lint-filed.yaml
+tools:
+  - name: release_milestone
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run release-milestone for the joining repository, giving it the active release's milestone the system repository holds, so its data issues can be admitted while the release runs (GH-156).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: release-milestone's report, the milestone created or already there, or why none was, as when no release is active.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the release-milestone machine, which may create a milestone in the joining repository.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: A person removes the milestone on GitHub.}
+    errors:
+      - {signal: ToolFailed, condition: 'no release is active, or GitHub refused', message_shape: '<release-milestone''s reason>', state_after_failure: the repository is onboarded without a milestone}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the repository is onboarded without a milestone}
+    config:
+      profile: ../release-milestone/profile.yaml
+      seed:
+        parameters:
+          project: $from(registration_plan).repository
+          system: $from(registration_plan).system

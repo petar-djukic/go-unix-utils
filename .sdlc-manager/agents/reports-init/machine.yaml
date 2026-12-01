@@ -1,0 +1,69 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: reports-init
+purpose: |-
+  Lay down the repository the program's site lives in (srd018 R1;
+  GH-2725): its README, the site's front page, and the deck template, and,
+  for a central reports repository the system's roster does not supersede,
+  its reports.yaml, the quarter's reports directory, the report format's
+  example, and a summaries directory; a file that exists is kept. Use when
+  the technical program manager sets the site's repository up.
+
+  This machine has no model state and no sdlc-manager binary (st016,
+  sdlc-manager#44): one declaration over sh, gh, yq, and jq. The request
+  names the checkout (dir), the system repository (system), the members
+  (username=project, comma-separated), and the reminder weekday.
+  Vendoring the release's profiles into it is the setup and upgrade
+  profiles' (install), not this word's.
+configuration:
+  machine: plugin/agents/reports-init/machine.yaml
+  tools: plugin/agents/reports-init/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+lifecycle: |-
+  1. Idle → Fields (Seed): reports_fields
+  2. Fields → Init (FieldsRead): reports_init
+  3. Init → Done (InitDone)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 6
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Fields, meaning: 'reports_fields reads the parameters this profile takes.'}
+- {name: Init, meaning: 'reports_init lays the repository down.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. Each file is created or kept; the list is the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The reminder is no weekday, or a member is not username=project; nothing was written.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. An infrastructure error outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: 'Loop initialization.'}
+- {name: FieldsRead, trigger: 'The parameters are read.'}
+- {name: InitDone, trigger: 'The repository is laid down.'}
+- {name: InitRefused, trigger: 'The request was refused, with its reason.'}
+- {name: CommandError, trigger: 'Infrastructure-level error (not a tool failure).'}
+transitions:
+- {state: Idle, signal: Seed, next: Fields, action: reports_fields, label: fields}
+- {state: Fields, signal: FieldsRead, next: Init, action: reports_init, summary: true}
+- {state: Fields, signal: CommandError, next: Failed}
+- {state: Init, signal: InitDone, next: Done}
+- {state: Init, signal: InitRefused, next: Refused}
+- {state: Init, signal: CommandError, next: Failed}
+- {state: Idle, signal: CommandError, next: Failed}

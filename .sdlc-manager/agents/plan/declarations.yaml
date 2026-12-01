@@ -1,0 +1,137 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The plan workflow's words, dispatched by the model in the Plan state
+# (st015 R1.5): each runs a ported profile as its child on the same
+# agent-kernel — plan-candidates, plan-write, and plan-backlog (st015) —
+# seeded from the call's parameters; none is an sdlc-manager binary. The
+# child's report is what the model reads next, as the Go words' --json was.
+# git_push publishes the planning issue's branch. The merge, the release
+# gate and tag, plan-push, and the clean-up run after the run, each at top
+# level, out of agent-core's ten-minute child limit (st035).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-plan-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: plan_candidates
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'Rank the next release''s candidate items, slipped first, with held-back items and what they lack, or a team''s Product Backlog (srd031).'
+    signature:
+      input: builtin.Message<sdlc-manager-plan-declarations-types.PlanCandidatesInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The plan-candidates child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the plan-candidates machine, which reads the corpus and GitHub and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child's own words govern what follows; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the plan-candidates machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../plan-candidates/profile.yaml
+      seed:
+        parameters:
+          system: $from(call).parameters.system
+          control: $from(call).parameters.control
+          ref: $from(call).parameters.ref
+          rollup: $from(call).parameters.rollup
+          aggregate: $from(call).parameters.aggregate
+          velocity: $from(call).parameters.velocity
+          artifact: $from(call).parameters.artifact
+  - name: plan_write
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'Write the chosen release into docs/road-map.yaml, returning the items whose criteria lack a test or an environment (srd031 R4.1, R4.4).'
+    signature:
+      input: builtin.Message<sdlc-manager-plan-declarations-types.PlanWriteInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The plan-write child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the plan-write machine, which writes the road map in the worktree and comments on the planning issue.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child's own words govern what follows; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the plan-write machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../plan-write/profile.yaml
+      seed:
+        parameters:
+          version: $from(call).parameters.version
+          tag: $from(call).parameters.tag
+          items: $from(call).parameters.items
+          milestone: $from(call).parameters.milestone
+          issue: $from(call).parameters.issue
+          system: $from(call).parameters.system
+          control: $from(call).parameters.control
+          ref: $from(call).parameters.ref
+          artifact: $from(call).parameters.artifact
+  - name: plan_backlog
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'Write the stories chosen at Sprint Planning onto the team''s Sprint Goal and post a planned event naming them (srd031 R6.6).'
+    signature:
+      input: builtin.Message<sdlc-manager-plan-declarations-types.PlanBacklogInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The plan-backlog child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the plan-backlog machine, which updates the Sprint Goal and comments on it.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child's own words govern what follows; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the plan-backlog machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../plan-backlog/profile.yaml
+      seed:
+        parameters:
+          project: $from(call).parameters.project
+          release: $from(call).parameters.release
+          stories: $from(call).parameters.stories
+  - name: git_push
+    type: exec
+    binary: git
+    args:
+      - push
+      - -u
+      - origin
+      - HEAD
+    visibility: external
+    description: Publish the planning issue's branch, which the merge then delivers as its own top-level run (st035).
+    precondition: git_repo
+    category: boundary
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from git push.
+    side_effects:
+      - {kind: external_api_call, target: git_remote, description: Pushes the branch to origin and sets its upstream.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'A pushed branch stays; the merge, or the clean-up after it, decides its fate.'}
+    errors:
+      - {signal: CommandError, condition: the git process cannot be started, message_shape: 'git_push: <error>', state_after_failure: nothing was pushed by a process that did not start}
+      - {signal: ToolFailed, condition: 'git push exits non-zero — no remote, no credentials, or a rejected ref', message_shape: <captured git output>, state_after_failure: the remote is as the rejection left it}

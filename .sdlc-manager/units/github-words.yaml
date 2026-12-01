@@ -1,0 +1,1393 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The words over the GitHub rest unit (github.yaml, st008 R1.1): one tool per
+# operation, github_<operation>, each a rest_client_invoke of the github
+# client. A word's profile imports this file, selects the tools its machine
+# runs, and expands github.yaml in its rest definition; each tool emits the
+# signals its operation's status mappings name, which the machine routes.
+# A tool reads its request fields from command state, as the unit's
+# parameters select them, so it takes no input of its own.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-github-words
+imports:
+  - github-words-types.yaml
+tools:
+  - name: github_get_user
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: 'Read the caller: the login the token belongs to.'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubRead, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.user
+        state: read_only
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "get_user"}'
+        state_after_failure: GitHub is unchanged
+    config:
+      rest_ref: github
+      operation: get_user
+  - name: github_get_issue
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: 'Read one issue: its title, body, state, author, assignees, labels, and milestone.'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubRead, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue
+        state: read_only
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "get_issue"}'
+        state_after_failure: GitHub is unchanged
+    config:
+      rest_ref: github
+      operation: get_issue
+  - name: github_create_issue
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Open an issue with a title, body, labels, and milestone.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubCreated, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue
+        state: issue_created
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "create_issue"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: create_issue
+  - name: github_update_issue_body
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Replace an issue's body.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue
+        state: issue_updated
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "update_issue_body"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: update_issue_body
+  - name: github_set_milestone
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Put an issue in a milestone, by the milestone's number.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue
+        state: issue_updated
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "set_milestone"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: set_milestone
+  - name: github_close_issue
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Close an issue as completed.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue
+        state: issue_closed
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "close_issue"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: close_issue
+  - name: github_close_issue_not_planned
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Close an issue as not planned, as one superseded or withdrawn.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue
+        state: issue_closed
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "close_issue_not_planned"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: close_issue_not_planned
+  - name: github_reopen_issue
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Reopen an issue.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue
+        state: issue_reopened
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "reopen_issue"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: reopen_issue
+  - name: github_set_assignee
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Make one login the issue's only assignee.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue.assignees
+        state: assignees_replaced
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "set_assignee"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: set_assignee
+  - name: github_clear_assignees
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Leave the issue with no assignee.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue.assignees
+        state: assignees_cleared
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "clear_assignees"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: clear_assignees
+  - name: github_check_assignee
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Ask whether a login can be assigned in the repository.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubRead, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.assignees
+        state: read_only
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "check_assignee"}'
+        state_after_failure: GitHub is unchanged
+    config:
+      rest_ref: github
+      operation: check_assignee
+  - name: github_create_comment
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Post a comment on an issue as the caller.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubCreated, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue.comment
+        state: comment_created
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "create_comment"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: create_comment
+  - name: github_list_comments
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Read an issue's first hundred comments.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubRead, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue.comments
+        state: read_only
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "list_comments"}'
+        state_after_failure: GitHub is unchanged
+    config:
+      rest_ref: github
+      operation: list_comments
+  - name: github_get_label
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Read one label.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubRead, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.label
+        state: read_only
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "get_label"}'
+        state_after_failure: GitHub is unchanged
+    config:
+      rest_ref: github
+      operation: get_label
+  - name: github_create_label
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Create a label.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubCreated, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.label
+        state: label_created
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "create_label"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: create_label
+  - name: github_update_label
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Change a label's color and description.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.label
+        state: label_updated
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "update_label"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: update_label
+  - name: github_delete_label
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Delete a label.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.label
+        state: label_deleted
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "delete_label"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: delete_label
+  - name: github_add_labels
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Add labels to an issue.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue.labels
+        state: labels_added
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "add_labels"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: add_labels
+  - name: github_remove_label
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Take one label off an issue.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue.labels
+        state: label_removed
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "remove_label"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: remove_label
+  - name: github_get_milestone
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Read one milestone by number.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubRead, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.milestone
+        state: read_only
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "get_milestone"}'
+        state_after_failure: GitHub is unchanged
+    config:
+      rest_ref: github
+      operation: get_milestone
+  - name: github_list_milestones
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Read the repository's first hundred milestones, open and closed.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubRead, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.milestones
+        state: read_only
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "list_milestones"}'
+        state_after_failure: GitHub is unchanged
+    config:
+      rest_ref: github
+      operation: list_milestones
+  - name: github_create_milestone
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Create a milestone with a title, description, and due date.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubCreated, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.milestone
+        state: milestone_created
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "create_milestone"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: create_milestone
+  - name: github_create_milestone_undated
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Create a milestone with a title and description and no due date, the body naming no due_on, since GitHub refuses a null one (sdlc-manager#324).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubCreated, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.milestone
+        state: milestone_created
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "create_milestone_undated"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: create_milestone_undated
+  - name: github_update_milestone
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Rewrite a milestone's title, description, and due date.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubWritten, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.milestone
+        state: milestone_updated
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "update_milestone"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: update_milestone
+  - name: github_create_reaction
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: React to an issue as the caller.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubCreated, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRejected, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue.reaction
+        state: reaction_created
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person reverses the write on GitHub.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRejected
+        condition: GitHub refused the request's content (422)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub may hold the write; read it back before running the word again
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "create_reaction"}'
+        state_after_failure: GitHub is unchanged unless the request reached it before the failure
+    config:
+      rest_ref: github
+      operation: create_reaction
+  - name: github_list_reactions
+    type: builtin
+    init: rest_client_invoke
+    visibility: internal
+    category: boundary
+    description: Read an issue's first hundred reactions.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GitHubRead, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubMissing, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnauthorized, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubForbidden, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubUnavailable, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: GitHubRefused, message: builtin.Message<sdlc-manager-github-words-types.GitHubResponse>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: GitHub's response as the rest words publish it, the operation's fields under mapped.
+    side_effects:
+      - kind: external_api
+        target: github.issue.reactions
+        state: read_only
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: GitHubMissing
+        condition: no such repository, issue, label, milestone, or assignee (404 or 410)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnauthorized
+        condition: GitHub does not accept the token (401)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubForbidden
+        condition: the token may not do this, or the rate limit is spent (403)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubUnavailable
+        condition: GitHub failed (500, 502, 503, or 504)
+        state_after_failure: GitHub is unchanged
+      - signal: GitHubRefused
+        condition: the target is outside the client's allowlist; refused before any request leaves
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: no GH_TOKEN credential, or the call fails on network, timeout, an unmapped status, or mapping
+        message_shape: '{"failure_stage": <stage>, "message": <reason>, "operation": "list_reactions"}'
+        state_after_failure: GitHub is unchanged
+    config:
+      rest_ref: github
+      operation: list_reactions

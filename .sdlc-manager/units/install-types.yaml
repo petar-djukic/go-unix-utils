@@ -1,0 +1,181 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of install.yaml's words (st017 R1.3, R1.5). Inputs name every
+# argv field and require none, so a word refuses in its own predicate
+# rather than at the input check (st012).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-install-types
+types:
+  - name: RequestInput
+    schema:
+      type: object
+      properties:
+        agent: {type: string, description: 'cursor, claude, copilot, all, detect, the agents the repository already uses, or installed, the agents whose skills are installed; several separated by commas.'}
+        if_any: {type: string, description: '"true" passes a repository that uses no agent, writing no skills.'}
+        force: {type: string, description: '"true" replaces the files a person edited.'}
+        dry_run: {type: string, description: '"true" reports what install would do and writes nothing.'}
+        release_dir: {type: string, description: 'The release to vendor: a checkout of sdlc-manager, or a directory install.sh unpacked. (source is a reserved selector field on agent-kernel.)'}
+        home: {type: string, description: 'The directory install.sh installed a release into, as its --home names it; read when the request names no release_dir, ahead of the settings and the data home (GH-192).'}
+        parameters: {type: object, description: A wrapped request.}
+  - name: InstallRequest
+    schema:
+      type: object
+      required: [agent, if_any, force, dry_run, release_dir]
+      properties:
+        agent: {type: string}
+        if_any: {type: string}
+        force: {type: string}
+        dry_run: {type: string}
+        release_dir: {type: string}
+  - name: SourceInput
+    schema:
+      type: object
+      properties:
+        release_dir: {type: string, description: The request's release_dir.}
+  - name: Source
+    schema:
+      type: object
+      required: [release, root, agents, units, schemas, roster, templates, core_tools, reason]
+      properties:
+        release: {type: string, description: 'The release tag install.sh recorded, or source:<path> for a checkout.'}
+        root: {type: string, description: The release's directory.}
+        agents: {type: string}
+        units: {type: string}
+        schemas: {type: string}
+        roster: {type: string}
+        templates: {type: string}
+        core_tools: {type: string, description: The agent-core tools the vendored profiles read.}
+        reason: {type: string, description: 'Why no release is found; empty when one is.'}
+  - name: VendorPlanInput
+    schema:
+      type: object
+      properties:
+        release: {type: string}
+        agents: {type: string}
+        units: {type: string}
+        schemas: {type: string}
+        core_tools: {type: string}
+        force: {type: string}
+        templates: {type: string, description: 'The templates doctor repairs to, vendored as .sdlc-manager/templates.'}
+        roster: {type: string, description: 'The roster the skills render from, vendored as .sdlc-manager/roster.yaml.'}
+  - name: VendorPlan
+    schema:
+      type: object
+      required: [release, refusal, ops, unchanged, total, manifest]
+      properties:
+        release: {type: string}
+        refusal: {type: string, description: 'Why the release may not be vendored; empty when it may.'}
+        ops:
+          type: array
+          description: Each file that is not unchanged, its action, and where it is copied from.
+          items: {type: object}
+        unchanged: {type: integer}
+        total: {type: integer}
+        manifest: {type: object, description: The manifest the vendoring leaves.}
+  - name: RenderInput
+    schema:
+      type: object
+      properties:
+        agents: {type: string}
+        units: {type: string}
+        roster: {type: string}
+        templates: {type: string}
+  - name: Rendered
+    schema:
+      type: object
+      required: [skills]
+      properties:
+        skills:
+          type: array
+          items:
+            type: object
+            required: [name, description, head, body, digest]
+            properties:
+              name: {type: string}
+              description: {type: string}
+              head: {type: string, description: The Agent Skills front matter.}
+              body: {type: string}
+              digest: {type: string, description: 'The sha256 of the front matter and body, which the stamp records.'}
+        hooks:
+          type: array
+          description: The claude agent's hook scripts from the release's templates/claude/hooks (GH-224).
+          items:
+            type: object
+            required: [agent, name, body, digest]
+            properties:
+              agent: {type: string}
+              name: {type: string}
+              body: {type: string}
+              digest: {type: string, description: 'The sha256 of the script, which its stamp records.'}
+              event: {type: string, description: 'The Claude Code hook event its claude-hook line names, PostToolUse by default.'}
+              matcher: {type: string}
+              timeout: {type: number}
+        settings: {description: 'The hook entries the scripts name, for the project''s .claude/settings.json; null when the release ships no hook.'}
+  - name: SkillsPlanInput
+    schema:
+      type: object
+      properties:
+        agent: {type: string}
+        if_any: {type: string}
+        force: {type: string}
+        release: {type: string}
+  - name: SkillsPlan
+    schema:
+      type: object
+      required: [refusal, agents, results, writes, removes, skills]
+      properties:
+        refusal: {type: string, description: 'Why install may not write; empty when it may.'}
+        agents: {type: array, items: {type: string}}
+        results: {type: array, items: {type: object}}
+        writes: {type: array, items: {type: object}}
+        removes: {type: array, items: {type: object}}
+        skills: {type: object, description: Each skill's file as install writes it.}
+        exclude: {description: The exclude file's new content and action; null when it is current.}
+  - name: ApplyInput
+    schema:
+      type: object
+      properties:
+        dry_run: {description: '"true" writes nothing; read from the request, whatever the message before carries.'}
+  - name: Vendored
+    schema:
+      type: object
+      required: [release, dry_run, files, unchanged, total, summary]
+      properties:
+        release: {type: string}
+        dry_run: {type: boolean}
+        files: {type: array, items: {type: object}}
+        unchanged: {type: integer}
+        total: {type: integer}
+        summary: {type: string}
+  - name: SkillsInstalled
+    schema:
+      type: object
+      required: [agents, dry_run, results, exclude]
+      properties:
+        agents: {type: array, items: {type: string}}
+        dry_run: {type: boolean}
+        results: {type: array, items: {type: object}}
+        exclude: {type: string, description: 'created or updated, or empty when the block was current.'}
+  - name: VendoredCheck
+    schema:
+      type: object
+      required: [release, findings]
+      properties:
+        release: {type: string}
+        findings: {type: array, items: {type: object}}
+  - name: ReportInput
+    schema:
+      type: object
+      properties:
+        skills: {type: string}
+  - name: Report
+    schema:
+      type: object
+      required: [release, vendored, skills, summary]
+      properties:
+        release: {type: string}
+        dry_run: {type: boolean}
+        vendored: {type: object}
+        skills: {type: object}
+        summary: {type: string}

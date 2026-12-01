@@ -1,0 +1,88 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: roll
+purpose: |-
+  Open an upgrade pull request for the installed sdlc-manager release in
+  each repository behind it. Use to roll a new release across the program.
+
+  This machine has no model state: words on the stock agent-kernel, with no
+  sdlc-manager binary (GH-2813; design.md D10, D14; st017). install_source finds the
+  release installed on this host; registry_read reads the registry;
+  roll_apply, for each registered repository behind the release, files its
+  upgrade issue, runs the release's upgrade profile on agent-kernel in a
+  worktree on the branch sdlc-manager-upgrade-<release> from the origin's
+  default branch, commits and pushes that branch alone, and opens its pull
+  request. A repository at the release or ahead of it is skipped, and a
+  branch already open is reported. With dry_run it files and pushes
+  nothing.
+configuration:
+  machine: plugin/agents/roll/machine.yaml
+  tools: plugin/agents/roll/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run before any write
+- A rerun changes nothing that is current
+lifecycle: |-
+  1. Request: install_request reads dry_run and release_dir.
+  2. Source: install_source finds the release installed on this host.
+  3. Release: install_found refuses when no release is installed.
+  4. Registry: registry_read reads the registry from the system checkout.
+  5. Found: registry_found refuses a checkout with no forge origin or no subsystem SRD.
+  6. Roll: roll_apply files each repository's upgrade issue and opens its pull request.
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 30m
+  max_iterations: 40
+states:
+- {name: Idle, meaning: Initial state before the request is read.}
+- {name: Request, meaning: "install_request reads dry_run and release_dir."}
+- {name: Source, meaning: "install_source finds the release installed on this host."}
+- {name: Release, meaning: "install_found refuses when no release is installed."}
+- {name: Registry, meaning: "registry_read reads the registry from the system checkout."}
+- {name: Found, meaning: "registry_found refuses a checkout with no forge origin or no subsystem SRD."}
+- {name: Roll, meaning: "roll_apply files each repository's upgrade issue and opens its pull request."}
+- name: Done
+  run_status: succeeded
+  meaning: "Terminal. Each registered repository behind the release has its upgrade issue and pull request, or was skipped or failed with its reason."
+- name: Refused
+  run_status: failed
+  meaning: "Terminal. No release is installed on this host, or the run is in no system checkout with subsystem SRDs; nothing was filed or pushed."
+- name: Failed
+  run_status: failed
+  meaning: "Terminal. An infrastructure error outside the words' refusals."
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: "Seed"}
+- {name: InstallRequested, trigger: "InstallRequested"}
+- {name: SourceRead, trigger: "SourceRead"}
+- {name: SourceFound, trigger: "SourceFound"}
+- {name: NoSource, trigger: "NoSource"}
+- {name: RegistryRead, trigger: "RegistryRead"}
+- {name: RegistryFound, trigger: "RegistryFound"}
+- {name: NoRegistry, trigger: "NoRegistry"}
+- {name: Rolled, trigger: "Rolled"}
+- {name: CommandError, trigger: "CommandError"}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: install_request, label: install_request}
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Request, signal: InstallRequested, next: Source, action: install_source, label: source}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Source, signal: SourceRead, next: Release, action: install_found}
+- {state: Source, signal: CommandError, next: Failed}
+- {state: Release, signal: NoSource, next: Refused}
+- {state: Release, signal: SourceFound, next: Registry, action: registry_read, label: registry}
+- {state: Release, signal: CommandError, next: Failed}
+- {state: Registry, signal: RegistryRead, next: Found, action: registry_found}
+- {state: Registry, signal: CommandError, next: Failed}
+- {state: Found, signal: NoRegistry, next: Refused}
+- {state: Found, signal: RegistryFound, next: Roll, action: roll_apply, label: roll, summary: true}
+- {state: Found, signal: CommandError, next: Failed}
+- {state: Roll, signal: Rolled, next: Done}
+- {state: Roll, signal: CommandError, next: Failed}

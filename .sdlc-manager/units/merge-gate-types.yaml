@@ -1,0 +1,300 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of merge-gate.yaml's tools (srd065; st011 R1.1).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-merge-gate-types
+types:
+  - name: MergeRequest
+    schema:
+      description: |-
+        The merge's request as merge_request publishes it: the issue and its
+        repository, which the GitHub rest unit reads as owner and name, the
+        repository whose checkout holds the branch, and each other field the
+        merge reads, every one a string but closes.
+      type: object
+      required: [project, owner, name, issue, cite, branch_project, issue_project, branch, closes, closes_text, schemas, control, ref, system, dry_run, clean_up]
+      properties:
+        project:
+          description: The issue's repository, owner/name.
+          type: string
+        owner:
+          description: The issue's repository's owner.
+          type: string
+        name:
+          description: The issue's repository's name.
+          type: string
+        issue:
+          description: The issue's number, as text.
+          type: string
+        cite:
+          description: The issue as a merge message cites it, project#number.
+          type: string
+        branch_project:
+          description: The repository whose checkout holds the branch and takes the merge, owner/name.
+          type: string
+        issue_project:
+          description: The issue's repository when it is not branch_project, as a status issue merged in the reports repository is (srd013 R5.4); empty otherwise.
+          type: string
+        branch:
+          description: The branch the request names; empty is the branch the run's checkout has checked out.
+          type: string
+        closes:
+          description: The other issues the merge closes, each project#number (srd038 R2.1).
+          type: array
+          items: {type: string}
+        closes_text:
+          description: The closes comma-separated, as a child merge's request takes them.
+          type: string
+        schemas:
+          description: The planning schemas' directory the backlog check reads; empty finds them in the checkout.
+          type: string
+        control:
+          description: The checkout of the program's system repository; empty finds it in or beside the run's checkout.
+          type: string
+        ref:
+          description: The ref the control files are read at; empty is the control checkout's origin default branch.
+          type: string
+        system:
+          description: The system repository as owner/name; empty is the control checkout's origin.
+          type: string
+        dry_run:
+          description: Whether the run only gates, true or false.
+          type: string
+        clean_up:
+          description: Whether the run removes the issue's worktree and branch once delivered, true or false.
+          type: string
+  - name: RequestInput
+    schema:
+      description: The merge's request, each field a string the run's request may leave out.
+      type: object
+      properties:
+        origin: {type: string, description: "The run's checkout's origin URL, or git's reason there is none."}
+        project: {type: string, description: 'The repository the branch is in, owner/name; empty is the one the origin names.'}
+        issue: {type: string, description: 'The issue: its number, or project#number.'}
+        issue_project: {type: string, description: "The issue's repository, when not project."}
+        branch: {type: string, description: "The branch to merge; empty is the run's checkout's."}
+        closes: {type: string, description: 'Other issues the merge closes, comma-separated project#number (srd038 R2.1).'}
+        schemas: {type: string, description: "The planning schemas' directory the backlog check reads; empty finds them in the checkout."}
+        control: {type: string, description: "The checkout of the program's system repository; empty finds it in or beside the run's checkout."}
+        ref: {type: string, description: "The ref the control files are read at; empty is the control checkout's origin default branch."}
+        system: {type: string, description: "The system repository, owner/name; empty is the control checkout's origin."}
+        dry_run: {type: string, description: 'true runs the gates alone and writes nothing.'}
+        clean_up: {type: string, description: "false leaves the issue's worktree and branch once delivered."}
+  - name: Closes
+    schema:
+      description: The closes references, those still open and those another merge closed first.
+      type: object
+      required: [open, closed]
+      properties:
+        open: {type: array, items: {type: string}}
+        closed: {type: array, items: {type: string}}
+  - name: BranchFacts
+    schema:
+      description: What git says of the branch, read before anything merges.
+      type: object
+      required: [main, base, upstream, branch, ref, tip, is_base, merged, commit, has_work, docs, code, audit_reason, sdlc_manager_changed, why]
+      properties:
+        main:
+          description: The main checkout, the one the repository's common git dir belongs to.
+          type: string
+        base:
+          description: The default branch.
+          type: string
+        upstream:
+          description: The ref the base is read at, origin's when the checkout has it.
+          type: string
+        branch:
+          description: The branch to merge.
+          type: string
+        ref:
+          description: The ref the branch is read at, the checkout's own or origin's.
+          type: string
+        tip:
+          description: The branch's commit.
+          type: string
+        is_base:
+          description: Whether the branch is the default branch, true or false.
+          type: string
+        merged:
+          description: Whether the base already holds the branch, true or false.
+          type: string
+        commit:
+          description: The merge that delivered the branch, when the base holds it; empty otherwise.
+          type: string
+        has_work:
+          description: Whether the branch has commits of its own that change something, or a merge that delivered them, true or false.
+          type: string
+        docs:
+          description: Whether the branch changes a corpus, the top-level docs/ or one below the root, beyond the format pin, true or false.
+          type: string
+        code:
+          description: Whether the branch changes anything outside docs/, which the policy's merge checks test, true or false.
+          type: string
+        audit_reason:
+          description: Why the check runs or does not, as srd013 R5.3 words it.
+          type: string
+        sdlc_manager_changed:
+          description: Whether the branch changes .sdlc-manager/, true or false. The facts carry no list of the changed paths, which grows with the branch (GH-280).
+          type: string
+        why:
+          description: Why git's facts refuse the merge, or empty.
+          type: string
+  - name: Policy
+    schema:
+      description: What control/policy.yaml and control/people.yaml say of a merge, each the default where absent.
+      type: object
+      required: [require_approval, default_reviewer, scrum, scrum_reviewer, merge_checks, warnings]
+      properties:
+        require_approval:
+          description: Whether a merge needs another person's approval of the tip, true or false.
+          type: string
+        default_reviewer:
+          description: Who signs off on what no one is named to review; empty is no one.
+          type: string
+        scrum:
+          description: The scrum the branch's repository belongs to, by its name below the program's group; empty when no subsystem names it.
+          type: string
+        scrum_reviewer:
+          description: Who control/people.yaml names to sign off on that scrum; empty is no one.
+          type: string
+        merge_checks:
+          description: The checks the merge gates run on the branch merged with the default branch, the repository's or the default ones; empty runs none.
+          type: array
+          items:
+            type: object
+            required: [name, command]
+            properties:
+              name: {type: string}
+              command: {type: string}
+        warnings:
+          description: 'One for each setting the policy holds that the merge ignores, audit_command and audit_commands, which the check replaced as the corpus gate (sdlc-manager#321).'
+          type: array
+          items: {type: string}
+  - name: Reviews
+    schema:
+      description: The branch's open pull request and its reviews, oldest first.
+      type: object
+      required: [pull, reviews]
+      properties:
+        pull:
+          description: The pull request's number, or empty when the branch has none open.
+          type: string
+        reviews:
+          type: array
+          items:
+            type: object
+            required: [login, state, commit]
+            properties:
+              login: {type: string}
+              state: {type: string}
+              commit: {type: string}
+  - name: GateFacts
+    schema:
+      description: What the gates compare, each a string the value predicates read, and why the first that refuses does.
+      type: object
+      required: [is_base, issue_open, has_work, merged, docs, run_checks, approved, approved_by, why]
+      properties:
+        is_base: {type: string}
+        issue_open: {type: string}
+        has_work: {type: string}
+        merged: {type: string}
+        docs: {type: string}
+        run_checks:
+          description: Whether the policy's merge checks run, the branch not merged and changing code they cover, true or false.
+          type: string
+        approved:
+          description: Whether every sign-off and approval the merge needs is given at the tip, true or false.
+          type: string
+        approved_by:
+          description: Whose approval the merge carries, each an Approved-by trailer.
+          type: array
+          items: {type: string}
+        required:
+          description: Who must sign off, and why (srd013 R11.1).
+          type: array
+          items: {type: object}
+        why:
+          description: Why the first gate that refuses does, or empty.
+          type: string
+  - name: GateReport
+    schema:
+      description: The gates' report, what merge-branch merges and what close-delivered closes.
+      type: object
+      required: [project, issue, cite, branch, base, upstream, main, ref, tip, merged, commit, audit_run, audit_reason, approved_by, closes, already_closed, message, dry_run]
+      properties:
+        project: {type: string, description: The repository the branch merges into.}
+        issue_project: {type: string, description: "The issue's repository."}
+        issue: {type: string}
+        cite: {type: string}
+        branch: {type: string}
+        base: {type: string}
+        upstream: {type: string}
+        main: {type: string}
+        ref: {type: string}
+        tip: {type: string}
+        merged: {type: string, description: 'Whether the base already held the branch, true or false.'}
+        commit: {type: string, description: "The merge that delivered it, when merged is true."}
+        audit_run: {type: boolean}
+        corpus_gate: {type: string, description: 'The corpus gate the merge ran on a docs/ change, the backlog check; empty when it ran none.'}
+        audit_reason: {type: string}
+        checks: {type: array, items: {type: string}, description: 'The merge checks that ran and passed, by name.'}
+        approved_by: {type: array, items: {type: string}}
+        closes: {type: array, items: {type: string}, description: "Every closes reference, open or closed."}
+        already_closed: {type: array, items: {type: string}}
+        message: {type: string, description: The merge commit's message.}
+        require_approval: {type: string, description: "The policy's require_approval, true or false: under it the merge pushes nothing of the branch (GH-238)."}
+        warnings: {type: array, items: {type: string}, description: "The policy's warnings, each a setting the merge ignores."}
+        dry_run: {type: boolean}
+  - name: ReviewsInput
+    schema:
+      type: object
+      properties:
+        project: {type: string, description: The repository the branch is in.}
+        branch: {type: string, description: The branch.}
+  - name: PolicyInput
+    schema:
+      type: object
+      properties:
+        project: {type: string, description: The repository the branch is in.}
+  - name: WhyInput
+    schema:
+      type: object
+      properties:
+        why: {type: string, description: Why the gate refuses.}
+  - name: DocumentsInput
+    schema:
+      type: object
+      properties:
+        project: {type: string, description: The repository the branch merges into.}
+  - name: DocumentReviewers
+    schema:
+      description: The planning documents the branch changes, each with who reviews it (GH-95).
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items:
+            type: object
+            required: [path, person, why, added]
+            properties:
+              path: {type: string}
+              person: {type: string, description: 'The reviewer its chain names; empty when none does.'}
+              why: {type: string, description: 'Whose reviewer it is, the document or a parent.'}
+              added: {type: boolean, description: Whether the branch adds the document.}
+  - name: ChecksInput
+    schema:
+      type: object
+      properties:
+        main: {type: string, description: The main checkout.}
+        upstream: {type: string, description: "The ref origin's default branch is read at."}
+        ref: {type: string, description: The ref the branch is read at.}
+        branch: {type: string, description: The branch.}
+  - name: ChecksPassed
+    schema:
+      type: object
+      required: [passed, trial]
+      properties:
+        passed: {type: array, items: {type: string}, description: The checks that passed.}
+        trial: {type: string, description: "The trial merge's commit, which no branch holds."}

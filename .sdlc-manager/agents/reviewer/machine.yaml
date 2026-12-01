@@ -1,0 +1,164 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: reviewer
+purpose: |-
+  Name who signs off on an issue, whose approval its merge then needs
+  (srd013). Use only when a person asks to name a reviewer, after
+  confirming with them which issue and which person; an agent never names
+  one on its own.
+
+  This machine has no model state and no sdlc-manager binary (st008,
+  ARCHITECTURE decision 8): the GitHub rest unit reads the issue and writes
+  its Reviewer line, which jq composes; value predicates are the word's
+  refusals and its no-ops; and gh pr edit asks the reviewer on the issue's
+  pull request, unless they are its assignee or the person running it. The
+  request names the project and issue, and the person or clear, with force
+  to replace a reviewer the issue already names.
+configuration:
+  machine: plugin/agents/reviewer/machine.yaml
+  tools: plugin/agents/reviewer/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+- The issue's own Reviewer line names the reviewer the pull request asks
+lifecycle: |-
+  1. Idle → Request (Seed): read_request reads the project and issue
+  2. Request → Ask (RequestRead): reviewer_ask reads the person, or clear, and force
+  3. Ask → Caller (AskRead): github_get_user reads who the token is
+  4. Caller → Issue (GitHubRead): github_get_issue reads the issue
+  5. Issue → Open (GitHubRead): issue_open refuses a closed issue (IssueClosed)
+  6. Open → Line (IssueOpen): reviewer_line composes the body with its Reviewer line named or dropped
+  7. Line → Free (LineRead): reviewer_free refuses an issue naming someone else without force (NamesAnotherReviewer)
+  8. Free → Changed (ReviewerFree): reviewer_changed ends in Done when the body is unchanged (LineUnchanged)
+  9. Changed → Write (LineChanged): github_update_issue_body writes the body
+  10. Write → Named (GitHubWritten): reviewer_named ends in Done when the line was dropped (ReviewerDropped)
+  11. Named → Assignee (ReviewerNamed): reviewer_not_assignee ends in Done for an assignee, who signs off by merging
+  12. Assignee → Caller2 (ReviewerNotAssignee): reviewer_not_caller ends in Done for the person running the word
+  13. Caller2 → Branch (ReviewerNotCaller): pop_branch names the issue's branch
+  14. Branch → Ask2 (BranchNamed): request_review asks the reviewer on its pull request
+  15. Ask2 → Done (ReviewRequested, or ReviewNotRequested when the branch has no pull request)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 20
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: read_request reads the run's request.}
+- {name: Ask, meaning: reviewer_ask reads what the request asks.}
+- {name: Caller, meaning: 'github_get_user reads the caller''s login.'}
+- {name: Issue, meaning: github_get_issue reads the issue.}
+- {name: Open, meaning: 'issue_open compares the issue''s state with open.'}
+- {name: Line, meaning: 'reviewer_line composes the issue''s Reviewer line.'}
+- {name: Free, meaning: reviewer_free compares its conflict with false.}
+- {name: Changed, meaning: reviewer_changed compares its change with true.}
+- {name: Write, meaning: 'github_update_issue_body writes the issue''s body.'}
+- {name: Named, meaning: reviewer_named asks whether a reviewer was named.}
+- {name: Assignee, meaning: reviewer_not_assignee asks whether the reviewer is an assignee.}
+- {name: Caller2, meaning: reviewer_not_caller asks whether the reviewer is the caller.}
+- {name: Branch, meaning: 'pop_branch names the issue''s branch.'}
+- {name: Ask2, meaning: request_review asks the reviewer on the pull request.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The issue's Reviewer line names the person, or none: written
+    now or already; the pull request asks them when it can.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. Naming the reviewer was refused, and the signal that ended
+    the run names why: IssueClosed, or NamesAnotherReviewer when the issue
+    names someone else and the request does not force a replacement.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: The request names no repository or no issue.}
+- {name: AskRead, trigger: The request names a person or clear.}
+- {name: AskRefused, trigger: 'The request names both, neither, or no username.'}
+- {name: IssueOpen, trigger: The issue is open.}
+- {name: IssueClosed, trigger: The issue is closed.}
+- {name: LineRead, trigger: The Reviewer line is composed.}
+- {name: ReviewerFree, trigger: No other reviewer stands in the way.}
+- {name: NamesAnotherReviewer, trigger: The issue names someone else and the request does not force it.}
+- {name: LineChanged, trigger: 'The body changes.'}
+- {name: LineUnchanged, trigger: 'The body already says it.'}
+- {name: ReviewerNamed, trigger: A reviewer was named.}
+- {name: ReviewerDropped, trigger: The Reviewer line was dropped.}
+- {name: ReviewerNotAssignee, trigger: The reviewer is no assignee.}
+- {name: ReviewerIsAssignee, trigger: The reviewer is an assignee.}
+- {name: ReviewerNotCaller, trigger: The reviewer is not the caller.}
+- {name: ReviewerIsCaller, trigger: The reviewer is the caller.}
+- {name: BranchNamed, trigger: The pop branch is named.}
+- {name: ReviewRequested, trigger: The pull request asks the reviewer.}
+- {name: ReviewNotRequested, trigger: 'The branch has no pull request, or GitHub will not ask them.'}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubWritten, trigger: 'GitHub wrote the issue''s body.'}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the change.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: read_request, label: request}
+- {state: Request, signal: RequestRead, next: Ask, action: reviewer_ask, label: ask}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Ask, signal: AskRead, next: Caller, action: github_get_user, label: me}
+- {state: Ask, signal: AskRefused, next: Refused}
+- {state: Ask, signal: CommandError, next: Failed}
+- {state: Caller, signal: GitHubRead, next: Issue, action: github_get_issue, label: issue}
+- {state: Caller, signal: GitHubUnauthorized, next: Refused}
+- {state: Caller, signal: GitHubForbidden, next: Refused}
+- {state: Caller, signal: GitHubUnavailable, next: Failed}
+- {state: Caller, signal: GitHubRefused, next: Failed}
+- {state: Caller, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Open, action: issue_open}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Open, signal: IssueOpen, next: Line, action: reviewer_line, label: line}
+- {state: Open, signal: IssueClosed, next: Refused}
+- {state: Open, signal: CommandError, next: Failed}
+- {state: Line, signal: LineRead, next: Free, action: reviewer_free}
+- {state: Line, signal: CommandError, next: Failed}
+- {state: Free, signal: ReviewerFree, next: Changed, action: reviewer_changed}
+- {state: Free, signal: NamesAnotherReviewer, next: Refused}
+- {state: Free, signal: CommandError, next: Failed}
+- {state: Changed, signal: LineChanged, next: Write, action: github_update_issue_body, label: written, summary: true}
+- {state: Changed, signal: LineUnchanged, next: Done}
+- {state: Changed, signal: CommandError, next: Failed}
+- {state: Write, signal: GitHubWritten, next: Named, action: reviewer_named}
+- {state: Write, signal: GitHubMissing, next: Refused}
+- {state: Write, signal: GitHubRejected, next: Refused}
+- {state: Write, signal: GitHubUnauthorized, next: Refused}
+- {state: Write, signal: GitHubForbidden, next: Refused}
+- {state: Write, signal: GitHubUnavailable, next: Failed}
+- {state: Write, signal: GitHubRefused, next: Failed}
+- {state: Write, signal: CommandError, next: Failed}
+- {state: Named, signal: ReviewerNamed, next: Assignee, action: reviewer_not_assignee}
+- {state: Named, signal: ReviewerDropped, next: Done}
+- {state: Named, signal: CommandError, next: Failed}
+- {state: Assignee, signal: ReviewerNotAssignee, next: Caller2, action: reviewer_not_caller}
+- {state: Assignee, signal: ReviewerIsAssignee, next: Done}
+- {state: Assignee, signal: CommandError, next: Failed}
+- {state: Caller2, signal: ReviewerNotCaller, next: Branch, action: pop_branch, label: branch}
+- {state: Caller2, signal: ReviewerIsCaller, next: Done}
+- {state: Caller2, signal: CommandError, next: Failed}
+- {state: Branch, signal: BranchNamed, next: Ask2, action: request_review, label: review}
+- {state: Branch, signal: CommandError, next: Failed}
+- {state: Ask2, signal: ReviewRequested, next: Done}
+- {state: Ask2, signal: ReviewNotRequested, next: Done}
+- {state: Ask2, signal: CommandError, next: Failed}

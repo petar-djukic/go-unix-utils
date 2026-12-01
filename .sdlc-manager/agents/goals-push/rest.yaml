@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The goals-push machine's GitHub client: the unit, each write's fields from
+# the op the for_each binds, as the goals push names it.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-goals-push-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      owner: $from(op).owner
+      repo: $from(op).repo
+      issue: $from(op).issue
+      issue_body: $from(op).issue_body
+      comment_body: $from(op).comment_body
+      milestone: $from(op).milestone
+      milestone_title: $from(op).milestone_title
+      milestone_description: $from(op).milestone_description
+      milestone_due_on: $from(op).due_on
+rest: {}

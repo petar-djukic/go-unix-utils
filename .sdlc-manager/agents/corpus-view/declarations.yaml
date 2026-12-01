@@ -1,0 +1,264 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The corpus_view word (st003, ARCHITECTURE decision 17, eng06): sh over git,
+# yq, jq, awk, and jv, with agent-kernel from PATH running corpus-read, the
+# engine's own format parser through its read_resource builtin; no
+# sdlc-manager binary. Its parameters come from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-view-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: corpus_view
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # corpus view (st003, ARCHITECTURE decision 17, eng06): write the tree of
+        # each corpus document under the request's paths into out, at its path as
+        # .yaml, from the working tree or at ref. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference in a declaration before
+        # the shell reads it.
+        refuse() { printf 'corpus view: %s\n' "$*"; exit 1; }
+        req=$1
+        q() { printf '%s' "$req" | jq -r "(if type == \"object\" then (.parameters // .) else {} end) | $1"; }
+        dir=$(q '.dir // "."')
+        ref=$(q '.ref // ""')
+        out=$(q '.out // ""')
+        check=$(q '.check // false')
+        profiles=$(q '.profiles // ""')
+        schemas=$(q '.schemas // ""')
+        [ -n "$out" ] || refuse "name out, the directory the view is written to"
+        here=$(pwd -P)
+        dir=$(cd "$dir" 2> /dev/null && pwd -P) || refuse "dir $dir is no directory"
+        mkdir -p "$out"
+        out=$(cd "$out" && pwd -P)
+        if [ -z "$profiles" ]; then
+          for d in "$here/.sdlc-manager/agents" "$here/plugin/agents"; do
+            if [ -f "$d/corpus-read/profile.yaml" ]; then profiles=$d; break; fi
+          done
+        fi
+        reader=$profiles/corpus-read/profile.yaml
+        [ -f "$reader" ] || refuse "no corpus-read profile under $profiles; name profiles, the directory holding the release's agents"
+        command -v agent-kernel > /dev/null || refuse "agent-kernel is not on PATH to run corpus-read with"
+        if [ -n "$ref" ]; then
+          git -C "$dir" rev-parse --verify -q "$ref^{commit}" > /dev/null || refuse "$dir has no ref $ref"
+        fi
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        # The cache: each tree by the engine's version, its blob, and its path,
+        # under the checkout's common git directory; a directory outside git gets
+        # none.
+        if common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2> /dev/null); then
+          cache=$common/sdlc-manager/corpus
+        else
+          cache=$work/cache
+        fi
+        mkdir -p "$cache"
+        engine=$(agent-kernel --version 2> /dev/null | head -1 | git hash-object --stdin | cut -c1-12)
+
+        # kind names how a document's stem, its path without extension, is read:
+        # place (its own declaration, at its own path), staged (the srd declaration
+        # at an SRD's path), summary (awk), or none.
+        kind() {
+          case "$1" in
+            docs/VISION | docs/ARCHITECTURE | docs/SPECIFICATIONS | docs/road-map) echo place ;;
+            docs/engineering/eng[0-9]*-*) echo place ;;
+            docs/specs/software-requirements/srd[0-9]*-*) echo place ;;
+            docs/specs/use-cases/*-uc[0-9]*-* | docs/specs/test-suites/test-*) echo place ;;
+            docs/specs/themes/th[0-9][0-9][0-9]-* | docs/specs/initiatives/in[0-9][0-9][0-9]-* | docs/specs/objectives/obj[0-9][0-9][0-9]-*) echo staged ;;
+            docs/specs/epics/ep[0-9][0-9][0-9]-* | docs/specs/features/ft[0-9][0-9][0-9]-* | docs/specs/stories/st[0-9][0-9][0-9]-*) echo staged ;;
+            docs/sprint-ends/[0-9]*) echo summary ;;
+            *) echo none ;;
+          esac
+        }
+        # schema names a stem's level schema; none has no schema.
+        schema() {
+          case "$1" in
+            docs/VISION) echo vision ;;
+            docs/ARCHITECTURE) echo architecture ;;
+            docs/SPECIFICATIONS) echo specifications ;;
+            docs/road-map) echo roadmap ;;
+            docs/engineering/*) echo engineering ;;
+            docs/specs/software-requirements/*) echo srd ;;
+            docs/specs/themes/*) echo theme ;;
+            docs/specs/initiatives/* | docs/specs/objectives/*) echo initiative ;;
+            docs/specs/epics/*) echo epic ;;
+            docs/specs/features/*) echo feature ;;
+            docs/specs/stories/*) echo story ;;
+            docs/sprint-ends/*) echo sprint_end_summary ;;
+            *) echo none ;;
+          esac
+        }
+        # list prints each file under the paths, from the working tree or at ref.
+        list() {
+          for p in $(q '(.paths // ["docs"]) | if type == "array" then .[] else . end'); do
+            p=$(printf '%s' "$p" | sed 's#/*$##')
+            if [ -n "$ref" ]; then
+              git -C "$dir" ls-tree -r --name-only "$ref" -- "$p" "$p.md" "$p.yaml" 2> /dev/null || true
+            elif [ -d "$dir/$p" ]; then
+              (cd "$dir" && find "$p" -type f \( -name '*.md' -o -name '*.yaml' \) -not -path '*/testdata/*')
+            else
+              for f in "$p" "$p.md" "$p.yaml"; do [ -f "$dir/$f" ] && echo "$f"; done
+            fi
+          done
+        }
+        show() {
+          if [ -n "$ref" ]; then git -C "$dir" show "$ref:$1"; else cat "$dir/$1"; fi
+        }
+        blob() {
+          if [ -n "$ref" ]; then git -C "$dir" rev-parse "$ref:$1"; else git hash-object "$dir/$1"; fi
+        }
+
+        : > "$work/files"
+        list | sort -u | while IFS= read -r f; do
+          case "$f" in *.md | *.yaml) ;; *) continue ;; esac
+          stem=$(printf '%s' "$f" | sed -E 's/\.(md|yaml)$//')
+          [ "$(kind "$stem")" != none ] || continue
+          printf '%s\t%s\n' "$stem" "$f" >> "$work/files"
+        done
+        : > "$work/refused"
+        : > "$work/todo"
+        : > "$work/docs"
+        cut -f1 "$work/files" | sort | uniq -d | while IFS= read -r stem; do
+          printf '%s\n' "$stem.md and $stem.yaml both hold the document; keep one of the two" >> "$work/refused"
+        done
+        sort -u "$work/files" | while IFS="$(printf '\t')" read -r stem f; do
+          grep -qxF "$stem.md and $stem.yaml both hold the document; keep one of the two" "$work/refused" && continue
+          b=$(blob "$f")
+          key=$(printf '%s\n%s\n%s\n' "$engine" "$b" "$f" | git hash-object --stdin)
+          form=yaml
+          case "$f" in *.md) form=md ;; esac
+          printf '%s\t%s\t%s\t%s\n' "$stem" "$f" "$form" "$key" >> "$work/docs"
+          [ -f "$cache/$key.json" ] || printf '%s\t%s\t%s\t%s\n' "$f" "$stem" "$key" "$(kind "$stem")" >> "$work/todo"
+        done
+
+        # one reads one document into the cache, in a stage of its own.
+        cat > "$work/one.sh" << 'ONE'
+        set -eu
+        f=$1 stem=$2 key=$3 how=$4
+        stage=$(mktemp -d "$WORK/stage.XXXXXX")
+        fail() { printf '%s\t%s\n' "$f" "$*" >> "$WORK/failed"; exit 0; }
+        src=$stage/.src
+        if [ -n "$REF" ]; then git -C "$DIR" show "$REF:$f" > "$src"; else cat "$DIR/$f" > "$src"; fi
+        case "$f" in
+          *.yaml)
+            yq -o=json -I=0 '.' "$src" > "$stage/.tree" 2> "$stage/.err" || fail "does not parse as YAML: $(head -c 300 "$stage/.err")"
+            ;;
+          docs/sprint-ends/*)
+            awk '
+              BEGIN { part = "summary" }
+              /^<!-- (Copyright |SPDX-License-Identifier:).*-->[ \t]*$/ { next }
+              part == "summary" && /^## Stories done[ \t]*$/ { part = "stories"; next }
+              part == "summary" { print > summary; next }
+              part == "stories" && /^## / { print "section " $0 > "/dev/stderr"; exit 3 }
+              part == "stories" { print > stories }
+            ' summary="$stage/.summary" stories="$stage/.stories" "$src" 2> "$stage/.err" || fail "holds a section after Stories done: $(cat "$stage/.err")"
+            [ -f "$stage/.stories" ] || fail "holds no Stories done section"
+            title=$(awk 'NF { if (/^# /) { sub(/^# /, ""); print } exit }' "$stage/.summary")
+            body=$(awk -v t="$title" 'BEGIN { skip = (t != "") } skip && NF == 0 { next } skip && /^# / { skip = 0; next } { skip = 0; print }' "$stage/.summary" | sed -e 's/[ \t]*$//')
+            [ -n "$(printf '%s' "$body" | tr -d ' \n\t')" ] || fail "holds no summary above its Stories done section"
+            awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") } $0 == "" { next } tolower($0) ~ /^(- )?none\.?$/ { next } /^- / { sub(/^- /, ""); print; next } { print "line " $0 > "/dev/stderr"; exit 3 }' "$stage/.stories" > "$stage/.ids" 2> "$stage/.err" || fail "its Stories done section holds what is neither a story nor None: $(cat "$stage/.err")"
+            jq -n -c --arg title "$title" --arg summary "$body" --rawfile ids "$stage/.ids" \
+              '(if $title != "" then {title: $title} else {} end) + {summary: ($summary | sub("^\\s+"; "") | sub("\\s+$"; "")), stories_done: [$ids | split("\n")[] | select(. != "")]}' > "$stage/.tree"
+            ;;
+          *)
+            at=$f
+            case "$how" in
+              staged)
+                id=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } NR > 1 && /^id:/ { sub(/^id:[ \t]*/, ""); gsub(/^["'"'"']|["'"'"']$/, ""); print; exit }' "$src")
+                base=$(basename "$stem")
+                [ "$id" = "$base" ] || fail "frontmatter-id-mismatch: expected id $base (the file name), found $id"
+                at=docs/specs/software-requirements/srd000-$base.md
+                mkdir -p "$stage/$(dirname "$at")"
+                awk -v id="srd000-$base" 'NR == 1 && /^---$/ { fm = 1; print; next } fm && /^---$/ { fm = 0 } fm && /^id:/ { print "id: " id; next } { print }' "$src" > "$stage/$at"
+                ;;
+              *)
+                mkdir -p "$stage/$(dirname "$at")"
+                cp "$src" "$stage/$at"
+                ;;
+            esac
+            jq -n -c --arg path "$at" '{path: $path}' > "$stage/.req"
+            agent-kernel --profile "$READER" --directory "$stage" --request "$stage/.req" > "$stage/.out" 2> "$stage/.err" || true
+            jq -e -c '.parsed // empty' "$stage/.out" > "$stage/.parsed" 2> /dev/null || fail "$(head -c 600 "$stage/.out" | sed "s#$stage/##g")"
+            if [ "$at" != "$f" ]; then
+              jq -c --arg id "$(basename "$stem")" '.id = $id' "$stage/.parsed" > "$stage/.tree"
+            else
+              mv "$stage/.parsed" "$stage/.tree"
+            fi
+            ;;
+        esac
+        mv "$stage/.tree" "$CACHE/$key.json"
+        rm -rf "$stage"
+        ONE
+        : > "$work/failed"
+        if [ -s "$work/todo" ]; then
+          WORK=$work DIR=$dir REF=$ref READER=$reader CACHE=$cache \
+            xargs -P 8 -L 1 sh "$work/one.sh" < "$work/todo"
+        fi
+        cat "$work/failed" | while IFS="$(printf '\t')" read -r f why; do printf '%s: %s\n' "$f" "$why" >> "$work/refused"; done
+
+        # The view: each tree at its path as .yaml, and its schema checked.
+        : > "$work/written"
+        : > "$work/schema"
+        while IFS="$(printf '\t')" read -r stem f form key; do
+          [ -f "$cache/$key.json" ] || continue
+          mkdir -p "$out/$(dirname "$stem")"
+          cp "$cache/$key.json" "$out/$stem.yaml"
+          jq -n -c --arg path "$f" --arg view "$stem.yaml" --arg form "$form" '{path: $path, view: $view, form: $form}' >> "$work/written"
+          if [ "$check" = true ]; then
+            s=$(schema "$stem")
+            [ "$s" != none ] || continue
+            sd=$schemas
+            if [ -z "$sd" ]; then
+              for d in "$here/.sdlc-manager/schemas" "$here/plugin/schemas"; do
+                if [ -f "$d/$s.schema.yaml" ]; then sd=$d; break; fi
+              done
+            fi
+            [ -f "$sd/$s.schema.yaml" ] || { printf '%s\n' "$f: no $s.schema.yaml to check it against" >> "$work/refused"; continue; }
+            if ! jv "$sd/$s.schema.yaml" "$out/$stem.yaml" > "$work/jv" 2>&1; then
+              printf '%s\n' "$f: fails $s.schema.yaml: $(tr '\n' ' ' < "$work/jv" | head -c 400)" >> "$work/refused"
+            fi
+          fi
+        done < "$work/docs"
+        jq -n -c --arg view "$out" --slurpfile docs "$work/written" --rawfile refused "$work/refused" \
+          '{view: $view, documents: $docs, refused: [$refused | split("\n")[] | select(. != "")]}'
+        [ ! -s "$work/refused" ]
+      - corpus-view
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(seed).$}
+    visibility: internal
+    category: word
+    description: "Write the tree of each corpus document under the request's paths, from the working tree or at a ref, into a view that mirrors the repository, refusing a document held twice, one that does not parse, and with check one that fails its schema (st003)."
+    signature:
+      input: builtin.Message<sdlc-manager-corpus-view-declarations-types.CorpusViewInput>
+      emits:
+        - {signal: ViewWritten, message: builtin.Message<builtin.Text>}
+        - {signal: ViewRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ViewWritten}
+      - {exit: 1, signal: ViewRefused}
+      - {default: CommandError}
+    output:
+      description: The view's directory, each document's path, its view, and its form, and the documents refused, as JSON.
+    side_effects:
+      - {kind: filesystem_write, target: the view and the corpus cache, description: 'Writes the view under out and each tree under the checkout''s git directory; the corpus is not written.'}
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: The view and the cache are written outside the corpus; the corpus is unchanged.
+    errors:
+      - signal: ViewRefused
+        condition: the request names no document to read or write, a document is held both as Markdown and as YAML, its Markdown does not parse, or it fails its level's schema
+        message_shape: '<the word>: <the reason, naming the document>'
+        state_after_failure: nothing in the repository changed
+      - signal: CommandError
+        condition: sh, git, yq, jq, awk, jv, or agent-kernel cannot run
+        message_shape: 'corpus_view: <error>'
+        state_after_failure: nothing in the repository changed

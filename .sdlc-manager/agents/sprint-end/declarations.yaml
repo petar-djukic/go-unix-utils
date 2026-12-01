@@ -1,0 +1,106 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The sprint-end workflow's words: the facts and the stories, dispatched by
+# the model in the Summarize state, and the push the machine runs once the
+# model calls done. The merge, the release gate, the tag, and the clean-up
+# are no children of this run: agent-core stops a self_invoke child at ten
+# minutes, whatever the policy's checks need, so the skill runs each as its
+# own top-level run once the summary is pushed (st035, sdlc-manager#94).
+# Optional flags are parameters, never ${VAR} args: the loader drops an
+# argument whose variable is unset, which corrupts the flag list (the GH-135
+# pilot finding). A non-zero exit is the word's refusal, fed back to the model
+# (design.md D14).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-sprint-end-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: sprint_end_facts
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: Gather the period's facts — the weeks' reports where they were written, the Sprint Goals with their ledgers and stories, and the recommended release (srd038 R1) — by running the sprint-end-facts profile as a child on the same agent-kernel (st016, sdlc-manager#42).
+    signature:
+      input: builtin.Message<sdlc-manager-sprint-end-declarations-types.SprintEndFactsInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The sprint-end-facts child's output, its facts the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the sprint-end-facts machine, which reads the reports, the tracker, and the tags, and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child writes nothing to reverse.}
+    errors:
+      - {signal: ToolFailed, condition: the sprint-end-facts machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing was written}
+    config:
+      profile: ../sprint-end-facts/profile.yaml
+      seed:
+        parameters:
+          project: $from(call).parameters.project
+          artifact: $from(call).parameters.artifact
+          from: $from(call).parameters.from
+          to: $from(call).parameters.to
+          control: $from(call).parameters.control
+  - name: sprint_end_stories
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: Record the stories the owner reports done in the release's summary (srd038 R2.4), and given the summary's prose, write the whole summary, a new one in the form the repository's corpus holds (st009), by running the sprint-end-stories profile as a child on the same agent-kernel (st016, sdlc-manager#42).
+    signature:
+      input: builtin.Message<sdlc-manager-sprint-end-declarations-types.SprintEndStoriesInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The sprint-end-stories child's output, its record the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the sprint-end-stories machine, which writes the summary''s stories done, or the whole summary, in the worktree.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'A person records the stories again, or undoes the worktree''s change before it is committed.'}
+    errors:
+      - {signal: ToolFailed, condition: 'the sprint-end-stories machine refuses: no release, a bare story with no project, no summary yet nor given, or one that does not read back', message_shape: '<tool> failed: <status/output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing was written}
+    config:
+      profile: ../sprint-end-stories/profile.yaml
+      seed:
+        parameters:
+          dir: $from(call).parameters.dir
+          release: $from(call).parameters.release
+          done: $from(call).parameters.done
+          project: $from(call).parameters.project
+          summary: $from(call).parameters.summary
+          title: $from(call).parameters.title
+  - name: git_push
+    type: exec
+    binary: git
+    args:
+      - push
+      - -u
+      - origin
+      - HEAD
+    visibility: internal
+    description: Publish the summary's branch, which the merge then delivers as its own top-level run (st035).
+    precondition: git_repo
+    category: boundary
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from git push.
+    side_effects:
+      - {kind: external_api_call, target: git_remote, description: Pushes the branch to origin and sets its upstream.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'A pushed branch stays; the merge, or the clean-up after it, decides its fate.'}
+    errors:
+      - {signal: CommandError, condition: the git process cannot be started, message_shape: 'git_push: <error>', state_after_failure: nothing was pushed by a process that did not start}
+      - {signal: ToolFailed, condition: 'git push exits non-zero — no remote, no credentials, or a rejected ref', message_shape: <captured git output>, state_after_failure: the remote is as the rejection left it}

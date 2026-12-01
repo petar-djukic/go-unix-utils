@@ -1,0 +1,155 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: check
+purpose: |-
+  Check a program repository the way CI does, writing nothing. Use when a
+  CI job or a person asks whether the repository is in order.
+
+  This machine has no model state: words on the stock agent-kernel, with
+  no sdlc-manager binary (srd045, srd043; design.md D10, D14; GH-35; st017). backlog_check
+  runs the corpus gate, each YAML document against its schema; a finding
+  ends the run in GateFailed. corpus_audit then runs agent-core's
+  specification critic, the corpus-audit profile, as a child over the
+  Markdown corpus and the checks docs/corpus-charter.yaml names (st013,
+  eng06); an error it finds ends the run in AuditFailed with the critic's
+  report, and a repository with no Markdown corpus document or no charter
+  passes it skipped. install_vendored_check holds every file of
+  .sdlc-manager to the checksum its manifest records; an edited or missing
+  file, or nothing vendored, ends it in VendoredDrifted. The doctor's plan
+  (doctor-machine.yaml) runs dry over the release the repository vendored,
+  and its drift ends the run in Drifted; doctor's report closes a run that
+  passed all four.
+configuration:
+  machine: plugin/agents/check/machine.yaml
+  tools: plugin/agents/check/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- Nothing in the checkout is written
+- A finding ends the run in the state that names it, with the findings
+lifecycle: |-
+  1. Idle → Gate (Seed): backlog_check runs the corpus gate
+  2. Gate → Audit (Passed): corpus_audit runs the specification critic, the
+     corpus-audit profile, as a child; Gate → GateFailed (Findings)
+  3. Audit → Vendored (ToolDone): the critic passed, or had no Markdown
+     corpus or charter to read, and install_vendored_check holds
+     .sdlc-manager to its manifest; Audit → AuditFailed (ToolFailed)
+  4. Vendored → Doctor (VendoredClean): doctor_request_check, then the
+     doctor's plan (doctor-machine.yaml); Vendored → VendoredDrifted
+  5. Doctor → Clean (Planned): doctor_clean; NoDrift → Done with doctor's
+     report, Drift → Drifted
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 30
+states:
+- name: Idle
+  meaning: Initial state before the gate.
+- name: Gate
+  meaning: |
+    The gate word: backlog_check runs the corpus gate over the checkout -
+    the hierarchy, the SRDs' traces, and every document against its schema -
+    and names the documents that still hold init's placeholder text.
+- name: Audit
+  meaning: |
+    The critic's word: corpus_audit runs agent-core's specification critic,
+    the corpus-audit profile, as a child over the Markdown corpus, its graph
+    and the checks docs/corpus-charter.yaml names, and skips a repository
+    with no Markdown corpus document or no charter.
+- name: Vendored
+  meaning: |
+    The vendored word: install_vendored_check holds every file in
+    .sdlc-manager to the digest its manifest records; an edited or missing
+    file is a finding.
+- name: Request
+  meaning: doctor_request_check names a dry run over the skills installed here.
+- name: Clean
+  meaning: doctor_clean asks whether the doctor's plan found drift.
+- name: Report
+  meaning: doctor_apply, dry, reports what a run of doctor would change, writing nothing.
+- name: DriftReport
+  meaning: doctor_apply, dry, reports the drift for the doctor skill to repair.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The gate passed, the critic found no error or had nothing to
+    read, the vendored profiles match their manifest, and doctor found no
+    drift; its report is the run's last output.
+- name: GateFailed
+  run_status: failed
+  meaning: |
+    Terminal. The corpus gate found a problem; its findings, as printed,
+    are the run's last output.
+- name: AuditFailed
+  run_status: failed
+  meaning: |
+    Terminal. The specification critic found an error in the Markdown
+    corpus, or could not load it or its charter; the critic's report,
+    naming each finding by its check, is the run's last output.
+- name: VendoredDrifted
+  run_status: failed
+  meaning: |
+    Terminal. A vendored file was edited or is missing, or nothing is
+    vendored; the findings name each, and a rerun of the upgrade profile
+    restores them.
+- name: Drifted
+  run_status: failed
+  meaning: |
+    Terminal. doctor's dry run found drift: the doctor skill repairs it, and
+    its findings are the run's last output (GH-64).
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error, or doctor could not read the repository.
+terminal_states:
+- Done
+- GateFailed
+- AuditFailed
+- VendoredDrifted
+- Drifted
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: Passed, trigger: The gate passed.}
+- {name: Findings, trigger: The gate found a problem.}
+- {name: ToolFailed, trigger: 'The gate could not run, or the critic found an error.'}
+- {name: ToolDone, trigger: 'The critic passed, or had nothing to read.'}
+- {name: VendoredClean, trigger: The vendored files match the manifest.}
+- {name: VendoredDrifted, trigger: 'One differs, or nothing is vendored.'}
+- {name: InstallRequested, trigger: The dry run is named.}
+- {name: NoDrift, trigger: doctor found nothing to change.}
+- {name: Drift, trigger: doctor found drift.}
+- {name: Repaired, trigger: doctor's report is printed.}
+- {name: NotRepaired, trigger: It could not be.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+compose:
+- template: ../../units/doctor-machine.yaml
+  as: Doctor
+  args: {next_action: doctor_clean, next_label: clean, skills_action: doctor_skills_file_tracked}
+  exit: {Planned: Clean, Refused: Failed, NotPlanned: Failed, Failed: Failed}
+transitions:
+- {state: Idle, signal: Seed, next: Gate, action: backlog_check, summary: true}
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Gate, signal: Passed, next: Audit, action: corpus_audit, summary: true}
+- {state: Gate, signal: Findings, next: GateFailed}
+- {state: Gate, signal: ToolFailed, next: Failed}
+- {state: Gate, signal: CommandError, next: Failed}
+- {state: Audit, signal: ToolDone, next: Vendored, action: install_vendored_check, summary: true}
+- {state: Audit, signal: ToolFailed, next: AuditFailed}
+- {state: Audit, signal: CommandError, next: Failed}
+- {state: Vendored, signal: VendoredClean, next: Request, action: doctor_request_check, label: install_request}
+- {state: Vendored, signal: VendoredDrifted, next: VendoredDrifted}
+- {state: Vendored, signal: CommandError, next: Failed}
+- {state: Request, signal: InstallRequested, next: DoctorFacts, action: doctor_facts, label: source}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Clean, signal: NoDrift, next: Report, action: doctor_apply, label: doctor, summary: true}
+- {state: Clean, signal: Drift, next: DriftReport, action: doctor_apply, label: doctor, summary: true}
+- {state: Clean, signal: CommandError, next: Failed}
+- {state: Report, signal: Repaired, next: Done}
+- {state: Report, signal: NotRepaired, next: Failed}
+- {state: Report, signal: CommandError, next: Failed}
+- {state: DriftReport, signal: Repaired, next: Drifted}
+- {state: DriftReport, signal: NotRepaired, next: Failed}
+- {state: DriftReport, signal: CommandError, next: Failed}

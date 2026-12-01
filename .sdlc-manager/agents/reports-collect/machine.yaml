@@ -1,0 +1,92 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: reports-collect
+purpose: |-
+  Collect a team's or the program's period from the repositories where it
+  was written (srd018 R13.1, GH-2725): the merged reports and rollups for
+  the weeks, each with the commit a rollup cites, and the status and
+  rollup issues still open. Use when a status-rollup skill gathers what its
+  rollup reads.
+
+  This machine has no model state and no sdlc-manager binary (st016,
+  sdlc-manager#43): the system checkout's control files and subsystem
+  SRDs read with yq, the roster from control/reports.yaml, and each
+  repository's status files and recurring issues read on GitHub with gh.
+  The request names the level (team or program), the team (subsystem, or
+  the project it runs in), the weeks (from, to), and the system checkout
+  (control) and its ref.
+configuration:
+  machine: plugin/agents/reports-collect/machine.yaml
+  tools: plugin/agents/reports-collect/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+lifecycle: |-
+  1. Idle → Fields (Seed): reports_fields
+  2. Fields → Request (FieldsRead): reports_request
+  3. Request → Control (RequestRead): read_control
+  4. Control → Program (ControlRead): reports_program
+  5. Program → Collect (ProgramRead): reports_collect
+  6. Collect → Done (Collected)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 9
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Fields, meaning: 'reports_fields reads the parameters this profile takes.'}
+- {name: Request, meaning: 'reports_request reads the run''s request.'}
+- {name: Control, meaning: 'read_control reads the system checkout''s control files and subsystem SRDs.'}
+- {name: Program, meaning: 'reports_program reads the roster and the teams.'}
+- {name: Collect, meaning: 'reports_collect reads the level''s reports, rollups, and open issues.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The collection is the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The request, the control checkout, the roster, or the level was refused, with its reason.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. GitHub or the run failed outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: 'Loop initialization.'}
+- {name: FieldsRead, trigger: 'The parameters are read.'}
+- {name: RequestRead, trigger: 'The request is read.'}
+- {name: RequestRefused, trigger: 'A week or day in the request does not read.'}
+- {name: ControlRead, trigger: 'The control files are read.'}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or Markdown.'}
+- {name: ProgramRead, trigger: 'The roster and teams are read.'}
+- {name: ProgramRefused, trigger: 'No system checkout, or its roster is Markdown or unreadable.'}
+- {name: Collected, trigger: 'The collection is composed.'}
+- {name: CollectRefused, trigger: 'The level or team is refused.'}
+- {name: ToolFailed, trigger: 'jq could not compose the collection.'}
+- {name: CommandError, trigger: 'Infrastructure-level error (not a tool failure).'}
+transitions:
+- {state: Idle, signal: Seed, next: Fields, action: reports_fields, label: fields}
+- {state: Fields, signal: FieldsRead, next: Request, action: reports_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Control, signal: ControlRead, next: Program, action: reports_program, label: program}
+- {state: Program, signal: ProgramRead, next: Collect, action: reports_collect, label: collection, summary: true}
+- {state: Fields, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Program, signal: ProgramRefused, next: Refused}
+- {state: Program, signal: CommandError, next: Failed}
+- {state: Collect, signal: Collected, next: Done}
+- {state: Collect, signal: CollectRefused, next: Refused}
+- {state: Collect, signal: ToolFailed, next: Failed}
+- {state: Collect, signal: CommandError, next: Failed}
+- {state: Idle, signal: CommandError, next: Failed}

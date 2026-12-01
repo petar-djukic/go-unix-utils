@@ -1,0 +1,95 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: release-tag
+purpose: |-
+  Tag a release once its gate passed (srd015 R2). Use when a model skill's
+  steps tag a release without a model; the release skill gates and tags in
+  one run.
+
+  This machine has no model state and no sdlc-manager binary (st013, tpm
+  ARCHITECTURE decision 8), each part a machine template it composes: the
+  release facts read the request and control/policy.yaml with jq and yq,
+  release_chosen names the candidate by the request's version, and release
+  tag holds it to the gate's latest run at HEAD and tags and pushes it with
+  agent-core's create_tag and push_tag, the GitHub rest unit commenting the
+  tag on the release issue and closing it. The run starts in the artifact's
+  checkout. The project and issue parameters name the release issue, the
+  artifact and version parameters the release; the control and ref
+  parameters, when set, name where the control files are read.
+configuration:
+  machine: plugin/agents/release-tag/machine.yaml
+  tools: plugin/agents/release-tag/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in the state that names it, on the signal that says why
+- A tag is created only for a version above the latest whose latest gate run passed at HEAD
+lifecycle: |-
+  1. Idle → Facts (Seed): read_request, release_request, read_control, and release_policy read the release
+  2. Facts → Chosen (PolicyRead): release_chosen names the version and its tag
+  3. Chosen → Tag (Recommended): tree_status, then release tag's template plans, tags, pushes, comments, and closes
+  4. Tag → Done (Tagged)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 60
+compose:
+- template: ../../units/release-facts-machine.yaml
+  as: Facts
+  args: {next_action: release_chosen, next_label: candidate}
+  enter: {from: Idle, on: Seed, action: read_request, label: request}
+  exit: {Read: Chosen, Refused: Refused, Failed: Failed}
+- template: ../../units/release-tag-machine.yaml
+  as: Tag
+  exit: {Tagged: Done, NotTagged: NotTagged, Unclosed: Unclosed, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the first word.
+- name: Chosen
+  meaning: release_chosen names the version the request gives and its tag.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The tag is on origin, the release issue says so, and it is
+    closed.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The request or the policy is not one a tag can be cut from,
+    and the signal that ended the run names why; nothing was written.
+- name: NotTagged
+  run_status: failed
+  meaning: |
+    Terminal. The tag was refused — a dirty checkout, a version not above
+    the latest, no passing gate at HEAD, or a push origin refused — and the
+    reason is the run's last output; nothing was tagged.
+- name: Unclosed
+  run_status: failed
+  meaning: |
+    Terminal. The tag is on origin, but the comment or the close did not
+    land on the release issue.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the words' refusals.
+terminal_states:
+- Done
+- Refused
+- NotTagged
+- Unclosed
+- Failed
+signals:
+- name: Seed
+  trigger: Loop initialization.
+- name: Recommended
+  trigger: The candidate is named.
+- name: NothingToRelease
+  trigger: The request names no version.
+- name: CommandError
+  trigger: Infrastructure-level error.
+transitions:
+- {state: Chosen, signal: Recommended, next: TagTree, action: tree_status, label: tree}
+- {state: Chosen, signal: NothingToRelease, next: Refused}
+- {state: Chosen, signal: CommandError, next: Failed}

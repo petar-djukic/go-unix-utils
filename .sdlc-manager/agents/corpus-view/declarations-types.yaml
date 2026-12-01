@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-view-declarations-types
+types:
+  - name: CorpusViewInput
+    schema:
+      description: The word reads the run's request whole.
+      type: object
+      required: [request]
+      properties:
+        request:
+          description: "The run's request as JSON, its fields at the top level or under parameters: dir (string), the repository to read; empty is the run's directory; ref (string), the ref to read the documents at; empty reads the working tree; paths (array), prefixes or document paths under docs/ to read; empty is docs; out (string), the directory the view is written to; check (boolean), hold each tree to its level's schema; profiles (string), the directory holding the release's agents; empty finds .sdlc-manager/agents or plugin/agents; schemas (string), the directory holding the level schemas; empty finds .sdlc-manager/schemas or plugin/schemas."
+          type: string

@@ -1,0 +1,67 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-admit-declarations-types
+types:
+  - name: IssueMilestoneInput
+    schema:
+      description: The request admit reads, its fields at the top level or under parameters.
+      properties:
+        control:
+          description: The checkout of the program's system repository holding control/; empty finds it in or beside the run's checkout.
+          type: string
+        ref:
+          description: The ref the control files are read at; empty reads the control checkout's working tree.
+          type: string
+        issue:
+          description: 'The issue: its number, or project#number.'
+        milestone:
+          description: 'The milestone''s title; empty is the active sprint''s, and "none" takes the issue out of its milestone (sdlc-manager#293).'
+          type: string
+        create:
+          description: '"true" creates the named milestone, with no due date, when the repository lacks it (sdlc-manager#293).'
+        project:
+          description: The issue's repository, owner/name.
+          type: string
+        parameters:
+          description: The same fields, when a runner wraps them.
+          type: object
+      type: object
+  - name: PlanInput
+    schema:
+      type: object
+      required: [request, issue, facts]
+      properties:
+        request: {description: "The request as read_request read it.", type: string}
+        issue: {description: "GitHub's answer to the issue's read.", type: string}
+        facts: {description: "GitHub's facts as sprint_facts read them.", type: string}
+  - name: AdmitPlan
+    schema:
+      description: The milestone the issue goes in, and whether it is not there yet.
+      type: object
+      required: [milestone, milestone_number, change_count, create]
+      properties:
+        milestone:
+          description: The milestone's title; empty when the issue leaves its milestone.
+          type: string
+        milestone_number:
+          description: The milestone's number; null when the issue leaves its milestone, or until admit creates it.
+        milestone_description:
+          description: The description a milestone admit creates takes, empty.
+          type: string
+        due_on:
+          description: The due date a milestone admit creates takes, null for none.
+        change_count:
+          description: 1 when the issue carries another milestone or none, else 0.
+          type: integer
+        create:
+          description: '"true" when admit creates the milestone first (sdlc-manager#293), else "false".'
+          type: string
+  - name: CreatedInput
+    schema:
+      type: object
+      properties:
+        plan: {description: 'admit_plan''s output, as JSON.', type: string}
+        created: {description: "GitHub's answer to the milestone's create.", type: string}

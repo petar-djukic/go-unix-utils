@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of list-files.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-list-files-types
+types:
+  - name: ListFilesInput
+    schema:
+      properties:
+        max_depth:
+          description: 'Maximum directory depth to traverse (default: 4)'
+          type: integer
+        path:
+          description: 'Subdirectory to list (default: workspace root)'
+          type: string
+      type: object
+  - name: ListFilesOutput
+    schema:
+      type: string

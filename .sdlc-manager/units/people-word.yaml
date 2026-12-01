@@ -1,0 +1,154 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# One people word as a tool-declaration fragment (st014; srd052): the script
+# every people word runs, its word fixed by the expansion. It reads the
+# system checkout's control/people.yaml with yq, refusing it in Markdown;
+# makes the change in jq as internal/people's Apply did, people and their
+# names sorted and a person left on nothing leaving the document; refuses a
+# document Parse refused and a scrum another person reviews unless the
+# request forces it; writes the document with yq only when it changed,
+# valid against st007's people schema; and commits it when the request
+# asks. list reads the document and writes nothing. people.yaml expands it
+# once a word.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-people-word
+params:
+  - {name: name, type: string, description: 'The tool''s name, people_<word>.'}
+  - {name: word, type: string, description: 'allocate, release, review, unreview, or list.'}
+  - {name: description, type: string, description: 'What the word does.'}
+  - {name: result, type: string, description: 'The type of its output, PeopleResult or PeopleList.'}
+  - {name: effect, type: string, description: 'Its side effect''s kind, filesystem_write or none.'}
+  - {name: effect_description, type: string, description: 'What it writes.'}
+  - {name: classification, type: string, description: 'Its reversibility, irreversible or reversible.'}
+  - {name: undo, type: string, description: 'How its change is undone.'}
+  - {name: refusal, type: string, description: 'When it refuses.'}
+imports:
+  - people-types.yaml
+tools:
+  - name: $param(name)
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        refuse() { echo "$*"; exit 1; }
+        word=$1
+        control=$2
+        request=$3
+        file=control/people.yaml
+        if [ -f "$control/$file" ]; then
+          current=$(yq -o=json -I=0 '.' "$control/$file") || refuse "$file in $control does not parse as YAML"
+        elif [ -f "$control/control/people.md" ]; then
+          refuse "control/people.md in $control is Markdown; convert it to $file with mage convert"
+        else
+          current=null
+        fi
+        plan=$(printf '%s\n' "$current" | jq --exit-status --compact-output --arg word "$word" --arg file "$file" --argjson r "$request" '
+          def refuse($why): ($why + "\n") | halt_error(1);
+          def names: if . == null then [] else tostring | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")) end;
+          def changed($names; $release): (if $release then map(select(IN($names[]) | not)) else . + $names end) | unique;
+          def row: {username} + ([("scrums", "epics", "reviews") as $k | select(.[$k] | length > 0) | {($k): (.[$k] | join(", "))}] | add // {});
+          def shown: {username} + ([("scrums", "epics", "reviews") as $k | select(.[$k] | length > 0) | {($k): .[$k]}] | add // {});
+          (. // {}) as $doc
+          | ($doc.people // [])
+          | if type != "array" then refuse("\($file): people must be a list of people") else . end
+          | [.[] | {username: (.username // "" | tostring), scrums: (.scrums | names), epics: (.epics | names), reviews: (.reviews | names)}] as $people
+          | ($word | IN("allocate", "release")) as $placing
+          | ($word | IN("release", "unreview")) as $release
+          | if $word != "list" and $r.person == "" then
+              refuse(if $placing then "\($word) needs a person and at least one scrum or epic" else "\($word) needs a person and at least one scrum" end)
+            elif $word != "list" and ($r.person | test("[/\\\\]")) then refuse("\($r.person | @json) is not a username")
+            elif $placing and ($r.scrums + $r.epics | length) == 0 then refuse("\($word) needs a person and at least one scrum or epic")
+            elif ($word | IN("review", "unreview")) and ($r.scrums | length) == 0 then refuse("\($word) needs a person and at least one scrum")
+            elif any($people[]; .username == "" or (.username | test("[/\\\\]"))) then
+              refuse("\($file): \([$people[] | select(.username == "" or (.username | test("[/\\\\]")))][0].username | @json) is not a username")
+            else
+              (reduce $people[].username as $u ({seen: {}, twice: null};
+                 if .twice != null then . elif .seen[$u] then .twice = $u else .seen[$u] = true end) | .twice) as $twice
+              | (reduce $people[] as $p ({by: {}, two: null};
+                   reduce $p.reviews[] as $n (.;
+                     if .two != null then . elif .by[$n] != null then .two = "\($n) has two reviewers, \(.by[$n]) and \($p.username)"
+                     else .by[$n] = $p.username end)) | .two) as $two
+              | if $twice != null then refuse("\($file): \($twice) is listed twice")
+                elif $two != null then refuse("\($file): \($two)")
+                elif $word == "list" then {path: $file, people: [$people[] | shown]}
+                else
+                  {username: $r.person, scrums: (if $placing then $r.scrums else [] end), epics: (if $placing then $r.epics else [] end),
+                   reviews: (if $placing then [] else $r.scrums end), release: $release} as $ch
+                  | ([$ch.reviews[] as $n | [$people[] | select(.reviews | index([$n]))][0] | select(. != null and .username != $ch.username)
+                      | "\(.username) reviews \($n); force moves it to \($ch.username)"] | first) as $taken
+                  | if ($release | not) and ($r.force | not) and $taken != null then refuse($taken)
+                    else
+                      ($people
+                        | if ($release | not) and ($ch.reviews | length) > 0 then
+                            map(if .username == $ch.username then . else .reviews |= changed($ch.reviews; true) end)
+                            | map(select(.username == $ch.username or (.scrums + .epics + .reviews | length) > 0))
+                          else . end) as $kept
+                      | (([$kept[] | select(.username == $ch.username)] | first) // {username: $ch.username, scrums: [], epics: [], reviews: []}
+                         | .scrums |= changed($ch.scrums; $ch.release) | .epics |= changed($ch.epics; $ch.release)
+                         | .reviews |= changed($ch.reviews; $ch.release)) as $person
+                      | ([$kept[] | select(.username != $ch.username)]
+                         + (if ($person.scrums + $person.epics + $person.reviews | length) > 0 then [$person] else [] end)
+                         | sort_by(.username)) as $next
+                      | {
+                          path: $file,
+                          person: ($person | shown),
+                          action: (if ($people | map(row)) == ($next | map(row)) then "unchanged"
+                                   else {allocate: "allocated", release: "released", review: "named reviewer", unreview: "removed as reviewer"}[$word] end),
+                          document: {id: "people", title: ($doc.title // "People"), people: (if ($next | length) == 0 then null else $next | map(row) end)}
+                        }
+                    end
+                end
+            end') || exit 1
+        action=$(printf '%s\n' "$plan" | jq -r '.action // "listed"')
+        commit=
+        case "$action" in
+          listed|unchanged) ;;
+          *)
+            mkdir -p "$control/control"
+            printf '%s\n' "$plan" | jq '.document' | yq -p=json -o=yaml -P '.' > "$control/$file.next"
+            mv "$control/$file.next" "$control/$file"
+            if [ "$(printf '%s\n' "$request" | jq -r '.commit // false')" = true ]; then
+              person=$(printf '%s\n' "$request" | jq -r .person)
+              git -C "$control" add -- "$file" || refuse "add $file in $control"
+              git -C "$control" commit -q -m "$file: $action $person (sdlc-manager people)" -- "$file" || refuse "commit $file in $control"
+              commit=$(git -C "$control" rev-parse HEAD)
+            fi
+            ;;
+        esac
+        printf '%s\n' "$plan" | jq -c --arg commit "$commit" 'del(.document) + (if $commit != "" then {commit: $commit} else {} end)'
+      - people
+      - $param(word)
+    argv:
+      - {field: control, positional: true, position: 1, source: $from(control).control}
+      - {field: request, positional: true, position: 2, source: $from(request).$, optional: true, default: "{}"}
+    visibility: internal
+    category: word
+    description: $param(description)
+    signature:
+      input: builtin.Message<sdlc-manager-people-types.ChangeInput>
+      emits:
+        - {signal: PeopleDone, message: builtin.Message<sdlc-manager-people-types.$param(result)>}
+        - {signal: PeopleRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PeopleDone, parse: json}
+      - {exit: 1, signal: PeopleRefused}
+      - {default: CommandError}
+    output:
+      description: The document's path and, for a change, the person as it left them, the action (unchanged when nothing changed), and the commit when the request asked for one; for list, each person on something.
+    side_effects:
+      - {kind: $param(effect), target: control/people.yaml, description: $param(effect_description)}
+    reversibility:
+      classification: $param(classification)
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: $param(undo)
+    errors:
+      - {signal: PeopleRefused, condition: $param(refusal), message_shape: <the reason>, state_after_failure: control/people.yaml is unchanged}
+      - {signal: CommandError, condition: 'sh, yq, jq, or git cannot start', message_shape: '$param(name): <error>', state_after_failure: control/people.yaml is unchanged unless its write was under way}

@@ -1,0 +1,69 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of sprint-end.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-sprint-end-types
+types:
+  - name: GoalsInput
+    schema:
+      type: object
+      properties:
+        request: {type: string, description: 'reports_request''s output, as JSON.'}
+        program: {type: string, description: 'reports_program''s output, as JSON.'}
+  - name: ComposeInput
+    schema:
+      type: object
+      properties:
+        request: {type: string}
+        aggregation: {type: string, description: 'reports_aggregate''s output, as JSON.'}
+        goals: {type: string, description: 'sprint_end_goals'' output, as JSON.'}
+        latest: {type: string, description: 'release_latest''s output, as JSON.'}
+        candidate: {type: string, description: 'release_recommend''s output, as JSON, or why there is nothing to release.'}
+  - name: SprintEndFacts
+    schema:
+      description: What sdlc-manager sprint-end facts gave (srd038 R1).
+      type: object
+      required: [project, aggregate, sprint_goals, next, recommended_version]
+      properties:
+        project: {type: string}
+        aggregate: {type: object, description: The period's aggregate.}
+        sprint_goals:
+          type: array
+          items:
+            type: object
+            required: [issue, serves, release, title, state, reported_complete, met, outcome, ledger, stories]
+            properties:
+              issue: {type: string, description: project#number.}
+              serves: {type: array, items: {type: string}}
+              legacy: {type: boolean}
+              release: {type: string}
+              title: {type: string}
+              state: {type: string, description: opened or closed.}
+              reported: {type: string}
+              reported_complete: {type: boolean}
+              met: {type: boolean}
+              met_needs: {type: string}
+              outcome: {type: string, description: 'met, reported complete, or not complete.'}
+              ledger: {type: array, items: {type: string}}
+              stories: {type: array, items: {type: string}}
+        next: {type: object, description: 'release next''s report.'}
+        recommended_version: {type: string, description: The version release next recommends; empty when there is nothing to release.}
+  - name: StoriesInput
+    schema:
+      type: object
+      properties:
+        dir: {type: string}
+        release: {type: string}
+        done: {type: string}
+        project: {type: string}
+        summary: {type: string, description: 'The summary''s prose; given, the word writes the whole summary.'}
+        title: {type: string, description: 'The summary''s heading, written with its prose; empty is none.'}
+  - name: StoriesRecord
+    schema:
+      type: object
+      required: [path, done, changed]
+      properties:
+        path: {type: string}
+        done: {type: array, items: {type: string}}
+        changed: {type: boolean}

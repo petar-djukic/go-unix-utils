@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The issue-file machine's GitHub client: the unit, the new issue's title,
+# body, and milestone from the subject step, its labels from admission's
+# verdict, and the comment, admission's reasons, on the issue just filed.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-issue-file-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      title: $from(subject).title
+      new_body: $from(subject).text
+      labels: $from(lint).labels
+      milestone_number: $from(subject).milestone_number
+      issue: $from(created).mapped.number
+      comment_body: $from(lint).note
+rest: {}

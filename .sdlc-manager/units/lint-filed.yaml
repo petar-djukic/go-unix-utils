@@ -1,0 +1,226 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Lint what a word filed (GH-39): a word that files issues with gh or the
+# GitHub rest unit, not through issue-file, runs the issue-lint profile as a
+# child on each one, as issue-file does, so each issue carries admission's
+# verdict, admitted or needs-triage with its reasons. A machine runs its
+# targets word, labelled lint_targets, after the filing step; a for_each
+# over $from(lint_targets).filed, as filed, runs lint_filed on each, its
+# join labelled linted; and lint_report folds each verdict into the filing
+# step's report at the entry's path.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-lint-filed
+imports:
+  - lint-filed-types.yaml
+tools:
+  - name: lint_filed
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run issue lint on one issue the run filed, which labels it admitted or needs-triage with the reasons (srd013 R1.2).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The issue-lint child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the issue-lint machine, which labels the issue and comments on a refusal.'}
+    reversibility: {classification: irreversible, requires_confirmation: true}
+    undo: {strategy: noop, description: The next lint replaces the verdict.}
+    errors:
+      - {signal: ToolFailed, condition: 'the issue-lint machine refuses or fails', message_shape: '<tool> failed: <status/output>', state_after_failure: the issue is filed and not linted; the issue skill lints it}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the issue is filed and not linted}
+    config:
+      profile: ../agents/issue-lint/profile.yaml
+      seed:
+        parameters:
+          project: $from(filed).project
+          issue: $from(filed).issue
+          control: $from(filed).control
+          ref: $from(filed).ref
+          system: $from(filed).system
+
+  - name: lint_report
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        # Each target's verdict, the issue-lint child's last report line, on
+        # the filing step's entry: admitted, and the reasons when it is not.
+        # A lint that did not finish leaves the entry unadmitted, saying so.
+        $ARGS.positional as [$t, $j]
+        | reduce range(0; ($t.filed | length)) as $k ($t.report;
+            $t.filed[$k] as $f
+            | ((($j.items // [])[$k].result.output // "") | split("\n") | map(select(startswith("{\"project\""))) | last) as $line
+            | (if $line == null then null else ($line | fromjson? // null) end) as $r
+            | setpath($f.path + ["admitted"]; ($r.admitted // false))
+            | if $r == null then setpath($f.path + ["reasons"]; ["the lint did not finish; the issue skill lints it"])
+              elif (($r.reasons // []) | length) > 0 then setpath($f.path + ["reasons"]; $r.reasons)
+              else delpaths([$f.path + ["reasons"]]) end)
+      - --jsonargs
+    argv:
+      - {field: targets, positional: true, position: 1, source: $from(lint_targets).$}
+      - {field: linted, positional: true, position: 2, source: $from(linted).$}
+    visibility: internal
+    category: word
+    description: The filing step's report with admission's verdict on each issue it filed.
+    signature:
+      input: builtin.Message<sdlc-manager-lint-filed-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<builtin.Object>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The filing step's report, each filed entry with admitted and its reasons.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or a step's output is not JSON", message_shape: 'lint_report: <error>', state_after_failure: the issues are filed and linted}
+
+  - name: recur_lint_targets
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def ctx($c): {control: ($c.control // "" | tostring), ref: ($c.ref // "" | tostring), system: ($c.system // "" | tostring)};
+        $ARGS.positional as [$q, $c]
+        | {report: $c, filed: [{project: $q.project, issue: ($c.mapped.number | tostring), path: []} + ctx($q)]}
+      - --jsonargs
+    argv:
+      - {field: context, positional: true, position: 1, source: $from(request).$}
+      - {field: filed, positional: true, position: 2, source: $from(created).$}
+    visibility: internal
+    category: word
+    description: The instance recur opened, in the repository the request names, with the control checkout the request names, if any.
+    signature:
+      input: builtin.Message<sdlc-manager-lint-filed-types.TargetsInput>
+      emits:
+        - {signal: TargetsRead, message: builtin.Message<sdlc-manager-lint-filed-types.LintTargets>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: TargetsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: filed, each issue to lint with where its verdict goes, and report, the filing step's output.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or a step's output is not JSON", message_shape: 'recur_lint_targets: <error>', state_after_failure: the issues are filed and not linted}
+
+  - name: status_lint_targets
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def ctx($c): {control: ($c.control // "" | tostring), ref: ($c.ref // "" | tostring), system: ($c.system // "" | tostring)};
+        $ARGS.positional as [$r, $c]
+        | {report: $r, filed: [range(0; $r | length) as $k | $r[$k] | select(.action == "filed" or .action == "recurred")
+            | {project, issue: (.iid | tostring), path: [$k]} + ctx($c)]}
+      - --jsonargs
+    argv:
+      - {field: filed, positional: true, position: 1, source: $from(filing).$}
+      - {field: context, positional: true, position: 2, source: $from(control).$}
+    visibility: internal
+    category: word
+    description: Each status and rollup issue status-issues filed or recurred this run, with the control checkout read_control read.
+    signature:
+      input: builtin.Message<sdlc-manager-lint-filed-types.TargetsInput>
+      emits:
+        - {signal: TargetsRead, message: builtin.Message<sdlc-manager-lint-filed-types.LintTargets>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: TargetsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: filed, each issue to lint with where its verdict goes, and report, the filing step's output.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or a step's output is not JSON", message_shape: 'status_lint_targets: <error>', state_after_failure: the issues are filed and not linted}
+
+  - name: push_lint_targets
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def ctx($c): {control: ($c.control // "" | tostring), ref: ($c.ref // "" | tostring), system: ($c.system // "" | tostring)};
+        $ARGS.positional as [$a, $c, $p]
+        | {report: $a, filed: [range(0; ($a.pushed // []) | length) as $k | $a.pushed[$k] | select(.action == "filed")
+            | {project: $p.system, issue: (.iid | tostring), path: ["pushed", $k]} + ctx($c)]}
+      - --jsonargs
+    argv:
+      - {field: filed, positional: true, position: 1, source: $from(filing).$}
+      - {field: context, positional: true, position: 2, source: $from(control).$}
+      - {field: program, positional: true, position: 3, source: $from(program).$}
+    visibility: internal
+    category: word
+    description: Each signal aggregate's push filed in the system repository this run, with the control checkout read_control read.
+    signature:
+      input: builtin.Message<sdlc-manager-lint-filed-types.TargetsInput>
+      emits:
+        - {signal: TargetsRead, message: builtin.Message<sdlc-manager-lint-filed-types.LintTargets>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: TargetsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: filed, each issue to lint with where its verdict goes, and report, the filing step's output.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or a step's output is not JSON", message_shape: 'push_lint_targets: <error>', state_after_failure: the issues are filed and not linted}
+
+  - name: registration_lint_targets
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $g
+        | {report: $g, filed: (if $g.filed == true then [{project: $g.issue.project, issue: ($g.issue.iid | tostring), control: "", ref: "", system: "", path: ["issue"]}] else [] end)}
+      - --jsonargs
+    argv:
+      - {field: registration, positional: true, position: 1, source: $from(registration).$}
+    visibility: internal
+    category: word
+    description: The registration onboard filed in the system repository, when it filed one; issue-lint finds the system checkout beside the joining one.
+    signature:
+      input: builtin.Message<sdlc-manager-lint-filed-types.RegistrationInput>
+      emits:
+        - {signal: TargetsRead, message: builtin.Message<sdlc-manager-lint-filed-types.LintTargets>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: TargetsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: filed, each issue to lint with where its verdict goes, and report, the filing step's output.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or a step's output is not JSON", message_shape: 'registration_lint_targets: <error>', state_after_failure: the issues are filed and not linted}

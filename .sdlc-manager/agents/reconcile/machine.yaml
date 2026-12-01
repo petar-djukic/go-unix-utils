@@ -1,0 +1,87 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: reconcile
+purpose: |-
+  Sweep the program for drift between the registry, the forge, and each
+  repository's documents. Use when it may have drifted, as when
+  repositories move.
+
+  This machine has no model state: words on the stock agent-kernel, with no
+  sdlc-manager binary (GH-2822; design.md D10, D14; st017). registry_read reads the
+  registry and what the program declares; reconcile_plan gathers each
+  repository's findings through gh, git, and each checkout's vendored doctor,
+  and sweeps the group for projects the program does not declare - the
+  registered repositories, the system SRD's other implementation targets, the
+  site repository, and the repositories control/program.yaml lists under
+  non_program_repositories (GH-2923) - on GitHub where control/program.yaml
+  accounts for the group's other repositories; reconcile_file files one issue
+  in the system repository per repository with findings, never a second while
+  one is open. A repository's findings are a forge that cannot reach it or
+  redirects it, as it does a moved project; a checkout whose origin names
+  another project; a parent or initiative pinned to what is not there; and
+  its doctor's drift, run dry. With dry_run it reports every finding and
+  files nothing.
+configuration:
+  machine: plugin/agents/reconcile/machine.yaml
+  tools: plugin/agents/reconcile/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run before any write
+- A rerun changes nothing that is current
+lifecycle: |-
+  1. Request: install_request reads dry_run.
+  2. Registry: registry_read reads the registry and what the program declares.
+  3. Found: registry_found refuses a checkout with no forge origin or no subsystem SRD.
+  4. Sweep: reconcile_plan gathers each repository's findings and the group's undeclared projects.
+  5. File: reconcile_file files one issue per repository with findings in the system repository.
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 30m
+  max_iterations: 40
+states:
+- {name: Idle, meaning: Initial state before the request is read.}
+- {name: Request, meaning: "install_request reads dry_run."}
+- {name: Registry, meaning: "registry_read reads the registry and what the program declares."}
+- {name: Found, meaning: "registry_found refuses a checkout with no forge origin or no subsystem SRD."}
+- {name: Sweep, meaning: "reconcile_plan gathers each repository's findings and the group's undeclared projects."}
+- {name: File, meaning: "reconcile_file files one issue per repository with findings in the system repository."}
+- name: Done
+  run_status: succeeded
+  meaning: "Terminal. Each registered repository, and the group, is ok, has an issue open, or was filed one; the report names each finding and the notes."
+- name: Refused
+  run_status: failed
+  meaning: "Terminal. The run is in no system checkout with a forge origin and subsystem SRDs; nothing was filed."
+- name: Failed
+  run_status: failed
+  meaning: "Terminal. An infrastructure error outside the words' refusals."
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: "Seed"}
+- {name: InstallRequested, trigger: "InstallRequested"}
+- {name: RegistryRead, trigger: "RegistryRead"}
+- {name: RegistryFound, trigger: "RegistryFound"}
+- {name: NoRegistry, trigger: "NoRegistry"}
+- {name: ReconcilePlanned, trigger: "ReconcilePlanned"}
+- {name: Reconciled, trigger: "Reconciled"}
+- {name: CommandError, trigger: "CommandError"}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: install_request, label: install_request}
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Request, signal: InstallRequested, next: Registry, action: registry_read, label: registry}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Registry, signal: RegistryRead, next: Found, action: registry_found}
+- {state: Registry, signal: CommandError, next: Failed}
+- {state: Found, signal: NoRegistry, next: Refused}
+- {state: Found, signal: RegistryFound, next: Sweep, action: reconcile_plan, label: reconcile_plan}
+- {state: Found, signal: CommandError, next: Failed}
+- {state: Sweep, signal: ReconcilePlanned, next: File, action: reconcile_file, label: reconcile, summary: true}
+- {state: Sweep, signal: CommandError, next: Failed}
+- {state: File, signal: Reconciled, next: Done}
+- {state: File, signal: CommandError, next: Failed}

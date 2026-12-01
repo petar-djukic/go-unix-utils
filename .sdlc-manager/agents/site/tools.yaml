@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the site machine: no model anywhere (GH-81, st018).
+kind: tool-selection
+schema_version: 1
+tools:
+  - site_fields
+  - site_request
+  - site_checkouts
+  - site_record_program
+  - site_sources
+  - site_scaffold
+  - site_publish
+  - site_period
+  - site_timeline
+  - site_gantt
+  - site_history
+  - site_corpus
+  - site_hierarchy
+  - site_architecture
+  - site_backlog
+  - site_overview
+  - reports_request
+  - read_control
+  - site_status
+  - reports_program
+  - reports_collect
+  - reports_facts
+  - reports_aggregate
+  - sprint_end_goals
+  - site_none

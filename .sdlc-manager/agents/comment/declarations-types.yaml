@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-comment-declarations-types
+types:
+  - name: CommentTextInput
+    schema:
+      type: object
+      properties:
+        body_file:
+          description: A file holding the comment's text, read from the run's directory.
+          type: string
+  - name: CommentText
+    schema:
+      type: object
+      required: [text]
+      properties:
+        text:
+          description: The comment's text.
+          type: string

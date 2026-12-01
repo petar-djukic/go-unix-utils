@@ -1,0 +1,332 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The issue-link machine's words (st012, sdlc-manager#29): the request
+# (request.yaml), the control files (control.yaml), the target the Go words'
+# links.CheckTarget and ImplementsKind accepted, the document that holds it,
+# X.md else X.yaml and never both (st006, ARCHITECTURE decision 17), pinned in
+# the team's scrum repository when the issue's repository holds no such
+# document (GH-2907), the issue's body with its one Implements line, the
+# GitHub rest unit's update_issue_body, and issue lint again (relint.yaml).
+# No word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-link-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/request.yaml
+  - ../../units/control.yaml
+  - ../../units/relint.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: link_target
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def holds($x): any(.[]; . == $x);
+        def trim: gsub("^\\s+|\\s+$"; "");
+        def quote: tojson;
+        def base: sub("/+$"; "") | if . == "" then "." else split("/") | last end;
+        def dir: if test("/") then sub("/[^/]*$"; "") | if . == "" then "/" else . end else "." end;
+        # links.Parse: an absolute https://HOST/OWNER/REPO/blob/REF/PATH#ANCHOR.
+        def parse_ref($raw):
+          ([$raw | trim | capture("^(?<scheme>[A-Za-z][A-Za-z0-9+.-]*)://(?<host>[^/?#]*)(?<path>[^?#]*)(\\?[^#]*)?(#(?<anchor>.*))?$")] | first) as $m
+          | if $m == null or $m.host == "" then {error: "\($raw | quote) is not an absolute URL"}
+            else ($m.path | ltrimstr("/") | split("/")) as $seg
+            | if ($seg | length) < 4 or $seg[2] != "blob" then {error: "\($raw | quote) is not an OWNER/REPO/blob/ file URL"}
+              else ($seg[3:] | join("/")) as $rest
+              | ($rest | split("/docs/")) as $d
+              | (if ($d | length) > 1 and $d[0] != "" then {tag: $d[0], path: ("docs/" + ($d[1:] | join("/docs/")))}
+                 elif ($rest | test("/")) then {tag: ($rest | split("/")[0]), path: ($rest | split("/")[1:] | join("/"))}
+                 else {tag: "", path: ""} end) as $r
+              | if $r.tag == "" or $r.path == "" then {error: "\($raw | quote) names no ref and path"}
+                else {raw: $raw, project: "\($seg[0])/\($seg[1])", tag: $r.tag, path: $r.path, anchor: ($m.anchor // "")} end
+              end
+            end;
+        # links.CheckPinned, and CheckPinnedDocument when $document: the
+        # reason a reference is not pinned, or null.
+        def check_pinned($raw; $document):
+          parse_ref($raw) as $r
+          | if $r.error then $r.error
+            elif (["main", "master", "develop", "HEAD", "trunk"] | holds($r.tag)) then "\($r.raw) is pinned to branch \($r.tag | quote), not a release tag"
+            elif ($r.tag | test("^[0-9a-f]{7,40}$")) then "\($r.raw) is pinned to commit \($r.tag | quote), not a release tag"
+            elif $r.anchor == "" and ($document | not) then "\($r.raw) has no requirement or interface anchor"
+            else null end;
+        def doc_id: test("^(th|in|ep|ft|st|obj)[0-9]{3}-[a-z0-9-]+$");
+        def implements_kind($t):
+          (if ($t | test("://")) then parse_ref($t) | if .error then null else {id: (.path | base), dir: (.path | dir)} end
+           elif ($t | doc_id) then {id: $t, dir: ""}
+           else null end) as $x
+          | if $x == null then ""
+            elif ($x.id | startswith("st")) and ($x.dir == "" or $x.dir == "docs/specs/stories") then "story"
+            elif ($x.id | startswith("ep")) and ($x.dir == "" or $x.dir == "docs/specs/epics") then "epic"
+            else "" end;
+        # links.CheckTarget: why a link line's target is malformed, or null.
+        def check_target($l):
+          $l.target as $t
+          | if $t == "" then "\($l.kind) line names no target"
+            elif ($t | test("://")) then
+              check_pinned($t; $l.kind == "Implements") as $e
+              | if $e != null then $e
+                elif $l.kind == "Implements" and implements_kind($t) == "" then "Implements names \($t), not a story or an epic"
+                else null end
+            elif ($t | doc_id) then
+              if $l.kind == "Implements" and implements_kind($t) == "" then "Implements names \($t), not a story or an epic" else null end
+            elif ($t | test("^[A-Za-z0-9._/-]+#[0-9]+$")) and $l.kind != "Implements" then null
+            elif $l.kind == "Implements" then "Implements target \($t | quote) is not a story or epic id, or a pinned URL to one"
+            else "\($l.kind) target \($t | quote) is not PROJECT#IID, a document id, or a pinned URL" end;
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def article: if . == "epic" then "an epic" else "a story" end;
+        $ARGS.positional[0] as $r
+        | ($r.story // "" | tostring) as $story | ($r.epic // "" | tostring) as $epic
+        | if ($story == "") == ($epic == "") then refuse("link needs project, issue, and one of epic or story") else . end
+        | (if $story != "" then {kind: "story", target: $story} else {kind: "epic", target: $epic} end) as $t
+        | check_target({kind: "Implements", target: $t.target}) as $e
+        | if $e != null then refuse($e) else . end
+        | implements_kind($t.target) as $k
+        | if $k != $t.kind then refuse("\($t.target) names \($k | article), not \($t.kind | article)") else $t end
+      - --jsonargs
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: The story or epic the request names, refusing both or neither, a target that is no story or epic id or pinned URL, and one of the other kind (srd007 R6.5).
+    signature:
+      input: builtin.Message<sdlc-manager-issue-link-declarations-types.TargetInput>
+      emits:
+        - {signal: TargetRead, message: builtin.Message<sdlc-manager-issue-link-declarations-types.Target>}
+        - {signal: TargetRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: TargetRead, parse: json}
+      - {exit: 1, signal: TargetRefused}
+      - {default: CommandError}
+    output:
+      description: The target's kind and id or URL.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the request; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: TargetRefused, condition: "the request names both or neither of story and epic, or a target no Implements line may name", message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'jq cannot start', message_shape: 'link_target: <error>', state_after_failure: nothing was written}
+
+  - name: link_resolve
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        refuse() { echo "$*"; exit 1; }
+        project=$1
+        kind=$2
+        target=$3
+        tag=$4
+        control=$5
+        if [ "$tag" = "-" ]; then tag=; fi
+        folder=stories
+        if [ "$kind" = epic ]; then folder=epics; fi
+        held() { gh api "repos/$1/contents/$2?ref=$3" --silent > /dev/null 2>&1; }
+        emit() { jq -n --compact-output --arg target "$1" --arg kind "$kind" '{target: $target, kind: $kind}'; exit 0; }
+        # form <project> <stem> <ref>: the extension the document a stem names is
+        # held with at ref, md (Markdown with marker tags) else yaml; refused when
+        # it is held in both forms, and nothing when in neither (st006,
+        # ARCHITECTURE decision 17).
+        form() {
+          if held "$1" "$2.md" "$3"; then
+            if held "$1" "$2.yaml" "$3"; then refuse "$1 holds $2 both as Markdown and as YAML at $3; keep one of the two"; fi
+            echo md
+          elif held "$1" "$2.yaml" "$3"; then
+            echo yaml
+          fi
+        }
+        pp='sub("/$"; "") | sub("\\.git$"; "") | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end) elif test("^[^/:]+:.") then sub("^[^/:]+:"; "") else . end | gsub("^/+|/+$"; "")'
+        case "$target" in
+          *://*)
+            # A pinned URL names its repository, ref, and path.
+            set -- $(jq -rn --arg t "$target" '$t | sub("#.*$"; "") | capture("^[^:]+://[^/]+/(?<o>[^/]+)/(?<r>[^/]+)/blob/(?<rest>.*)$") | .rest as $x
+              | ($x | split("/docs/")) as $d | if ($d | length) > 1 and $d[0] != "" then "\(.o)/\(.r) \($d[0]) docs/\($d[1:] | join("/docs/"))"
+                else "\(.o)/\(.r) \($x | split("/")[0]) \($x | split("/")[1:] | join("/"))" end')
+            held "$1" "$3" "$2" || refuse "$1 holds no $kind $3 at $2"
+            emit "$target"
+            ;;
+        esac
+        branch=$(gh api "repos/$project" --jq .default_branch 2> /dev/null) || refuse "gh cannot read $project"
+        if ! ext=$(form "$project" "docs/specs/$folder/$target" "$branch"); then echo "$ext"; exit 1; fi
+        if [ -n "$ext" ]; then emit "$target"; fi
+        # A bare id names a document of the issue's own repository; one the team's
+        # scrum repository holds is pinned there (GH-2907).
+        holder=$(printf '%s' "$control" | jq -r --arg p "$project" "def pp: $pp;"'
+          ($p | pp) as $want
+          | ([.subsystems[] | select(any(.components[]; (.repository | pp) == $want))] | first) as $sub
+          | if $sub == null then "" elif $sub.scrum != "" then ($sub.scrum | pp) else ($sub.components[0].repository | pp) end')
+        if [ -z "$holder" ] || [ "$holder" = "$project" ]; then
+          refuse "$project holds no $kind docs/specs/$folder/$target.md at $branch"
+        fi
+        if [ -n "$tag" ]; then
+          if ! ext=$(form "$holder" "docs/specs/$folder/$target" "$tag"); then echo "$ext"; exit 1; fi
+          if [ -n "$ext" ]; then emit "https://github.com/$holder/blob/$tag/docs/specs/$folder/$target.$ext"; fi
+          refuse "$holder holds no $kind docs/specs/$folder/$target.md at $tag"
+        fi
+        top=$(git rev-parse --show-toplevel 2> /dev/null || pwd -P)
+        dir=
+        for d in "$top"/../*/; do
+          o=$(git -C "$d" config --get remote.origin.url 2> /dev/null || true)
+          if [ -n "$o" ] && [ "$(jq -rn --arg o "$o" "\$o | $pp")" = "$holder" ]; then dir=$d; break; fi
+        done
+        [ -n "$dir" ] || refuse "no checkout of $holder here to read its tags; sdlc-manager checkouts lays it down, or name one with tag"
+        git -C "$dir" fetch -q --tags origin 2> /dev/null || true
+        for t in $(git -C "$dir" for-each-ref --sort=-creatordate --format='%(refname:short)' refs/tags); do
+          md=no
+          if git -C "$dir" cat-file -e "$t:docs/specs/$folder/$target.md" 2> /dev/null; then md=yes; fi
+          if git -C "$dir" cat-file -e "$t:docs/specs/$folder/$target.yaml" 2> /dev/null; then
+            if [ "$md" = yes ]; then refuse "$holder holds docs/specs/$folder/$target both as Markdown and as YAML at $t; keep one of the two"; fi
+            emit "https://github.com/$holder/blob/$t/docs/specs/$folder/$target.yaml"
+          fi
+          if [ "$md" = yes ]; then emit "https://github.com/$holder/blob/$t/docs/specs/$folder/$target.md"; fi
+        done
+        refuse "no tag of $holder holds docs/specs/$folder/$target.md, and an Implements line names a tag; tag it, or name one with tag"
+      - link-resolve
+    argv:
+      - {field: project, positional: true, position: 1, source: $from(request).project}
+      - {field: kind, positional: true, position: 2, source: $from(target).kind}
+      - {field: target, positional: true, position: 3, source: $from(target).target}
+      - {field: tag, positional: true, position: 4, source: $from(request).tag, optional: true, default: "-"}
+      - {field: control, positional: true, position: 5, source: $from(control).$}
+    visibility: internal
+    category: boundary
+    description: "The document the target names, as GitHub holds it: a pinned URL's at its tag, a bare id's in the issue's own repository, else pinned at the newest tag of the team's scrum repository that holds it (GH-2907)."
+    signature:
+      input: builtin.Message<sdlc-manager-issue-link-declarations-types.ResolveInput>
+      emits:
+        - {signal: Resolved, message: builtin.Message<sdlc-manager-issue-link-declarations-types.Target>}
+        - {signal: ResolveRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Resolved, parse: json}
+      - {exit: 1, signal: ResolveRefused}
+      - {default: CommandError}
+    output:
+      description: The target the Implements line names, pinned when the team's repository holds it.
+    side_effects:
+      - {kind: external_api, target: github.contents, state: read_only, description: "Reads whether the document exists, and the scrum repository checkout's tags."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ResolveRefused, condition: "no repository holds the document, no tag of the team's scrum repository does, or one holds it both as Markdown and as YAML", message_shape: '<holder> holds no <kind> <path> at <ref>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, git, or jq cannot start', message_shape: 'link_resolve: <error>', state_after_failure: nothing was written}
+
+  - name: link_body
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def trim: gsub("^\\s+|\\s+$"; "");
+        # program.withLine: the first Implements line names the target, any other
+        # is dropped, and with none one is added at the end.
+        def with_line($desc; $key; $value):
+          ($key + ": " + $value) as $line
+          | (reduce ($desc | split("\n"))[] as $l ({out: [], found: false};
+              if ($l | trim | startswith($key + ":") | not) then .out += [$l]
+              elif (.found | not) then .out += [$line] | .found = true
+              else . end)) as $w
+          | if $w.found then $w.out | join("\n")
+            elif ($desc | trim) == "" then $line + "\n"
+            else ($desc | sub("\\n+$"; "")) + "\n\n" + $line + "\n" end;
+        $ARGS.positional[0] as $r | $ARGS.positional[1] as $t | ($ARGS.positional[2].body.body // "") as $desc
+        | "\($r.project)#\($r.issue)" as $ref
+        | ([$desc | split("\n")[] | trim | select(startswith("Implements:")) | ltrimstr("Implements:") | trim | select(. != $t.target)] | first) as $other
+        | if $other != null and ($r.force != true) then refuse("\($ref) already implements \($other); force replaces it") else . end
+        | with_line($desc; "Implements"; $t.target) as $new
+        | {text: $new, action: (if $new != $desc then "linked" else "unchanged" end), change_count: (if $new != $desc then 1 else 0 end)}
+      - --jsonargs
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: resolved, positional: true, position: 2, source: $from(resolved).$}
+      - {field: issue, positional: true, position: 3, source: $from(issue).$}
+    visibility: internal
+    category: word
+    description: The issue's body with its one Implements line naming the target, refusing to replace another unless the request says force (srd007 R6.6).
+    signature:
+      input: builtin.Message<sdlc-manager-issue-link-declarations-types.BodyInput>
+      emits:
+        - {signal: BodyRead, message: builtin.Message<sdlc-manager-issue-link-declarations-types.LinkBody>}
+        - {signal: BodyRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BodyRead, parse: json}
+      - {exit: 1, signal: BodyRefused}
+      - {default: CommandError}
+    output:
+      description: The new body and whether it changed.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the request, target, and issue steps; nothing is written.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A plan changes nothing.}
+    errors:
+      - {signal: BodyRefused, condition: the issue already implements another story or epic and the request does not say force, message_shape: '<ref> already implements <target>; force replaces it', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'link_body: <error>', state_after_failure: nothing was written}
+
+  - name: link_changes
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the body changes, as it does unless it names the target already.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: EditNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: EditNotNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(body).change_count
+      op: gt
+      right: 0
+      operand_type: number
+      satisfied: EditNeeded
+      unsatisfied: EditNotNeeded
+
+  - name: link_report
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $r | $ARGS.positional[1] as $t | $ARGS.positional[2] as $b | $ARGS.positional[3] as $v
+        | {ref: "\($r.project)#\($r.issue)", implements: $t.target, action: $b.action, lint: $v}
+      - --jsonargs
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: resolved, positional: true, position: 2, source: $from(resolved).$}
+      - {field: body, positional: true, position: 3, source: $from(body).$}
+      - {field: verdict, positional: true, position: 4, source: $from(verdict).$}
+    visibility: internal
+    category: word
+    description: What issue link reports, the shape the Go word's --json gave.
+    signature:
+      input: builtin.Message<sdlc-manager-issue-link-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-issue-link-declarations-types.LinkReport>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The issue, the target, what changed, and the lint's verdict.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'link_report: <error>', state_after_failure: the issue is linked and linted as the earlier steps left it}

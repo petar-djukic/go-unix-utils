@@ -1,0 +1,59 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-clone
+imports:
+  - clone-types.yaml
+tools:
+  - name: clone
+    type: exec
+    binary: git
+    args:
+      - clone
+      - --quiet
+    description: Clone a repository URL into a new directory, optionally checking out one branch (srd027 R5.1).
+    category: boundary
+    side_effects:
+      - kind: external_api
+        target: git_remote
+        state: read_only
+        description: Reads the repository from the remote.
+      - kind: filesystem_write
+        target: clone_directory
+        description: Creates the clone directory and its working tree.
+    reversibility:
+      classification: compensatable
+    undo:
+      strategy: compensating_action
+      description: Remove the clone directory the word created.
+      payload: boundary_compensation
+      captures:
+        - workspace_paths
+    signature:
+      input: builtin.Message<exec-clone-types.CloneInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-clone-types.CloneOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from `git clone`.
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or the process cannot be started
+        message_shape: 'clone: <error>'
+        state_after_failure: no directory is created by a process that did not start
+      - signal: ToolFailed
+        condition: the remote is unreachable, the branch does not exist, or the directory is not empty
+        message_shape: '<captured output>'
+        state_after_failure: git removes a partial clone directory it created
+    argv:
+      - field: branch
+        flag: --branch
+        position: 1
+      - field: url
+        positional: true
+        position: 2
+      - field: directory
+        positional: true
+        position: 3

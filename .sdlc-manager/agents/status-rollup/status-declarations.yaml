@@ -1,0 +1,131 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# status-rollup's reports words, which the model calls (st016, sdlc-manager#44):
+# each runs the ported profile as a child on the same agent-kernel, seeded
+# from the model's call, which the machine labels call. None is an
+# sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-status-rollup-status-declarations
+imports:
+  - status-declarations-types.yaml
+tools:
+  - name: reports_collect
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'A team''s or the program''s merged reports and rollups and its open status issues, from where they were written (srd018 R13.1), by running the reports-collect profile as a child on the same agent-kernel (st016, sdlc-manager#44); pass an empty string for a parameter you do not set.'
+    signature:
+      input: builtin.Message<sdlc-manager-status-rollup-status-declarations-types.ReportsCollectInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: 'The reports-collect child''s output, its result the last JSON line.'
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the reports-collect machine, which reads and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child writes nothing to reverse.}
+    errors:
+      - {signal: ToolFailed, condition: 'the reports-collect machine refuses or fails', message_shape: '<tool> failed: <status/output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing was written}
+    config:
+      profile: ../reports-collect/profile.yaml
+      seed:
+        parameters:
+          control: $from(call).parameters.control
+          level: $from(call).parameters.level
+          subsystem: $from(call).parameters.subsystem
+          project: $from(call).parameters.project
+          from: $from(call).parameters.from
+          to: $from(call).parameters.to
+  - name: reports_aggregate
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'The week''s or range''s reports aggregated into signals by component, and each Sprint Goal''s progress (srd018 R3), by running the aggregate profile as a child on the same agent-kernel (st016, sdlc-manager#44); pass an empty string for a parameter you do not set.'
+    signature:
+      input: builtin.Message<sdlc-manager-status-rollup-status-declarations-types.ReportsAggregateInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: 'The aggregate child''s output, its result the last JSON line.'
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the aggregate machine, which reads and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child writes nothing to reverse.}
+    errors:
+      - {signal: ToolFailed, condition: 'the aggregate machine refuses or fails', message_shape: '<tool> failed: <status/output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing was written}
+    config:
+      profile: ../aggregate/profile.yaml
+      seed:
+        parameters:
+          control: $from(call).parameters.control
+          level: $from(call).parameters.level
+          subsystem: $from(call).parameters.subsystem
+          project: $from(call).parameters.project
+          from: $from(call).parameters.from
+          to: $from(call).parameters.to
+          push: $from(call).parameters.push
+  - name: reports_path
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'Where this week''s report or rollup goes, as its status issue names it (GH-2777), by running the reports-path profile as a child on the same agent-kernel (st016, sdlc-manager#44); pass an empty string for a parameter you do not set.'
+    signature:
+      input: builtin.Message<sdlc-manager-status-rollup-status-declarations-types.ReportsPathInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: 'The reports-path child''s output, its result the last JSON line.'
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the reports-path machine, which reads and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child writes nothing to reverse.}
+    errors:
+      - {signal: ToolFailed, condition: 'the reports-path machine refuses or fails', message_shape: '<tool> failed: <status/output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing was written}
+    config:
+      profile: ../reports-path/profile.yaml
+      seed:
+        parameters:
+          user: $from(call).parameters.user
+          level: $from(call).parameters.level
+          date: $from(call).parameters.date
+          dir: $from(call).parameters.dir
+  - name: reports_validate
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'Check reports and rollups against their schemas with jv, and their format (srd018 R2), by running the reports-validate profile as a child on the same agent-kernel (st016, sdlc-manager#44); pass an empty string for a parameter you do not set.'
+    signature:
+      input: builtin.Message<sdlc-manager-status-rollup-status-declarations-types.ReportsValidateInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: 'The reports-validate child''s output, its result the last JSON line.'
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the reports-validate machine, which reads and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child writes nothing to reverse.}
+    errors:
+      - {signal: ToolFailed, condition: 'the reports-validate machine refuses or fails', message_shape: '<tool> failed: <status/output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing was written}
+    config:
+      profile: ../reports-validate/profile.yaml
+      seed:
+        parameters:
+          dir: $from(call).parameters.dir
+          paths: $from(call).parameters.paths

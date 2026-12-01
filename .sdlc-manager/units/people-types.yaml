@@ -1,0 +1,83 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of people.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-people-types
+types:
+  - name: RequestInput
+    schema:
+      type: object
+      properties:
+        request:
+          description: The run's request, as JSON.
+          type: string
+  - name: PeopleRequest
+    schema:
+      type: object
+      required: [person, scrums, epics, commit, force, control]
+      properties:
+        person:
+          description: The person's tracker username, or empty.
+          type: string
+        scrums:
+          description: The scrums, as the site names them, a scrum repository's path below the program's group.
+          type: array
+          items: {type: string}
+        epics:
+          description: The epics, a team's as name/id and the system's by its id alone.
+          type: array
+          items: {type: string}
+        commit:
+          description: Commit the changed document on the current branch.
+          type: boolean
+        force:
+          description: Move a scrum another person reviews to this one.
+          type: boolean
+        control:
+          description: The system repository's checkout; empty finds it at or beside the run's checkout.
+          type: string
+        ref:
+          description: Never set; read_control reads the working tree the words write.
+          type: string
+        system:
+          description: Never set; the people words name no system repository.
+          type: string
+  - name: ChangeInput
+    schema:
+      type: object
+      properties:
+        control:
+          description: The system repository's checkout, as read_control found it.
+          type: string
+        request:
+          description: people_request's output.
+          type: string
+  - name: PeopleResult
+    schema:
+      description: What a people word did, as internal/people's Result reported it.
+      type: object
+      required: [path, person, action]
+      properties:
+        path:
+          description: control/people.yaml.
+          type: string
+        person:
+          description: The person as the change left them, their scrums, epics, and reviews each a list.
+          type: object
+        action:
+          enum: [allocated, released, named reviewer, removed as reviewer, unchanged]
+        commit:
+          description: The commit that recorded the change, when the request asked for one.
+          type: string
+  - name: PeopleList
+    schema:
+      description: Who control/people.yaml names, as internal/people's Config listed them.
+      type: object
+      required: [path, people]
+      properties:
+        path:
+          type: string
+        people:
+          type: array
+          items: {type: object, description: 'A person: username, and scrums, epics, and reviews each a list when not empty.'}

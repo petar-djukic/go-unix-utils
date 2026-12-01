@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the install machine: no model anywhere (st017).
+kind: tool-selection
+schema_version: 1
+tools:
+  # The plan (install-plan-machine.yaml).
+  - install_request
+  - install_source
+  - install_found
+  - install_vendor_plan
+  - install_vendor_allowed
+  - install_skills_render
+  - install_skills_plan
+  - install_skills_allowed
+  # The writes (install-apply-machine.yaml).
+  - install_vendor_apply
+  - install_skills_apply
+  - install_report

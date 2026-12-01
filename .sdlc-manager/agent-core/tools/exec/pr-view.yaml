@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-pr-view
+imports:
+  - pr-view-types.yaml
+tools:
+  - name: pr_view
+    type: exec
+    binary: gh
+    args:
+      - pr
+      - view
+      - --json
+      - number,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable
+    description: Read one pull request's state as JSON (srd027 R6.1).
+    category: boundary
+    side_effects:
+      - kind: external_api
+        target: github
+        state: read_only
+        description: Reads the pull request.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    signature:
+      input: builtin.Message<exec-pr-view-types.PrViewInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-pr-view-types.PrViewOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: JSON with number, url, state, isDraft, headRefName, baseRefName, headRefOid, and mergeable.
+      mode: raw
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or gh cannot be started
+        message_shape: 'pr_view: <error>'
+        state_after_failure: GitHub is unchanged
+      - signal: ToolFailed
+        condition: gh is not authenticated or the pull request does not exist
+        message_shape: '<captured gh output>'
+        state_after_failure: GitHub is unchanged
+    argv:
+      - field: pr
+        positional: true
+        position: 1
+      - field: repo
+        flag: --repo

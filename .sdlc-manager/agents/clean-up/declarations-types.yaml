@@ -1,0 +1,140 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065; st009 R1.4).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-clean-up-declarations-types
+types:
+  - name: FactsInput
+    schema:
+      type: object
+      properties:
+        branch:
+          description: The merged branch; empty is the run's directory's own.
+          type: string
+        discard:
+          description: true discards the branch's issue, merged or not (GH-308).
+          type: string
+  - name: Facts
+    schema:
+      type: object
+      required: [branch, main, is_main, local, merged, worktree, dirty, remote, discard, discarded, pull, removable, why]
+      properties:
+        branch:
+          description: The merged branch.
+          type: string
+        main:
+          description: The main checkout, the one the repository's common git dir belongs to.
+          type: string
+        is_main:
+          description: Whether the main checkout has the branch checked out, true or false.
+          type: string
+        local:
+          description: Whether the main checkout has the branch, true or false.
+          type: string
+        merged:
+          description: Whether the main checkout's branch has merged it, or there is none here to merge, true or false.
+          type: string
+        worktree:
+          description: The worktree, other than the main checkout, that has the branch checked out; empty when there is none.
+          type: string
+        dirty:
+          description: Whether that worktree holds a change git status shows, or git status fails there, true or false.
+          type: string
+        remote:
+          description: Whether origin has the branch, true, false, or unread when origin could not be read.
+          type: string
+        discard:
+          description: Whether the issue is discarded, true or false (GH-308).
+          type: string
+        discarded:
+          description: Why it is discarded, the request or its issue closed not planned, or empty.
+          type: string
+        pull:
+          description: The discarded branch's open pull request's number, or empty.
+          type: string
+        removable:
+          description: Whether the branch is merged or discarded, true or false.
+          type: string
+        why:
+          description: Why something is kept, as the facts show before anything is removed, or empty.
+          type: string
+  - name: PathsInput
+    schema:
+      type: object
+      properties:
+        main:
+          description: The main checkout.
+          type: string
+        worktree:
+          description: The worktree to remove.
+          type: string
+  - name: BranchInput
+    schema:
+      type: object
+      properties:
+        main:
+          description: The main checkout.
+          type: string
+        branch:
+          description: The merged branch.
+          type: string
+        discard:
+          description: true deletes the branch with -D, as a discarded issue's (GH-308).
+          type: string
+  - name: PullInput
+    schema:
+      type: object
+      properties:
+        main:
+          description: The main checkout.
+          type: string
+        pull:
+          description: The pull request to close.
+          type: string
+        discarded:
+          description: Why the issue is discarded.
+          type: string
+  - name: ReportInput
+    schema:
+      type: object
+      properties:
+        facts:
+          description: The facts cleanup_facts read before anything was removed, as JSON.
+          type: string
+  - name: Report
+    schema:
+      type: object
+      required: [branch, worktree_action, branch_action, remote_action, reasons]
+      properties:
+        worktree:
+          description: The worktree the branch had, or empty.
+          type: string
+        worktree_action:
+          description: removed, kept, or none.
+          type: string
+        branch:
+          description: The merged branch.
+          type: string
+        branch_action:
+          description: deleted, kept, or none.
+          type: string
+        remote_action:
+          description: deleted, kept, or none.
+          type: string
+        pull:
+          description: A discarded issue's open pull request, or empty.
+          type: string
+        pull_action:
+          description: closed, kept, or none.
+          type: string
+        discarded:
+          description: Why the issue is discarded, or empty.
+          type: string
+        reasons:
+          description: Why each thing kept is kept.
+          type: array
+          items: {type: string}
+        dry_run:
+          description: Always false; clean-up has no dry run.
+          type: boolean

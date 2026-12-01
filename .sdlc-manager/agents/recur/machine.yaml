@@ -1,0 +1,175 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: recur
+purpose: |-
+  Close a recurring issue and open its next instance (srd013 R8): once,
+  with the run's summary recorded. Use when a person asks to close this
+  instance of a recurring issue.
+
+  This machine has no model state and no sdlc-manager binary (st008,
+  ARCHITECTURE decision 8): the GitHub rest unit reads the issue, posts its
+  run summary and closes it when it is open, and opens the next instance,
+  which jq composes; gh finds a next instance an earlier run opened, by the
+  marker it carries, and a value predicate makes that a no-op. The request
+  names the project and issue, and optionally the next due date and a
+  summary_file.
+configuration:
+  machine: plugin/agents/recur/machine.yaml
+  tools: plugin/agents/recur/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+- The next instance opens once; a second run finds it by its marker and writes nothing
+lifecycle: |-
+  1. Idle → Request (Seed): read_request reads the project and issue
+  2. Request → Ask (RequestRead): recur_ask reads the due date and the summary_file
+  3. Ask → Issue (AskRead): github_get_issue reads the instance
+  4. Issue → Plan (GitHubRead): recur_plan composes the next instance, refusing an issue with no due date (NoDueDate)
+  5. Plan → Search (Planned): find_next looks for an issue carrying the marker
+  6. Search → Found (Searched): recur_not_found ends in Done when one does (NextExists)
+  7. Found → Open (NextMissing): issue_open asks whether the instance is open
+  8. Open → Note (IssueOpen): github_create_comment posts the run summary
+  9. Note → Close (GitHubCreated): github_close_issue closes the instance without a merge
+  10. Close or Open → Create (GitHubWritten, IssueClosed): github_create_issue opens the next instance
+  11. Create → Done (GitHubCreated)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 12m
+  max_iterations: 20
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: read_request reads the run's request.}
+- {name: Ask, meaning: recur_ask reads the due date and the summary.}
+- {name: Issue, meaning: github_get_issue reads the instance.}
+- {name: Plan, meaning: recur_plan composes the next instance.}
+- {name: Search, meaning: find_next looks for an instance carrying the marker.}
+- {name: Found, meaning: recur_not_found compares what it found with nothing.}
+- {name: Open, meaning: 'issue_open compares the instance''s state with open.'}
+- {name: Note, meaning: github_create_comment posts the run summary.}
+- {name: Close, meaning: github_close_issue closes the instance.}
+- {name: Create, meaning: github_create_issue opens the next instance.}
+- {name: LintTargets, meaning: 'recur_lint_targets names each issue the run filed, to lint (GH-39).'}
+- {name: Lint, meaning: 'lint_filed runs issue-lint as a child on each issue the run filed, as issue-file does (GH-39).'}
+- {name: LintReport, meaning: 'lint_report adds admission''s verdict on each filed issue to the report.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The next instance exists: opened now, the run's output its
+    number and url under mapped, or found, the output that instance.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The recurrence was refused, and the signal that ended the run
+    names why: NoDueDate when neither the issue nor the request names one.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: TargetsRead, trigger: The issues the run filed are named.}
+- {name: ToolDone, trigger: issue-lint linted the issue.}
+- {name: ToolFailed, trigger: issue-lint refused or failed the issue.}
+- {name: LintsDone, trigger: Every filed issue is linted.}
+- {name: LintsFailed, trigger: 'A lint did not finish; the others ran.'}
+- {name: Reported, trigger: The report is composed.}
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: The request names no repository or no issue.}
+- {name: AskRead, trigger: The due date and summary are read.}
+- {name: AskRefused, trigger: 'The due date is malformed, or the summary_file unreadable.'}
+- {name: Planned, trigger: The next instance is composed.}
+- {name: NoDueDate, trigger: No due date to follow.}
+- {name: Searched, trigger: gh searched the issues.}
+- {name: SearchFailed, trigger: 'gh could not read the issues.'}
+- {name: NextExists, trigger: An issue carries the marker.}
+- {name: NextMissing, trigger: No issue carries the marker.}
+- {name: IssueOpen, trigger: The instance is open.}
+- {name: IssueClosed, trigger: 'The instance is closed, by its merge.'}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubCreated, trigger: GitHub posted the note or opened the issue.}
+- {name: GitHubWritten, trigger: GitHub closed the instance.}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: 'GitHub refused the request''s content.'}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: read_request, label: request}
+- {state: Request, signal: RequestRead, next: Ask, action: recur_ask, label: ask}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Ask, signal: AskRead, next: Issue, action: github_get_issue, label: issue}
+- {state: Ask, signal: AskRefused, next: Refused}
+- {state: Ask, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Plan, action: recur_plan, label: plan}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Plan, signal: Planned, next: Search, action: find_next, label: next}
+- {state: Plan, signal: NoDueDate, next: Refused}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Search, signal: Searched, next: Found, action: recur_not_found}
+- {state: Search, signal: SearchFailed, next: Failed}
+- {state: Search, signal: CommandError, next: Failed}
+- {state: Found, signal: NextExists, next: Done}
+- {state: Found, signal: NextMissing, next: Open, action: issue_open}
+- {state: Found, signal: CommandError, next: Failed}
+- {state: Open, signal: IssueOpen, next: Note, action: github_create_comment, label: note}
+- {state: Open, signal: IssueClosed, next: Create, action: github_create_issue, label: created, summary: true}
+- {state: Open, signal: CommandError, next: Failed}
+- {state: Note, signal: GitHubCreated, next: Close, action: github_close_issue, label: closed}
+- {state: Note, signal: GitHubMissing, next: Refused}
+- {state: Note, signal: GitHubRejected, next: Refused}
+- {state: Note, signal: GitHubUnauthorized, next: Refused}
+- {state: Note, signal: GitHubForbidden, next: Refused}
+- {state: Note, signal: GitHubUnavailable, next: Failed}
+- {state: Note, signal: GitHubRefused, next: Failed}
+- {state: Note, signal: CommandError, next: Failed}
+- {state: Close, signal: GitHubWritten, next: Create, action: github_create_issue, label: created, summary: true}
+- {state: Close, signal: GitHubMissing, next: Refused}
+- {state: Close, signal: GitHubRejected, next: Refused}
+- {state: Close, signal: GitHubUnauthorized, next: Refused}
+- {state: Close, signal: GitHubForbidden, next: Refused}
+- {state: Close, signal: GitHubUnavailable, next: Failed}
+- {state: Close, signal: GitHubRefused, next: Failed}
+- {state: Close, signal: CommandError, next: Failed}
+- {state: Create, signal: GitHubCreated, next: LintTargets, action: recur_lint_targets, label: lint_targets}
+- {state: Create, signal: GitHubMissing, next: Refused}
+- {state: Create, signal: GitHubRejected, next: Refused}
+- {state: Create, signal: GitHubUnauthorized, next: Refused}
+- {state: Create, signal: GitHubForbidden, next: Refused}
+- {state: Create, signal: GitHubUnavailable, next: Failed}
+- {state: Create, signal: GitHubRefused, next: Failed}
+- {state: Create, signal: CommandError, next: Failed}
+- state: LintTargets
+  signal: TargetsRead
+  next: Lint
+  action: lint_filed
+  for_each:
+    items: $from(lint_targets).filed
+    as: filed
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone]
+    fail_on: [ToolFailed]
+    abort_on: [CommandError]
+    join:
+      next: Lint
+      label: linted
+      signals: {all_success: LintsDone, partial: LintsFailed, failed: LintsFailed, empty: LintsDone}
+- {state: LintTargets, signal: CommandError, next: Failed}
+- {state: Lint, signal: LintsDone, next: LintReport, action: lint_report, summary: true}
+- {state: Lint, signal: LintsFailed, next: LintReport, action: lint_report, summary: true}
+- {state: Lint, signal: CommandError, next: Failed}
+- {state: LintReport, signal: Reported, next: Done}
+- {state: LintReport, signal: CommandError, next: Failed}

@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The GitHub rest unit the claim reads and assigns with (st008 R1.1, st009
+# R1.1): the issue and the caller from the request, and the caller as the
+# one assignee github_set_assignee writes.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-pop-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      assignee: $from(caller).mapped.login
+rest: {}

@@ -1,0 +1,194 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# control/policy as YAML (st007): a config document's id and title
+# (design.md config_document), then the settings config format policy names,
+# in its order, as design.md D11 reads them from the Markdown. A document's
+# keys, and those of each setting listed with properties, follow the order of
+# properties here. Every setting but the version has a default, so a policy
+# holds only what the program tunes.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Process policy
+description: Every rule of the control plane a program may tune, admission, plan scoring, escalation thresholds, release classification, extra event names, and each artifact's gate.
+type: object
+required: [id, title, version]
+properties:
+  id: {const: policy}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  version: {$ref: common.schema.yaml#/$defs/config_version}
+  admission:
+    description: The admission rules a filed issue meets (srd013).
+    type: object
+    properties:
+      require_milestone:
+        description: Whether data issues must carry a sprint milestone.
+        type: boolean
+      require_acceptance_criteria:
+        description: Whether build, experiment, research, and spec issues must have an Acceptance Criteria section.
+        type: boolean
+      management_filers:
+        description: Who may file plane::management issues, the word leads or a list of usernames.
+        oneOf:
+        - $ref: common.schema.yaml#/$defs/name
+        - type: array
+          minItems: 1
+          items: {$ref: common.schema.yaml#/$defs/name}
+      require_approval:
+        description: Whether issue merge refuses a branch without another person's approval of its tip.
+        type: boolean
+      default_reviewer:
+        description: Who signs off on what no one is named to review (srd013 R11); None is no one.
+        $ref: common.schema.yaml#/$defs/setting
+      audit_command:
+        description: >-
+          Ignored (sdlc-manager#321): the check is the corpus gate issue merge
+          runs on a docs/ change, and a code gate is one of merge_checks. It is
+          accepted for one release, with a warning, so a policy that sets it
+          keeps parsing.
+        deprecated: true
+        type: string
+      audit_commands:
+        description: >-
+          Ignored (sdlc-manager#321), as audit_command is: once each
+          repository's own audit command, by owner/name (GH-179). It is
+          accepted for one release, with a warning.
+        deprecated: true
+        type: object
+        additionalProperties:
+          type: string
+      merge_checks:
+        description: >-
+          The checks the merge gates run on a branch that changes anything
+          outside docs/, on the branch merged with origin's default branch in a
+          temporary worktree, so two branches that each pass alone but break
+          together are refused (st011, sdlc-manager#87): for each repository,
+          by owner/name, and default for any the policy does not name, the
+          checks in order, each a command sh runs from the repository's root.
+        type: object
+        additionalProperties:
+          type: array
+          minItems: 1
+          items: {$ref: '#/$defs/merge_check'}
+      rules:
+        description: The admission rules that apply; absent, every rule applies.
+        type: array
+        items:
+          enum: [one-plane, one-type, one-component, one-op, kind-on-data, data-milestone, work-sections, management-filers]
+      control_reviewers:
+        description: How many lead approvals a plane::control merge needs.
+        $ref: common.schema.yaml#/$defs/count
+    additionalProperties: false
+  scoring:
+    description: The terms standup score adds up to order a person's own issues (srd010 R6).
+    type: object
+    properties:
+      deadline:
+        type: array
+        items:
+          type: object
+          required: [days, points]
+          properties:
+            days: {$ref: common.schema.yaml#/$defs/count}
+            points: {type: integer}
+          additionalProperties: false
+      progress_gap:
+        type: array
+        items:
+          type: object
+          required: [percent, points]
+          properties:
+            percent: {$ref: common.schema.yaml#/$defs/count}
+            points: {type: integer}
+          additionalProperties: false
+      type:
+        description: Points per kind of commitment, sprint_goal, stretch, adhoc.
+        type: object
+        additionalProperties: {type: integer}
+      blocked: {type: integer}
+      waiting: {type: integer}
+      downstream_release_ending:
+        type: object
+        required: [days, points]
+        properties:
+          days: {$ref: common.schema.yaml#/$defs/count}
+          points: {type: integer}
+        additionalProperties: false
+      consume: {type: integer}
+    additionalProperties: false
+  escalation:
+    description: The thresholds past which track-goals and the dashboard report a signal to the owner.
+    type: object
+    properties:
+      blocker_age_days: {$ref: common.schema.yaml#/$defs/count}
+      waiting_chain_length: {$ref: common.schema.yaml#/$defs/count}
+      slip_releases: {$ref: common.schema.yaml#/$defs/count}
+      evidence_age_days: {$ref: common.schema.yaml#/$defs/count}
+    additionalProperties: false
+  releases:
+    description: How a release's version is classified and tagged.
+    type: object
+    properties:
+      scheme: {enum: [semver]}
+      breaking: {enum: [major, major-and-minor-before-1.0]}
+      tag_format:
+        description: The tag's pattern, with {artifact} and {version}.
+        type: string
+        pattern: '\{version\}'
+      artifacts:
+        description: >-
+          For an artifact whose consumers pin another form of tag, by the
+          name definition_of_done gives it, its own tag_format in place of the
+          program's (GH-163). A format without {artifact} tells one artifact's
+          tags apart only in a repository that releases no other, so the
+          release words refuse it for an artifact whose repository another
+          implementation target names.
+        type: object
+        additionalProperties:
+          type: object
+          required: [tag_format]
+          properties:
+            tag_format:
+              description: The artifact's tag pattern, with {version}.
+              type: string
+              pattern: '\{version\}'
+          additionalProperties: false
+    additionalProperties: false
+  architecture_checks:
+    description: How the corpus gate treats an uncited ARCHITECTURE component (srd045 R6.3).
+    enum: [warn, refuse]
+  area_checks:
+    description: How backlog check and the corpus gate treat a document outside its repository's area (srd045 R6.5, R6.6).
+    enum: [warn, refuse]
+  events:
+    description: The event names the program adds to srd006's vocabulary; None when it adds none.
+    type: [array, 'null']
+  definition_of_done:
+    description: For each artifact a subsystem SRD declares, and default, the checks srd008 runs before a release.
+    type: object
+    additionalProperties:
+      type: array
+      minItems: 1
+      items: {$ref: '#/$defs/check'}
+additionalProperties: false
+$defs:
+  check:
+    description: One check of an artifact's gate, its kind, its environment, and its arguments.
+    type: object
+    required: [kind]
+    properties:
+      kind: {enum: [tests, contract-tests, scorecard, peer-read, custom]}
+      environment: {$ref: common.schema.yaml#/$defs/name}
+      suite: {$ref: common.schema.yaml#/$defs/name}
+      command: {$ref: common.schema.yaml#/$defs/name}
+      consumers: {$ref: common.schema.yaml#/$defs/name}
+      against: {$ref: common.schema.yaml#/$defs/name}
+      threshold: {$ref: common.schema.yaml#/$defs/name}
+    additionalProperties: false
+  merge_check:
+    description: One check the merge gates run on the branch merged with the default branch, its name and the command sh runs.
+    type: object
+    required: [name, command]
+    properties:
+      name: {$ref: common.schema.yaml#/$defs/name}
+      command: {$ref: common.schema.yaml#/$defs/name}
+    additionalProperties: false

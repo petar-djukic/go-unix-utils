@@ -1,0 +1,161 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-close-released-declarations-types
+types:
+  - name: Plan
+    schema:
+      type: object
+      required: [release_project, tag, cite]
+      properties:
+        release_project:
+          description: The repository the tag and its release are in, owner/name, the request's project.
+          type: string
+        tag:
+          description: The tag the release was cut at, as the request gives it, trimmed.
+          type: string
+        cite:
+          description: The release issue, owner/name#number.
+          type: string
+  - name: ReadInput
+    schema:
+      type: object
+      properties:
+        repository:
+          description: The repository the tag and its release are in, owner/name.
+          type: string
+        release_tag:
+          description: The tag the release was cut at.
+          type: string
+  - name: Tag
+    schema:
+      type: object
+      required: [ref, sha]
+      properties:
+        ref:
+          description: The tag's ref on the remote, refs/tags/<tag>.
+          type: string
+        sha:
+          description: The object the ref names.
+          type: string
+  - name: Release
+    schema:
+      type: object
+      required: [url, tag, name, body, draft, prerelease, assets]
+      properties:
+        url:
+          description: The release's page on GitHub.
+          type: string
+        tag:
+          description: The tag GitHub holds the release at.
+          type: string
+        name:
+          description: The release's name, its title.
+          type: string
+        body:
+          description: The release's notes.
+          type: string
+        draft:
+          description: Whether the release is a draft.
+          type: boolean
+        prerelease:
+          description: Whether the release is marked a pre-release.
+          type: boolean
+        assets:
+          description: The release's assets, each its name and upload state.
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              state: {type: string}
+  - name: Check
+    schema:
+      type: object
+      required: [url, tag, assets, release_project, issue_project, number, cite, names]
+      properties:
+        url:
+          description: The release's page on GitHub.
+          type: string
+        tag:
+          description: The tag the release was cut at.
+          type: string
+        assets:
+          description: How many assets the release is published with.
+          type: integer
+        release_project:
+          description: The repository the release is in, owner/name.
+          type: string
+        issue_project:
+          description: The release issue's repository, owner/name.
+          type: string
+        number:
+          description: The release issue's number, as text.
+          type: string
+        cite:
+          description: The release issue, owner/name#number.
+          type: string
+        names:
+          description: Whether the release's name or notes name the issue.
+          type: boolean
+  - name: NoteInput
+    schema:
+      type: object
+      properties:
+        request:
+          description: read_request's output, as JSON.
+          type: string
+  - name: Note
+    schema:
+      type: object
+      required: [url, tag, assets, link, text]
+      properties:
+        url:
+          description: The release's page on GitHub.
+          type: string
+        tag:
+          description: The tag the release was cut at.
+          type: string
+        assets:
+          description: How many assets the release is published with.
+          type: integer
+        link:
+          description: Which names the other, release when the release names the issue, issue when the issue names the release.
+          type: string
+        text:
+          description: The comment that closes the release issue, naming the release's tag and URL and which names the other.
+          type: string
+  - name: ReportInput
+    schema:
+      type: object
+      properties:
+        request:
+          description: read_request's output, as JSON.
+          type: string
+        note:
+          description: release_link's output, as JSON.
+          type: string
+  - name: Report
+    schema:
+      type: object
+      required: [project, iid, tag, url, state, state_reason, changed]
+      properties:
+        project: {type: string}
+        iid: {type: integer}
+        tag:
+          description: The tag the release was cut at.
+          type: string
+        url:
+          description: The release's page on GitHub.
+          type: string
+        state:
+          description: The issue's state on GitHub once the run is done.
+          type: string
+        state_reason:
+          description: Why GitHub holds it closed, completed once this word closes it.
+          type: string
+        changed:
+          description: Whether this run closed it; false when it was already closed.
+          type: boolean

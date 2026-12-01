@@ -1,0 +1,126 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: plan-write
+purpose: |-
+  Write the chosen release into the road map (srd031 R4.1, R4.4, R5.3):
+  its initiative items in deliverables and its milestone and tag in
+  release.publication, each item whose criteria lack a test or an
+  environment returned and named on the planning issue. Use when a model
+  skill's planning steps run without a model.
+
+  This machine has no model state and no sdlc-manager binary (st015, tpm
+  ARCHITECTURE decision 8): the plan-candidates template ranks the
+  candidates as plan candidates does; plan_gaps refuses a plan whose
+  documents cite a component docs/ARCHITECTURE does not declare, or
+  move one only documents not yet agreed plan; plan_put writes the release
+  into docs/road-map.yaml with yq; and the GitHub rest unit's
+  create_comment names the items it returned on the planning issue. The
+  run starts in the system repository's checkout, the planning issue's
+  worktree; each request field is a string. The version, tag, and items
+  parameters name the release, items comma-separated; the milestone
+  parameter its milestone, the version when empty; the issue parameter
+  the planning issue, project#number.
+configuration:
+  machine: plugin/agents/plan-write/machine.yaml
+  tools: plugin/agents/plan-write/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it, before the road map is written
+- Only an item of an agreed initiative is placed, and only with a test and an environment
+lifecycle: |-
+  1. Idle → Candidates (Seed): plan_request, then the plan-candidates template ranks the candidates
+  2. Candidates → Gaps (Ranked): plan_gaps checks the plan against ARCHITECTURE
+  3. Gaps → Put (NoGaps): plan_put writes the release into the road map
+  4. Put → Triage (Written): plan_returned asks whether an item was returned to name on the issue
+  5. Triage → Note (NoteNeeded): github_create_comment names them on the planning issue
+  6. Triage or Note → Report (NoteNotNeeded, GitHubCreated): plan_written reports the release
+  7. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 40
+compose:
+- template: ../../units/plan-candidates-machine.yaml
+  as: Candidates
+  args: {next_action: plan_gaps, next_label: gaps}
+  enter: {from: Idle, on: Seed, action: plan_request, label: request}
+  exit: {Ranked: Gaps, Refused: Refused, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the first word.
+- name: Gaps
+  meaning: plan_gaps checks the plan's documents against ARCHITECTURE.
+- name: Put
+  meaning: plan_put writes the release into the road map.
+- name: Triage
+  meaning: plan_returned asks whether an item was returned to name on the planning issue.
+- name: Note
+  meaning: github_create_comment names the returned items on the planning issue.
+- name: Report
+  meaning: plan_written reports the release written.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The release is in docs/road-map.yaml, and the run's report
+    is what the Go word printed: the path, the release, whether it was
+    added or replaced, and the items returned.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. Nothing was written: the request, the corpus, or the plan is
+    not one plan write can write, and the signal that ended the run names
+    why.
+- name: Unnoted
+  run_status: failed
+  meaning: |
+    Terminal. The release is written, but GitHub refused the comment that
+    names the returned items on the planning issue.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the words' refusals.
+terminal_states:
+- Done
+- Refused
+- Unnoted
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: NoGaps, trigger: The plan's documents cite only declared components and agreed moves.}
+- {name: GapsFound, trigger: 'The request lacks a version, tag, or items, or the plan needs a design decision or an agreed document first.'}
+- {name: Written, trigger: The release is written into the road map.}
+- {name: WriteRefused, trigger: 'An item is no candidate of an agreed initiative, or none is placeable.'}
+- {name: NoteNeeded, trigger: Items were returned and the request names the planning issue.}
+- {name: NoteNotNeeded, trigger: 'No item was returned, or no planning issue is named.'}
+- {name: GitHubCreated, trigger: GitHub posted the comment.}
+- {name: GitHubMissing, trigger: GitHub has no such repository or issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not comment here, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the comment's content.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: Reported, trigger: The release written is reported.}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Gaps, signal: NoGaps, next: Put, action: plan_put, label: written}
+- {state: Gaps, signal: GapsFound, next: Refused}
+- {state: Gaps, signal: CommandError, next: Failed}
+- {state: Put, signal: Written, next: Triage, action: plan_returned}
+- {state: Put, signal: WriteRefused, next: Refused}
+- {state: Put, signal: CommandError, next: Failed}
+- {state: Triage, signal: NoteNeeded, next: Note, action: github_create_comment, label: note}
+- {state: Triage, signal: NoteNotNeeded, next: Report, action: plan_written, label: report, summary: true}
+- {state: Triage, signal: CommandError, next: Failed}
+- {state: Note, signal: GitHubCreated, next: Report, action: plan_written, label: report, summary: true}
+- {state: Note, signal: GitHubMissing, next: Unnoted}
+- {state: Note, signal: GitHubUnauthorized, next: Unnoted}
+- {state: Note, signal: GitHubForbidden, next: Unnoted}
+- {state: Note, signal: GitHubRejected, next: Unnoted}
+- {state: Note, signal: GitHubUnavailable, next: Failed}
+- {state: Note, signal: GitHubRefused, next: Failed}
+- {state: Note, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

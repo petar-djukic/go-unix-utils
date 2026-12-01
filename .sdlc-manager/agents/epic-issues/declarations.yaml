@@ -1,0 +1,389 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The epic-issues machine's word (st010, sdlc-manager#17): one GitHub issue per
+# open epic, filed, found again, updated, and closed with gh, and recorded in
+# the epic's record with yq, committed with git on request, which the stock
+# agent-kernel runs (tpm ARCHITECTURE decisions 8 and 9). The epics, stories,
+# SRDs, and summaries it reads in Markdown read through the corpus unit's
+# view (st009, decision 17). Its parameters come from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-epic-issues-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_epic_issues
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # backlog epic-issues: give each open epic one issue mirroring it on GitHub,
+        # and close it when the epic is done or retired (srd045 R2.7); the epic's
+        # record, status/issues/<id>.yaml (st011, eng06), holds its issue and
+        # issue_url, written with yq, and with --commit the records written are
+        # committed on the current branch. The people on an epic, from the system repository's
+        # control/people.yaml, are its issue's assignees.
+        start=$(pwd -P)
+        dir=. commit=no
+        while [ $# -gt 0 ]; do
+          case $1 in
+            --dir) dir=$2; shift 2 ;;
+            --commit) commit=yes; shift ;;
+            *) echo "backlog epic-issues: no flag $1"; exit 2 ;;
+          esac
+        done
+        root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || { echo "backlog epic-issues: $dir is not inside a checkout"; exit 2; }
+        cd "$root"
+        work=$(mktemp -d)
+        # What the commands say on stderr goes to a log, printed only when the word
+        # fails: agent-kernel reads stdout and stderr together, and a pass is JSON.
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        project() {
+          printf '%s' "$1" | jq -Rr 'sub("/$"; "") | sub("\\.git$"; "") | if test("://") then sub("^[^:]+://[^/]+/"; "") elif test("^[^/]+:.") then sub("^[^:]+:"; "") else "" end | ltrimstr("/") | rtrimstr("/")'
+        }
+        own=$(project "$(git config --get remote.origin.url 2>/dev/null || true)")
+        if [ -z "$own" ]; then
+          echo "backlog epic-issues: $root has no origin naming its project, so its epics' issues cannot be found"
+          exit 2
+        fi
+        # A corpus document is Markdown with marker tags, else YAML (st009,
+        # ARCHITECTURE decision 17): a Markdown one reads through the corpus
+        # unit's view (st003), the profiles at SDLC_MANAGER_AGENTS, else
+        # vendored here, with agent-kernel from PATH, run only when a document
+        # this word reads is Markdown. control/ and status/ stay YAML.
+        agents=$(printenv SDLC_MANAGER_AGENTS || true)
+        if [ -z "$agents" ]; then
+          for d in "$start/.sdlc-manager/agents" "$start/plugin/agents" "$root/.sdlc-manager/agents" "$root/plugin/agents"; do
+            if [ -f "$d/corpus-view/profile.yaml" ]; then agents=$d; break; fi
+          done
+        fi
+        # markdown <root> <own>: whether a document this word reads under the
+        # root is Markdown; the checkout's own SRDs are read too.
+        markdown() {
+          for f in "$1"/docs/specs/themes/th[0-9]*.md "$1"/docs/specs/initiatives/in[0-9]*.md "$1"/docs/specs/objectives/obj[0-9]*.md \
+            "$1"/docs/specs/epics/ep[0-9]*.md "$1"/docs/specs/features/ft[0-9]*.md "$1"/docs/specs/stories/st[0-9]*.md "$1"/docs/sprint-ends/[0-9]*.md; do
+            [ -f "$f" ] && return 0
+          done
+          if [ "$2" = yes ]; then
+            for f in "$1"/docs/specs/software-requirements/srd[0-9]*.md; do [ -f "$f" ] && return 0; done
+          fi
+          return 1
+        }
+        # corpus <root> <own>: the directory the root's documents are read from,
+        # the root itself, or with a Markdown one the corpus unit's view, each
+        # document's tree at its path as .yaml and .paths naming the document
+        # each holds. A refused document fails the checkout's own read; a team
+        # checkout's is read without it.
+        corpus() {
+          if ! markdown "$1" "$2"; then printf '%s\n' "$1"; return 0; fi
+          [ -n "$agents" ] && [ -f "$agents/corpus-view/profile.yaml" ] || { echo "backlog epic-issues: $1 holds Markdown, and no corpus-view profile is vendored here to read it; take the release that reads Markdown with the upgrade"; return 1; }
+          command -v agent-kernel > /dev/null || { echo "backlog epic-issues: $1 holds Markdown, and agent-kernel is not on PATH to read it"; return 1; }
+          v=$(mktemp -d "$work/view.XXXXXX")
+          jq -n -c --arg dir "$(cd "$1" && pwd -P)" --arg out "$v" --arg agents "$agents" --arg own "$2" \
+            '{dir: $dir, paths: (["docs/specs/themes", "docs/specs/initiatives", "docs/specs/objectives", "docs/specs/epics", "docs/specs/features", "docs/specs/stories", "docs/sprint-ends"]
+              + (if $own == "yes" then ["docs/specs/software-requirements"] else [] end)), out: $out, profiles: $agents}' > "$v.json"
+          st=0
+          agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$start" --request "$v.json" > "$v.out" 2> "$v.err" || st=1
+          jq -r '.documents[]? | "\(.view)\t\(.path)"' "$v.out" > "$v/.paths" 2> /dev/null || true
+          if [ "$st" -ne 0 ] && [ "$2" = yes ]; then
+            echo "backlog epic-issues: the corpus does not read: $(jq -r '.refused // [] | join("; ")' "$v.out" 2> /dev/null || head -c 400 "$v.out")"
+            return 1
+          fi
+          printf '%s\n' "$v"
+        }
+        # hierarchy <base> <name>: the hierarchy documents read from base as JSON
+        # lines, in level order and then by name, each with its document's path
+        # and the source it came from.
+        hierarchy() {
+          (cd "$1" && for d in docs/specs/themes/th docs/specs/initiatives/in docs/specs/objectives/obj docs/specs/epics/ep docs/specs/features/ft docs/specs/stories/st; do
+            for f in "$d"[0-9]*.yaml; do
+              [ -f "$f" ] || continue
+              p=$f
+              if [ -f .paths ]; then
+                p=$(awk -F '\t' -v v="$f" '$1 == v { print $2; exit }' .paths)
+                [ -n "$p" ] || p=$f
+              fi
+              yq -o=json -I=0 '{"data": .}' "$f" 2>/dev/null | jq -c --arg path "$p" --arg src "$2" '. + {path: $path, source: $src}' || true
+            done
+          done)
+        }
+        done_stories() {
+          for f in "$1"/docs/sprint-ends/*.yaml; do
+            [ -f "$f" ] && yq -o=json -I=0 '.stories_done // []' "$f" 2>/dev/null || true
+          done | jq -c '.[]? | sub(".*#"; "")'
+        }
+        base=$(corpus . yes) || { printf '%s\n' "$base"; exit 2; }
+        hierarchy "$base" "" > "$work/docs.ndjson"
+        done_stories "$base" > "$work/done.ndjson"
+
+        # The system repository: this one, or the sibling holding control/trackers.
+        # Outside it, a team's epics go by name/id in control/people.yaml.
+        system=
+        if [ -f control/trackers.md ] || [ -f control/trackers.yaml ]; then
+          system=$(pwd)
+        else
+          for t in ../*/control/trackers.md ../*/control/trackers.yaml; do
+            [ -f "$t" ] || continue
+            s=$(cd "$(dirname "$t")/.." && pwd)
+            case " $system " in *" $s "*) ;; *) system="$system $s" ;; esac
+          done
+          set -- $system
+          if [ $# -eq 1 ]; then system=$1; else system=; fi
+        fi
+        prefix=
+        echo '[]' > "$work/people"
+        if [ -n "$system" ]; then
+          if [ -f "$system/control/people.yaml" ]; then
+            yq -o=json -I=0 '[(.people // [])[] | {"username": .username, "epics": [(.epics // "") | split(",")[] | sub("^\\s+", "") | sub("\\s+$", "") | select(. != "")]}]' "$system/control/people.yaml" > "$work/people" 2>/dev/null || echo '[]' > "$work/people"
+          fi
+          if [ "$system" != "$(pwd)" ]; then
+            group=$(dirname "$(project "$(git -C "$system" config --get remote.origin.url 2>/dev/null || true)")")
+            prefix=$(printf '%s' "$own" | jq -Rr --arg g "$group" 'if $g == "" or $g == "." then sub(".*/"; "") elif startswith($g + "/") then ltrimstr($g + "/") else . end')/
+          fi
+        fi
+        # The team checkouts beside the system repository, whose stories finish the
+        # system's epics; with one missing, no system epic counts as done.
+        : > "$work/teams.ndjson"
+        : > "$work/sources.ndjson"
+        teams_read=yes
+        if [ -n "$system" ] && [ "$system" = "$(pwd)" ]; then
+          for f in "$base"/docs/specs/software-requirements/*.yaml; do
+            [ -f "$f" ] && yq -o=json -I=0 '{"owner": (.context.owner // ""), "scrum": (.context.scrum_repository // ""), "targets": [(.implementation_targets // [])[] | .repository // ""]}' "$f" 2>/dev/null || true
+          done | jq -rs --arg system "$own" '
+            def project: sub("/$"; "") | sub("\\.git$"; "") | if test("://") then sub("^[^:]+://[^/]+/"; "") elif test("^[^/]+:.") then sub("^[^:]+:"; "") else . end | ltrimstr("/") | rtrimstr("/");
+            .[] | select(.owner != "" and (.targets | length) > 0) | select(any(.targets[]; project == $system) | not)
+            | if .scrum != "" then .scrum | project else .targets[0] | project end' > "$work/scrums"
+          while IFS= read -r scrum; do
+            found=
+            for g in ../*/.git; do
+              [ -e "$g" ] || continue
+              c=$(cd "$(dirname "$g")" && pwd)
+              if [ "$(project "$(git -C "$c" config --get remote.origin.url 2>/dev/null || true)")" = "$scrum" ]; then found=$c; break; fi
+            done
+            if [ -z "$found" ] && [ -e "../$(basename "$scrum")/.git" ]; then found=$(cd "../$(basename "$scrum")" && pwd); fi
+            [ -n "$found" ] || teams_read=no
+          done < "$work/scrums"
+          if [ "$teams_read" = yes ]; then
+            for g in ../*/.git; do
+              [ -e "$g" ] || continue
+              sib=$(cd "$(dirname "$g")" && pwd -P)
+              [ "$sib" = "$(pwd -P)" ] && continue
+              name=$(basename "$sib")
+              repo=$(git -C "$sib" config --get remote.origin.url 2>/dev/null || true)
+              from=$(corpus "$sib" no) || { printf '%s\n' "$from"; exit 2; }
+              hierarchy "$from" "$name" >> "$work/teams.ndjson"
+              done_stories "$from" | jq -sc --arg name "$name" --arg repo "$repo" '{name: $name, repository: $repo, done: .}' >> "$work/sources.ndjson"
+            done
+          fi
+        fi
+
+        # Each epic's points done of its total (RollUp, with the teams' stories in
+        # the system repository): an epic is done when every point is.
+        jq -n --slurpfile docs "$work/docs.ndjson" --slurpfile done "$work/done.ndjson" --slurpfile teams "$work/teams.ndjson" \
+          --slurpfile sources "$work/sources.ndjson" --arg read "$teams_read" -f /dev/stdin > "$work/epics" <<'JQ'
+        def list: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
+        def kind_of: if test("/themes/") then "theme" elif test("/(initiatives|objectives)/") then "initiative"
+          elif test("/epics/") then "epic" elif test("/features/") then "feature" else "story" end;
+        def doc: {id: .data.id, kind: (.path | kind_of), title: (.data.title // ""), status: (.data.status // ""), path: .path,
+          parent: (.data.context.parent // "" | tostring), issue: (.data.context.issue // ""),
+          points: (.data.context.points // 0 | if type == "number" then floor else (tonumber? // 0) end), source: .source};
+        def project: sub("/$"; "") | sub("\\.git$"; "") | if test("://") then sub("^[^:]+://[^/]+/"; "") elif test("^[^/]+:.") then sub("^[^:]+:"; "") else . end | ltrimstr("/") | rtrimstr("/");
+        def url_project: capture("^[A-Za-z][A-Za-z0-9+.-]*://[^/]+/(?<o>[^/]+)/(?<r>[^/]+)/blob/") // null | if . then .o + "/" + .r else null end;
+        def linked: split("#")[0] | sub(".*/"; "") | sub("\\.(md|yaml)$"; "");
+        ($docs | map(doc)) as $docs
+        | ($docs | map({key: .id, value: .}) | from_entries) as $by
+        | ($done | map({key: ., value: true}) | from_entries) as $done
+        | (reduce ($docs[] | select(.kind == "story" and .status == "agreed" and (.parent | contains("://") | not))) as $s ({};
+            reduce (foreach range(0; 16) as $_ ({id: $s.parent, seen: []};
+                      if .id == "" or (.id as $i | .seen | index($i)) or ($by[.id] == null) or ($by[.id].kind == "theme") then .stop = true
+                      else .emit = .id | .seen += [.id] | .id = $by[.emit].parent end;
+                      select(.stop | not) | .emit)) as $id (.;
+              .[$id].total += $s.points | if $done[$s.id] then .[$id].done += $s.points else . end))) as $sums
+        | ($sources | map({key: (.repository | project), value: .name}) | from_entries) as $by_project
+        | ($sources | map({key: .name, value: (.done | map({key: ., value: true}) | from_entries)}) | from_entries) as $team_done
+        | ($teams | map(doc | .ref = (.source + "/" + .id)
+            | .up = (if (.parent | contains("://")) then ((.parent | url_project) as $p | if $p != null and $by_project[$p] then $by_project[$p] + "/" + (.parent | linked) else .parent | linked end)
+                     elif .parent != "" then .source + "/" + .parent else "" end))) as $copies
+        | ($copies | map({key: .ref, value: .}) | from_entries) as $copy
+        | (reduce ($copies[] | select(.kind == "story" and .status == "agreed")) as $s ({};
+            reduce (foreach range(0; 32) as $_ ({id: $s.up, seen: []};
+                      if .id == "" or (.id as $i | .seen | index($i)) then .stop = true
+                      elif $by[.id] then .emit = .id | .seen += [.id] | .id = $by[.id].parent
+                      elif $copy[.id] then .emit = null | .seen += [.id] | .id = $copy[.id].up
+                      else .stop = true end;
+                      select((.stop | not) and .emit != null) | .emit)) as $id (.;
+              .[$id].total += $s.points | if $team_done[$s.source][$s.id] then .[$id].done += $s.points else . end))) as $team
+        | [$docs[] | select(.kind == "epic")
+           | (($sums[.id].total // 0) + ($team[.id].total // 0)) as $total | (($sums[.id].done // 0) + ($team[.id].done // 0)) as $doneP
+           | {id, title, status, path, issue, done: ($read == "yes" and $total > 0 and $doneP >= $total)}]
+        JQ
+
+        if ! gh issue list -R "$own" --state all --label type::tracking --limit 1000 --json number,body,url > "$work/existing" 2> "$work/err"; then
+          echo "backlog epic-issues: the tracking issues of $own are not read: $(tr '\n' ' ' < "$work/err")"
+          exit 2
+        fi
+        marker() { printf '<!-- sdlc-manager epic: %s -->' "$1"; }
+        # record <path> <ref> <url> <id>: the epic's issue and its URL in its
+        # record, status/issues/<id>.yaml, after its id (st011, eng06); a YAML
+        # epic's context issue and issue_url move into it.
+        record() {
+          rec=status/issues/$4.yaml
+          if [ ! -f "$rec" ]; then
+            mkdir -p status/issues
+            { case "$1" in
+                *.md) sed -n -E 's/^<!-- ((Copyright |SPDX-License-Identifier:).*) -->[[:space:]]*$/# \1/p' "$1" ;;
+                *) grep -E '^# (Copyright |SPDX-License-Identifier:)' "$1" || true ;;
+              esac
+            } > "$work/head"
+            { if [ -s "$work/head" ]; then cat "$work/head"; echo; fi; printf 'id: %s\n' "$4"; } > "$rec"
+          fi
+          REF=$2 URL=$3 yq -i '.issue = strenv(REF) | (if strenv(URL) == "" then del(.issue_url) else .issue_url = strenv(URL) end)
+            | . = (pick(["id", "issue", "issue_url"]) + (del(.id) | del(.issue) | del(.issue_url)))' "$rec"
+          printf '%s\n' "$rec" >> "$work/changed"
+          case "$1" in
+            *.yaml)
+              if [ "$(yq -r '.context.issue // .context.issue_url // ""' "$1")" != "" ]; then
+                yq -i 'del(.context.issue) | del(.context.issue_url)' "$1"
+                printf '%s\n' "$1" >> "$work/changed"
+              fi
+              ;;
+          esac
+        }
+        : > "$work/changed"
+        : > "$work/results.ndjson"
+        count=$(jq length "$work/epics")
+        i=0
+        while [ "$i" -lt "$count" ]; do
+          epic=$(jq -c ".[$i]" "$work/epics")
+          i=$((i + 1))
+          id=$(printf '%s' "$epic" | jq -r .id)
+          title=$(printf '%s' "$epic" | jq -r .title)
+          rel=$(printf '%s' "$epic" | jq -r .path)
+          issue=$(printf '%s' "$epic" | jq -r .issue)
+          # The record's issue, else a YAML epic's context's (st011).
+          if [ -f "status/issues/$id.yaml" ]; then
+            held=$(yq -r '.issue // ""' "status/issues/$id.yaml" 2>/dev/null || true)
+            [ -z "$held" ] || issue=$held
+          fi
+          on=$(jq -r --arg name "$prefix$id" '[.[] | select(.epics | index($name)) | .username] | join(",")' "$work/people")
+          open=no
+          if [ "$(printf '%s' "$epic" | jq -r '.status == "agreed" and (.done | not)')" = true ]; then open=yes; fi
+          who="No one is named on it yet."
+          [ -z "$on" ] || who="People on it: $(printf '%s' "$on" | sed 's/,/, /g')."
+          body=$(printf 'This issue mirrors the epic %s, `%s`, so people can follow it here. The document is what counts: its scope and progress are not edited on this issue, and it is never popped.\n\n%s\n\n%s' "$title" "$rel" "$who" "$(marker "$id")")
+          action=none note=
+          iid=
+          if [ -n "$issue" ]; then
+            iid=$(printf '%s' "$issue" | sed -n 's/^[^#]*#\([0-9][0-9]*\)$/\1/p')
+            if [ -z "$iid" ]; then echo "backlog epic-issues: $rel: its issue item \"$issue\" is not project#iid"; exit 2; fi
+          else
+            found=$(jq -r --arg m "$(marker "$id")" --arg legacy "<!-- scrum-master epic: $id -->" '[.[] | select((.body // "") | contains($m) or contains($legacy))][0] | if . then "\(.number) \(.url)" else "" end' "$work/existing")
+            if [ -n "$found" ]; then
+              iid=$(printf '%s' "$found" | cut -d' ' -f1)
+              issue="$own#$iid"
+              record "$rel" "$issue" "$(printf '%s' "$found" | cut -d' ' -f2-)" "$id"
+              note="found the issue an earlier run filed"
+            elif [ "$open" = yes ]; then
+              if ! out=$(gh api "repos/$own/issues" -f title="Epic: $title" -f body="$body" -f 'labels[]=plane::management' -f 'labels[]=type::tracking' 2>&1); then
+                echo "backlog epic-issues: $id: $out"; exit 2
+              fi
+              iid=$(printf '%s' "$out" | jq -r .number)
+              issue="$own#$iid"
+              record "$rel" "$issue" "$(printf '%s' "$out" | jq -r .html_url)" "$id"
+              action=filed
+              if [ -n "$on" ] && ! out=$(gh issue edit "$iid" -R "$own" --add-assignee "$on" 2>&1); then
+                note="could not assign $on: $out"
+              fi
+              jq -cn --arg epic "$id" --arg issue "$issue" --arg on "$on" --arg action "$action" --arg note "$note" \
+                '{epic: $epic, issue: $issue, people: ($on | split(",") | map(select(. != ""))), action: $action, note: $note} | with_entries(select(.value != "" and .value != []))' >> "$work/results.ndjson"
+              continue
+            fi
+          fi
+          if [ -n "$iid" ]; then
+            if ! cur=$(gh issue view "$iid" -R "$own" --json state,body,assignees 2> "$work/err"); then
+              echo "backlog epic-issues: $id: $(tr '\n' ' ' < "$work/err")"; exit 2
+            fi
+            state=$(printf '%s' "$cur" | jq -r '.state | ascii_downcase')
+            if [ "$open" = no ] && [ "$state" != closed ]; then
+              action=closed
+              why=done
+              [ "$(printf '%s' "$epic" | jq -r .status)" = retired ] && why=retired
+              gh issue comment "$iid" -R "$own" --body "The epic $id is $why, so this mirror closes." >/dev/null
+              gh issue close "$iid" -R "$own" >/dev/null
+            elif [ "$open" = no ]; then
+              action=unchanged
+            else
+              action=unchanged
+              rewrite=$(printf '%s' "$cur" | jq -r --arg body "$body" '((.body // "") | gsub("^\\s+|\\s+$"; "")) != ($body | gsub("^\\s+|\\s+$"; ""))')
+              assigned=$(printf '%s' "$cur" | jq -r '[.assignees[].login] | sort | join(",")')
+              want=$(printf '%s' "$on" | tr ',' '\n' | LC_ALL=C sort | paste -sd, -)
+              if [ "$rewrite" = true ] || [ "$assigned" != "$want" ]; then
+                action=updated
+                if [ "$rewrite" = true ]; then gh issue edit "$iid" -R "$own" --body "$body" >/dev/null; fi
+                if [ "$assigned" != "$want" ]; then
+                  drop=$(printf '%s' "$cur" | jq -r --arg on ",$on," '[.assignees[].login | select(($on | contains("," + . + ",")) | not)] | join(",")')
+                  if [ -n "$drop" ]; then gh issue edit "$iid" -R "$own" --remove-assignee "$drop" >/dev/null 2>&1 || note="could not unassign $drop"; fi
+                  if [ -n "$on" ] && ! out=$(gh issue edit "$iid" -R "$own" --add-assignee "$on" 2>&1); then note="could not assign $on: $out"; fi
+                fi
+              fi
+            fi
+          fi
+          jq -cn --arg epic "$id" --arg issue "$issue" --arg on "$on" --arg action "$action" --arg note "$note" \
+            '{epic: $epic, issue: $issue, people: ($on | split(",") | map(select(. != ""))), action: $action, note: $note} | with_entries(select(.value != "" and .value != []))' >> "$work/results.ndjson"
+        done
+        sha=
+        if [ "$commit" = yes ] && [ -s "$work/changed" ]; then
+          xargs git add -- < "$work/changed"
+          git commit -q -m "The epics record their issues (the epic-issues profile)"
+          sha=$(git rev-parse HEAD)
+        fi
+        jq -cn --arg project "$own" --slurpfile epics "$work/results.ndjson" --arg sha "$sha" \
+          '{project: $project, epics: $epics, commit: $sha} | if .commit == "" then del(.commit) else . end'
+      - epic-issues
+    visibility: internal
+    description: 'Give each open epic one issue mirroring it, and close it when the epic is done or retired (srd045 R2.7).'
+    category: boundary
+    signature:
+      input: builtin.Message<sdlc-manager-epic-issues-declarations-types.EpicIssuesInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<sdlc-manager-epic-issues-declarations-types.EpicIssuesResult>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone, parse: json}
+      - {default: ToolFailed}
+    output:
+      description: "The epics as JSON: the project, each epic's issue, the people on it, what the word did, and the commit."
+    side_effects:
+      - kind: external_api_call
+        target: GitHub, through gh
+        description: Files, rewrites, assigns, comments on, and closes each epic's tracking issue.
+      - kind: filesystem_write
+        target: the epics
+        description: Records each epic's issue after its owner and, with commit, commits the epics it changed.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: Each run makes GitHub match the epics again; an issue filed or closed is left as GitHub holds it.
+    errors:
+      - signal: CommandError
+        condition: the shell cannot start
+        message_shape: 'backlog_epic_issues: <error>'
+        state_after_failure: nothing ran
+      - signal: ToolFailed
+        condition: the checkout has no origin naming its project, GitHub refuses a read or a write, or an epic's issue item is not project#iid
+        message_shape: 'backlog epic-issues: <reason>'
+        state_after_failure: the epics and their issues are as far as the run got
+    argv:
+      - field: dir
+        flag: --dir
+        source: $from(seed).dir
+        optional: true
+      - field: commit
+        flag: --commit
+        bool_flag: true

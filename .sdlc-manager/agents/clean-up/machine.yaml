@@ -1,0 +1,152 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: clean-up
+purpose: |-
+  Remove a delivered issue's worktree and its branch, in the main checkout
+  and on origin (GH-2796): what pop opened, once the merge has landed; or
+  discard an issue that will not be delivered, closed not planned or named
+  discard true in the request, with its unmerged branch and its open pull
+  request (GH-308). Use when a person asks to clean up after a merge, or to
+  discard a not-planned issue's work, or a skill that runs words after its
+  merge kept the worktree for them.
+
+  This machine has no model state and no sdlc-manager binary (design.md
+  D10, D14; st009, ARCHITECTURE decision 8): git reads what is there once,
+  value predicates keep what a person changed and what git has not merged,
+  and git removes the rest from the main checkout. It runs in the issue's
+  worktree, or names the branch. A worktree holding a change git status
+  shows is kept, and so is a branch the main checkout has not merged, unless
+  its issue is discarded, or the one it has checked out, each with the
+  reason; the report says what each word did and why anything is kept.
+configuration:
+  machine: plugin/agents/clean-up/machine.yaml
+  tools: plugin/agents/clean-up/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- Nothing a person changed is removed, and no branch git has not merged is deleted unless its issue is discarded
+- Every path that removes nothing it may not ends in Done with the report of what is left
+lifecycle: |-
+  1. Idle → Facts (Seed): cleanup_facts reads the branch, the main checkout, and what each holds
+  2. Facts → Main (FactsRead): cleanup_not_main keeps the main checkout's own branch (MainBranch)
+  3. Main → Merge (NotMainBranch): cleanup_merged keeps a branch not merged, unless discarded (Unmerged)
+  4. Merge → Worktree (Merged): cleanup_has_worktree asks whether a worktree holds the branch
+  5. Worktree → Status (WorktreeFound): cleanup_clean keeps a worktree with changes (WorktreeChanged)
+  6. Status → Remove (WorktreeClean): cleanup_remove_worktree removes it
+  7. Remove or Worktree → Branch (WorktreeRemoved, NoWorktreeFound): cleanup_has_branch asks whether the branch is here
+  8. Branch → Delete (BranchHere): cleanup_delete_branch deletes it with git branch -d, or -D when discarded
+  9. Delete or Branch → Pulls (BranchDeleted, NoBranchHere): cleanup_has_pull asks whether a discarded issue has an open pull request
+  9a. Pulls → Pull (PullFound): cleanup_close_pull closes it with a comment
+  9b. Pulls or Pull → Origin (NoPullFound, PullClosed, PullKept): cleanup_on_origin asks whether origin has it
+  10. Origin → Push (OnOrigin): cleanup_delete_remote deletes it on origin
+  11. Every path that keeps or ends → Report: cleanup_report reports what is left and why
+  12. Report → Done (Reported)
+initial_state: Idle
+external_labels:
+- seed
+budget:
+  command_timeout: 2m
+  max_iterations: 20
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Facts, meaning: 'cleanup_facts reads the branch, the main checkout, the worktree, and origin.'}
+- {name: Main, meaning: 'cleanup_not_main asks whether the branch is the main checkout''s own.'}
+- {name: Merge, meaning: cleanup_merged asks whether the main checkout has merged it.}
+- {name: Worktree, meaning: cleanup_has_worktree asks whether a worktree holds it.}
+- {name: Status, meaning: cleanup_clean asks whether that worktree holds a change.}
+- {name: Remove, meaning: 'cleanup_remove_worktree removes the worktree, from the main checkout.'}
+- {name: Branch, meaning: cleanup_has_branch asks whether the main checkout has the branch.}
+- {name: Delete, meaning: 'cleanup_delete_branch deletes it with git branch -d, or -D for a discarded issue.'}
+- {name: Pulls, meaning: cleanup_has_pull asks whether a discarded issue's branch has an open pull request.}
+- {name: Pull, meaning: 'cleanup_close_pull closes it, with a comment saying why.'}
+- {name: Origin, meaning: cleanup_on_origin asks whether origin has it.}
+- {name: Push, meaning: cleanup_delete_remote deletes it on origin.}
+- {name: Report, meaning: 'cleanup_report reads what is left and says what each word did, and why anything is kept.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. Every word that may ran, and cleanup_report says what each
+    did: the worktree, the branch, and origin's branch, each removed or
+    deleted, kept with the reason, or none.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The directory is no checkout of the repository, or names no
+    branch, and the word's reason is the run's last output.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the words' refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: FactsRead, trigger: 'What clean-up finds is read.'}
+- {name: CleanupRefused, trigger: 'The run is in no checkout, or names no branch.'}
+- {name: NotMainBranch, trigger: 'The branch is not the main checkout''s own.'}
+- {name: MainBranch, trigger: The main checkout has the branch checked out.}
+- {name: Merged, trigger: 'The main checkout''s branch has merged it, or it is not here.'}
+- {name: Unmerged, trigger: The main checkout has not merged it.}
+- {name: WorktreeFound, trigger: A worktree holds the branch.}
+- {name: NoWorktreeFound, trigger: None does.}
+- {name: WorktreeClean, trigger: The worktree holds no change.}
+- {name: WorktreeChanged, trigger: 'It holds a change git status shows.'}
+- {name: WorktreeRemoved, trigger: git removed the worktree.}
+- {name: WorktreeKept, trigger: git refused to remove it.}
+- {name: BranchHere, trigger: The main checkout has the branch.}
+- {name: NoBranchHere, trigger: It does not.}
+- {name: BranchDeleted, trigger: git deleted the branch.}
+- {name: BranchKept, trigger: git kept it.}
+- {name: PullFound, trigger: A discarded issue's branch has an open pull request.}
+- {name: NoPullFound, trigger: 'It has none, or the issue is not discarded.'}
+- {name: PullClosed, trigger: gh closed the pull request.}
+- {name: PullKept, trigger: gh could not close it.}
+- {name: OnOrigin, trigger: Origin has the branch.}
+- {name: NotOnOrigin, trigger: 'Origin does not, or could not be read.'}
+- {name: RemoteDeleted, trigger: 'Origin''s branch is deleted.'}
+- {name: RemoteKept, trigger: Origin refused the delete.}
+- {name: Reported, trigger: The report is written.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Idle, signal: Seed, next: Facts, action: cleanup_facts, label: facts}
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Facts, signal: FactsRead, next: Main, action: cleanup_not_main}
+- {state: Facts, signal: CleanupRefused, next: Refused}
+- {state: Facts, signal: CommandError, next: Failed}
+- {state: Main, signal: NotMainBranch, next: Merge, action: cleanup_merged}
+- {state: Main, signal: MainBranch, next: Report, action: cleanup_report, label: report, summary: true}
+- {state: Main, signal: CommandError, next: Failed}
+- {state: Merge, signal: Merged, next: Worktree, action: cleanup_has_worktree}
+- {state: Merge, signal: Unmerged, next: Report, action: cleanup_report, label: report, summary: true}
+- {state: Merge, signal: CommandError, next: Failed}
+- {state: Worktree, signal: WorktreeFound, next: Status, action: cleanup_clean}
+- {state: Worktree, signal: NoWorktreeFound, next: Branch, action: cleanup_has_branch}
+- {state: Worktree, signal: CommandError, next: Failed}
+- {state: Status, signal: WorktreeClean, next: Remove, action: cleanup_remove_worktree, label: removed}
+- {state: Status, signal: WorktreeChanged, next: Report, action: cleanup_report, label: report, summary: true}
+- {state: Status, signal: CommandError, next: Failed}
+- {state: Remove, signal: WorktreeRemoved, next: Branch, action: cleanup_has_branch}
+- {state: Remove, signal: WorktreeKept, next: Report, action: cleanup_report, label: report, summary: true}
+- {state: Remove, signal: CommandError, next: Failed}
+- {state: Branch, signal: BranchHere, next: Delete, action: cleanup_delete_branch, label: deleted}
+- {state: Branch, signal: NoBranchHere, next: Pulls, action: cleanup_has_pull}
+- {state: Branch, signal: CommandError, next: Failed}
+- {state: Delete, signal: BranchDeleted, next: Pulls, action: cleanup_has_pull}
+- {state: Delete, signal: BranchKept, next: Report, action: cleanup_report, label: report, summary: true}
+- {state: Delete, signal: CommandError, next: Failed}
+- {state: Pulls, signal: PullFound, next: Pull, action: cleanup_close_pull, label: closed}
+- {state: Pulls, signal: NoPullFound, next: Origin, action: cleanup_on_origin}
+- {state: Pulls, signal: CommandError, next: Failed}
+- {state: Pull, signal: PullClosed, next: Origin, action: cleanup_on_origin}
+- {state: Pull, signal: PullKept, next: Origin, action: cleanup_on_origin}
+- {state: Pull, signal: CommandError, next: Failed}
+- {state: Origin, signal: OnOrigin, next: Push, action: cleanup_delete_remote, label: pushed}
+- {state: Origin, signal: NotOnOrigin, next: Report, action: cleanup_report, label: report, summary: true}
+- {state: Origin, signal: CommandError, next: Failed}
+- {state: Push, signal: RemoteDeleted, next: Report, action: cleanup_report, label: report, summary: true}
+- {state: Push, signal: RemoteKept, next: Report, action: cleanup_report, label: report, summary: true}
+- {state: Push, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

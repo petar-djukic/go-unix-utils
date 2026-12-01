@@ -1,0 +1,124 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: release-milestone
+purpose: |-
+  Give a registered repository the active release's milestone when it has
+  none (st017, GH-156): the milestone the system repository holds for the
+  release, copied with its title, due date, and description. Use when a
+  repository joined the program after its release was pushed, or onboard
+  registers one while a release is active.
+
+  This machine has no model state and no sdlc-manager binary (st008,
+  ARCHITECTURE decision 8): the GitHub rest unit lists the system
+  repository's milestones, jq picks the release's, the request's version or
+  else the open one due soonest, and the unit lists the member's and
+  creates it there when it is missing. The request names the project and
+  the system repository; a member that has the milestone is left as it is.
+configuration:
+  machine: plugin/agents/release-milestone/machine.yaml
+  tools: plugin/agents/release-milestone/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+- A member that has the release's milestone is unchanged, so a second run changes nothing
+lifecycle: |-
+  1. Idle → Request (Seed): milestone_request reads the project, the system repository, and the release
+  2. Request → Aim (RequestRead): milestone_aim_system aims the unit at the system repository
+  3. Aim → System (Aimed): github_list_milestones lists the system repository's milestones
+  4. System → Pick (GitHubRead): milestone_pick takes the release's milestone, the request's version or the open one due soonest, and aims the unit at the member
+  5. Pick → Member (Picked): github_list_milestones lists the member's milestones
+  6. Member → Present (GitHubRead): milestone_present asks whether the member has it
+  7. Present → Create (Absent): github_create_milestone creates it with the release's title, due date, and description
+  8. Present → Report (Present): milestone_kept reports the member, unchanged; Create → Report (GitHubCreated): milestone_report reports the milestone created
+  9. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 14
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: milestone_request reads the run's request.}
+- {name: Aim, meaning: milestone_aim_system aims the unit at the system repository.}
+- {name: System, meaning: github_list_milestones lists the system repository's milestones.}
+- {name: Pick, meaning: milestone_pick takes the release's milestone.}
+- {name: Member, meaning: github_list_milestones lists the member's milestones.}
+- {name: Present, meaning: milestone_present asks whether the member has the milestone.}
+- {name: Create, meaning: github_create_milestone creates the milestone in the member.}
+- {name: Report, meaning: milestone_report or milestone_kept writes the run's report.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The member has the release's milestone: created now, or
+    already there, which the report's changed false says.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The run was refused, and the signal that ended it names why:
+    RequestRefused when the request names no repository or system
+    repository, and NoRelease when the system repository has no milestone
+    for the release.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names the project and the system repository.}
+- {name: RequestRefused, trigger: The request names no repository or no system repository.}
+- {name: Aimed, trigger: The unit is aimed at the system repository.}
+- {name: Picked, trigger: The release's milestone is taken.}
+- {name: NoRelease, trigger: The system repository has no milestone for the release.}
+- {name: Present, trigger: The member has the milestone.}
+- {name: Absent, trigger: The member has no milestone of that title.}
+- {name: Reported, trigger: The report is written.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubCreated, trigger: GitHub created the milestone.}
+- {name: GitHubMissing, trigger: GitHub has no such repository.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: 'GitHub refused the request''s content.'}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: milestone_request, label: request}
+- {state: Request, signal: RequestRead, next: Aim, action: milestone_aim_system, label: op}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Aim, signal: Aimed, next: System, action: github_list_milestones, label: system_milestones}
+- {state: Aim, signal: CommandError, next: Failed}
+- {state: System, signal: GitHubRead, next: Pick, action: milestone_pick, label: op}
+- {state: System, signal: GitHubMissing, next: Refused}
+- {state: System, signal: GitHubUnauthorized, next: Refused}
+- {state: System, signal: GitHubForbidden, next: Refused}
+- {state: System, signal: GitHubUnavailable, next: Failed}
+- {state: System, signal: GitHubRefused, next: Failed}
+- {state: System, signal: CommandError, next: Failed}
+- {state: Pick, signal: Picked, next: Member, action: github_list_milestones, label: member_milestones}
+- {state: Pick, signal: NoRelease, next: Refused}
+- {state: Pick, signal: CommandError, next: Failed}
+- {state: Member, signal: GitHubRead, next: Present, action: milestone_present}
+- {state: Member, signal: GitHubMissing, next: Refused}
+- {state: Member, signal: GitHubUnauthorized, next: Refused}
+- {state: Member, signal: GitHubForbidden, next: Refused}
+- {state: Member, signal: GitHubUnavailable, next: Failed}
+- {state: Member, signal: GitHubRefused, next: Failed}
+- {state: Member, signal: CommandError, next: Failed}
+- {state: Present, signal: Present, next: Report, action: milestone_kept, label: report, summary: true}
+- {state: Present, signal: Absent, next: Create, action: github_create_milestone, label: created}
+- {state: Present, signal: CommandError, next: Failed}
+- {state: Create, signal: GitHubCreated, next: Report, action: milestone_report, label: report, summary: true}
+- {state: Create, signal: GitHubMissing, next: Refused}
+- {state: Create, signal: GitHubRejected, next: Refused}
+- {state: Create, signal: GitHubUnauthorized, next: Refused}
+- {state: Create, signal: GitHubForbidden, next: Refused}
+- {state: Create, signal: GitHubUnavailable, next: Failed}
+- {state: Create, signal: GitHubRefused, next: Failed}
+- {state: Create, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

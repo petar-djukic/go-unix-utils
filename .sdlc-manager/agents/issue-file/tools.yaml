@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the issue-file machine: no model anywhere (st012).
+kind: tool-selection
+schema_version: 1
+tools:
+  - file_request
+  - read_control
+  - sprint_facts
+  - file_derive
+  - implements_held
+  - admission_lint
+  - admission_refused
+  - github_create_issue
+  - github_create_comment
+  - file_report
+  - take_wanted
+  - take_pop
+  - take_result
+  - take_refused

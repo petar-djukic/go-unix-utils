@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of the declarations' words (srd065): each the fields the model
+# passes, every one required so the model passes "" for one it leaves unset,
+# which the child reads as unset (st016).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-plan-declarations-types
+types:
+  - name: PlanCandidatesInput
+    schema:
+      type: object
+      required: [system, control, ref, rollup, aggregate, velocity, artifact]
+      properties:
+        system:
+          description: 'The system repository as owner/name; empty is the control checkout''s origin.'
+          type: string
+        control:
+          description: 'The control checkout; empty finds it.'
+          type: string
+        ref:
+          description: 'The ref control files are read at; empty is the working tree.'
+          type: string
+        rollup:
+          description: 'The period''s program rollup file; empty is the latest.'
+          type: string
+        aggregate:
+          description: 'A reports aggregate JSON file, where a program keeps a central reports repository.'
+          type: string
+        velocity:
+          description: 'An assumed velocity in story points, when none is measured.'
+          type: string
+        artifact:
+          description: 'The artifact the plan is released as; empty is corpus.'
+          type: string
+  - name: PlanWriteInput
+    schema:
+      type: object
+      required: [version, tag, items, milestone, issue, system, control, ref, artifact]
+      properties:
+        version:
+          description: 'The release''s version, such as 01.2.'
+          type: string
+        tag:
+          description: 'The tag that publishes the plan.'
+          type: string
+        items:
+          description: 'The chosen items, comma-separated.'
+          type: string
+        milestone:
+          description: 'The release''s milestone; empty is the version.'
+          type: string
+        issue:
+          description: 'The planning issue, project#number.'
+          type: string
+        system:
+          description: 'The system repository as owner/name; empty is the control checkout''s origin.'
+          type: string
+        control:
+          description: 'The control checkout; empty finds it.'
+          type: string
+        ref:
+          description: 'The ref control files are read at; empty is the working tree.'
+          type: string
+        artifact:
+          description: 'The artifact the plan is released as; empty is corpus.'
+          type: string
+  - name: PlanBacklogInput
+    schema:
+      type: object
+      required: [project, release, stories]
+      properties:
+        project:
+          description: 'The team''s repository, owner/name.'
+          type: string
+        release:
+          description: 'The release the Sprint Goal counts toward.'
+          type: string
+        stories:
+          description: 'The chosen stories'' ids, comma-separated.'
+          type: string

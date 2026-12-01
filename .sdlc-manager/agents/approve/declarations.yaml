@@ -1,0 +1,215 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The approve machine's words (st008, GH-8): the request, the caller and the
+# issue from the GitHub rest unit, the value predicates its refusals and its
+# no-op are, and gh reading the branch's pull request and its reviews and
+# posting the approval at the head the reviewer read (srd013 R5.6). No word
+# is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-approve-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/request.yaml
+  - ../../units/issue-facts.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: approve_assigned
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - '{assigned: ([.body.assignees[]?.login] | index($me.mapped.login) != null | tostring)}'
+      - --argjson
+      - me
+    stdin_source: $from(issue).$
+    argv:
+      - {field: me, positional: true, source: $from(me).$}
+    visibility: internal
+    category: word
+    description: Whether the caller is one of the issue's assignees, who cannot approve their own work.
+    signature:
+      input: builtin.Message<sdlc-manager-approve-declarations-types.CallerInput>
+      emits:
+        - {signal: MineRead, message: builtin.Message<sdlc-manager-approve-declarations-types.Mine>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: MineRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: assigned, true or false.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the issue and the caller.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'approve_assigned: <error>', state_after_failure: nothing was written}
+
+  - name: approve_not_assignee
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the caller is not the issue's assignee; an approval comes from someone else (srd013 R5.6).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NotYourIssue, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: AssignedToYou, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(mine).assigned
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: NotYourIssue
+      unsatisfied: AssignedToYou
+
+  - name: pull_head
+    type: exec
+    binary: gh
+    args: [pr, view, --json, 'number,headRefOid', --jq, '{number: (.number | tostring), head: .headRefOid}']
+    argv:
+      - {field: branch, positional: true, position: 1, source: $from(branch).branch}
+      - {field: repo, flag: --repo, position: 2, source: $from(request).branch_project}
+    visibility: internal
+    category: boundary
+    description: The branch's pull request and its head, the commit the reviewer read.
+    signature:
+      input: builtin.Message<sdlc-manager-approve-declarations-types.PullInput>
+      emits:
+        - {signal: PullRead, message: builtin.Message<sdlc-manager-approve-declarations-types.Pull>}
+        - {signal: NoPullRequest, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PullRead, parse: json}
+      - {exit: 1, signal: NoPullRequest}
+      - {default: CommandError}
+    output:
+      description: The pull request's number and head.
+    side_effects:
+      - {kind: external_api, target: github.pull_request, state: read_only, description: Reads the pull request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: NoPullRequest, condition: 'the branch has no pull request, or gh cannot read the repository', message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: gh cannot start, message_shape: 'pull_head: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: approve_plan
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        $ARGS.positional[0].mapped.login as $me
+        | $ARGS.positional[1].branch_project as $repo
+        | {
+            reviews: "repos/\($repo)/pulls/\(.number)/reviews",
+            reviewed_filter: "{approved: (map(select(.user.login == \($me | @json) and .state == \"APPROVED\" and .commit_id == \(.head | @json))) | length > 0 | tostring)}",
+            commit_field: "commit_id=\(.head)"
+          }
+      - --jsonargs
+    stdin_source: $from(pull).$
+    argv:
+      - {field: me, positional: true, position: 1, source: $from(me).$}
+      - {field: request, positional: true, position: 2, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: The pull request's reviews' path, the filter that reads whether the caller approved its head, and the commit an approval names.
+    signature:
+      input: builtin.Message<sdlc-manager-approve-declarations-types.PlanInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-approve-declarations-types.Plan>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {default: CommandError}
+    output:
+      description: reviews, reviewed_filter, and commit_field.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the pull request, the caller, and the request.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'approve_plan: <error>', state_after_failure: nothing was written}
+
+  - name: approved_already
+    type: exec
+    binary: gh
+    args: [api]
+    argv:
+      - {field: reviews, positional: true, position: 1, source: $from(plan).reviews}
+      - {field: reviewed_filter, flag: --jq, position: 2, source: $from(plan).reviewed_filter}
+    visibility: internal
+    category: boundary
+    description: Whether the caller approved the pull request's head already, from its reviews.
+    signature:
+      input: builtin.Message<sdlc-manager-approve-declarations-types.ReviewedInput>
+      emits:
+        - {signal: ReviewsRead, message: builtin.Message<sdlc-manager-approve-declarations-types.Reviewed>}
+        - {signal: ReviewsUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ReviewsRead, parse: json}
+      - {exit: 1, signal: ReviewsUnread}
+      - {default: CommandError}
+    output:
+      description: approved, true or false.
+    side_effects:
+      - {kind: external_api, target: github.pull_request.reviews, state: read_only, description: 'Reads the pull request''s reviews.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ReviewsUnread, condition: gh cannot read the reviews, message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: gh cannot start, message_shape: 'approved_already: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: approve_not_yet
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the caller has not approved this head yet; a second approval of the same commit posts nothing.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NotApprovedYet, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: AlreadyApproved, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(reviewed).approved
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: NotApprovedYet
+      unsatisfied: AlreadyApproved
+
+  - name: post_approval
+    type: exec
+    binary: gh
+    args: [api, --method, POST, -f, event=APPROVE]
+    argv:
+      - {field: reviews, positional: true, position: 1, source: $from(plan).reviews}
+      - {field: commit_field, flag: -f, position: 2, source: $from(plan).commit_field}
+    visibility: internal
+    category: boundary
+    description: Approve the pull request at the head the reviewer read, as gh api posts a review.
+    signature:
+      input: builtin.Message<sdlc-manager-approve-declarations-types.ApprovalInput>
+      emits:
+        - {signal: Approved, message: builtin.Message<builtin.Text>}
+        - {signal: ApprovalRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Approved}
+      - {exit: 1, signal: ApprovalRefused}
+      - {default: CommandError}
+    output:
+      description: GitHub's review, as gh prints it.
+    side_effects:
+      - {kind: external_api, target: github.pull_request.reviews, state: review_created, description: Posts the approval.}
+    reversibility: {classification: irreversible, requires_confirmation: true}
+    undo: {strategy: noop, description: A person dismisses the review on GitHub.}
+    errors:
+      - {signal: ApprovalRefused, condition: 'GitHub refuses the review, as it refuses an author''s approval of their own pull request (422)', message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: gh cannot start, message_shape: 'post_approval: <error>', state_after_failure: GitHub is unchanged}

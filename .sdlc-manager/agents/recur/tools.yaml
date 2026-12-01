@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the recur machine: no model anywhere (st008).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - recur_ask
+  - github_get_issue
+  - recur_plan
+  - find_next
+  - recur_not_found
+  - issue_open
+  - github_create_comment
+  - github_close_issue
+  - github_create_issue
+  - recur_lint_targets
+  - lint_filed
+  - lint_report

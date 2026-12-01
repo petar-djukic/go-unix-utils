@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The roll machine's words (st017 R1.4): the declarations in plugin/units'
+# program.yaml and install.yaml. No tool here names an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-roll-declarations
+imports:
+  - ../../units/program.yaml
+  - ../../units/install.yaml
+tools: []

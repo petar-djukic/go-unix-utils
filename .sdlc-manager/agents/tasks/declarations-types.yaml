@@ -1,0 +1,97 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of the declarations' words (srd065): each the fields the model
+# passes, every one required so the model passes "" for one it leaves unset,
+# which the child reads as unset (st016).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-tasks-declarations-types
+types:
+  - name: GoalsPlanInput
+    schema:
+      type: object
+      required: [release, system, control, ref, web_base]
+      properties:
+        release:
+          description: 'The road-map release version.'
+          type: string
+        system:
+          description: 'The system repository as owner/name; empty is the control checkout''s origin.'
+          type: string
+        control:
+          description: 'The control checkout; empty finds it.'
+          type: string
+        ref:
+          description: 'The ref the road map is read at; empty is the working tree.'
+          type: string
+        web_base:
+          description: 'The web root Cites lines pin under; empty is the origin''s.'
+          type: string
+  - name: GoalsPushInput
+    schema:
+      type: object
+      required: [release, system, control, ref, web_base, plan]
+      properties:
+        release:
+          description: 'The road-map release version.'
+          type: string
+        system:
+          description: 'The system repository as owner/name; empty is the control checkout''s origin.'
+          type: string
+        control:
+          description: 'The control checkout; empty finds it.'
+          type: string
+        ref:
+          description: 'The ref the road map is read at; empty is the working tree.'
+          type: string
+        web_base:
+          description: 'The web root Cites lines pin under; empty is the origin''s.'
+          type: string
+        plan:
+          description: 'The file holding the confirmed plan, goals_plan''s JSON.'
+          type: string
+  - name: BacklogListInput
+    schema:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          description: 'The level to list, such as story; empty lists all.'
+          type: string
+  - name: BacklogComponentsInput
+    schema:
+      type: object
+  - name: IssueListInput
+    schema:
+      type: object
+      required: [project, implements, epic]
+      properties:
+        project:
+          description: 'The repository, owner/name.'
+          type: string
+        implements:
+          description: 'The story whose issues to list.'
+          type: string
+        epic:
+          description: 'The epic whose stories'' issues to list.'
+          type: string
+  - name: IssueFileInput
+    schema:
+      type: object
+      required: [project, title, body_file, milestone, kind]
+      properties:
+        project:
+          description: 'The repository, owner/name.'
+          type: string
+        title:
+          description: 'The issue''s title.'
+          type: string
+        body_file:
+          description: 'The file holding the issue''s body.'
+          type: string
+        milestone:
+          description: 'The milestone; empty is the active sprint''s.'
+          type: string
+        kind:
+          description: 'The kind, such as build.'
+          type: string

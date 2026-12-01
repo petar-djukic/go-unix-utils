@@ -1,0 +1,349 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The architecture-status machine's one word (st010, sdlc-manager#16): a yq
+# and jq query of ARCHITECTURE, the latest release's tag through git, the
+# hierarchy documents here and in the team checkouts beside this one, the
+# road map, and the sprint-end summaries, with the page it renders written
+# beside ARCHITECTURE, which the stock agent-kernel runs (tpm ARCHITECTURE
+# decisions 8 and 9). A Markdown document reads through the corpus unit's
+# view, a YAML one and the road map with yq (st009, decision 17). Its
+# parameter comes from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-architecture-status-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_architecture
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # backlog architecture: each ARCHITECTURE component as it stands (srd045
+        # R8.5, GH-57): actual as of the latest release's tag, in transition through
+        # the agreed documents that cite it, or intended; and the page a reader
+        # opens, docs/architecture-status.md, written beside ARCHITECTURE. $1 is the
+        # checkout, the request's dir.
+        start=$(pwd -P)
+        dir=.
+        if [ $# -ge 1 ] && [ -n "$1" ]; then dir=$1; fi
+        cd "$dir" 2>/dev/null || { echo "backlog architecture: $dir is no directory"; exit 2; }
+        # ARCHITECTURE is Markdown with marker tags, else YAML (st009,
+        # ARCHITECTURE decision 17).
+        if [ -f docs/ARCHITECTURE.md ]; then arch=ARCHITECTURE.md
+        elif [ -f docs/ARCHITECTURE.yaml ]; then arch=ARCHITECTURE.yaml
+        else
+          echo "backlog architecture: $(pwd) has no docs/ARCHITECTURE.md or docs/ARCHITECTURE.yaml to report on"
+          exit 2
+        fi
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+
+        # A Markdown document reads through the corpus unit's view (st003): the
+        # profiles at SDLC_MANAGER_AGENTS, else vendored here, with agent-kernel
+        # from PATH, run only when a document this word reads is Markdown.
+        agents=$(printenv SDLC_MANAGER_AGENTS || true)
+        if [ -z "$agents" ]; then
+          for d in "$start/.sdlc-manager/agents" "$start/plugin/agents" "$(pwd -P)/.sdlc-manager/agents" "$(pwd -P)/plugin/agents"; do
+            if [ -f "$d/corpus-view/profile.yaml" ]; then agents=$d; break; fi
+          done
+        fi
+        reads="docs/ARCHITECTURE docs/specs/themes docs/specs/initiatives docs/specs/objectives docs/specs/epics docs/specs/features docs/specs/stories docs/sprint-ends"
+        # markdown <root>: whether a document this word reads under the root is
+        # Markdown.
+        markdown() {
+          for f in "$1"/docs/ARCHITECTURE.md "$1"/docs/specs/themes/th[0-9]*.md "$1"/docs/specs/initiatives/in[0-9]*.md "$1"/docs/specs/objectives/obj[0-9]*.md \
+            "$1"/docs/specs/epics/ep[0-9]*.md "$1"/docs/specs/features/ft[0-9]*.md "$1"/docs/specs/stories/st[0-9]*.md "$1"/docs/sprint-ends/[0-9]*.md; do
+            [ -f "$f" ] && return 0
+          done
+          return 1
+        }
+        # view <root> <out> <ref> <path>...: the corpus unit's view of the
+        # root's paths at ref, each document's tree at its path as .yaml; it
+        # fails when a document is refused, the view of the others written.
+        view() {
+          vr=$1 vo=$2 vref=$3
+          shift 3
+          [ -n "$agents" ] && [ -f "$agents/corpus-view/profile.yaml" ] || { echo "$vr holds Markdown, and no corpus-view profile is vendored here to read it; take the release that reads Markdown with the upgrade" > "$vo.why"; return 2; }
+          command -v agent-kernel > /dev/null || { echo "$vr holds Markdown, and agent-kernel is not on PATH to read it" > "$vo.why"; return 2; }
+          printf '%s\n' "$@" | jq -R . | jq -s -c --arg dir "$(cd "$vr" && pwd -P)" --arg ref "$vref" --arg out "$vo" --arg agents "$agents" \
+            '{dir: $dir, paths: ., out: $out, profiles: $agents} + (if $ref != "" then {ref: $ref} else {} end)' > "$vo.json"
+          if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$start" --request "$vo.json" > "$vo.out" 2> "$vo.err"; then
+            jq -r '.refused // [] | join("; ")' "$vo.out" > "$vo.why" 2> /dev/null || head -c 400 "$vo.out" > "$vo.why"
+            return 1
+          fi
+        }
+        # corpus <root> <own>: the directory the root's documents are read from,
+        # the root itself, or with a Markdown one its view. A refused document
+        # fails the checkout's own read; a team checkout's is read without it.
+        corpus() {
+          if ! markdown "$1"; then printf '%s\n' "$1"; return 0; fi
+          v=$(mktemp -d "$work/view.XXXXXX")
+          st=0
+          view "$1" "$v" "" $reads || st=$?
+          if [ "$st" -eq 2 ] || { [ "$st" -ne 0 ] && [ "$2" = yes ]; }; then
+            echo "backlog architecture: the corpus does not read: $(cat "$v.why")"
+            return 1
+          fi
+          printf '%s\n' "$v"
+        }
+
+        # hierarchy <root> <name>: the root's hierarchy documents as JSON lines, in
+        # level order and then by name, each tagged with the source it came from.
+        hierarchy() {
+          (cd "$1" && for d in docs/specs/themes/th docs/specs/initiatives/in docs/specs/objectives/obj docs/specs/epics/ep docs/specs/features/ft docs/specs/stories/st; do
+            for f in "$d"[0-9]*.yaml; do
+              [ -f "$f" ] || continue
+              yq -o=json -I=0 '{"data": .}' "$f" 2>/dev/null | jq -c --arg path "$f" --arg src "$2" '. + {path: $path, source: $src}' || true
+            done
+          done)
+        }
+        # done <root>: the stories the root's sprint-end summaries report done, by id.
+        done_stories() {
+          for f in "$1"/docs/sprint-ends/*.yaml; do
+            [ -f "$f" ] && yq -o=json -I=0 '.stories_done // []' "$f" 2>/dev/null || true
+          done | jq -c '.[]? | sub(".*#"; "")'
+        }
+
+        base=$(corpus . yes) || { printf '%s\n' "$base"; exit 2; }
+        yq -o=json -I=0 '[.components[]? | select(.name | tag == "!!str")]' "$base/docs/ARCHITECTURE.yaml" > "$work/now"
+        hierarchy "$base" "" > "$work/docs.ndjson"
+        done_stories "$base" > "$work/done.ndjson"
+
+        # The latest release's tag, the baseline (GH-109, GH-117), and what
+        # ARCHITECTURE held there: YAML compares component by component; a tag from
+        # before the switch holds Markdown, whose components count as shipped as
+        # they are, since the conversion changed their form, not their intent.
+        tag=
+        if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ -f docs/road-map.yaml ]; then
+          for t in $(yq -r '.releases[]? | select(.status == "released") | .release.publication.tag // ""' docs/road-map.yaml 2>/dev/null); do
+            git rev-parse --verify -q "$t^{commit}" >/dev/null 2>&1 || continue
+            if git cat-file -e "$t:docs/road-map.yaml" 2>/dev/null; then
+              at=$(git show "$t:docs/road-map.yaml" | yq -r ".releases[]? | select(.release.publication.tag == \"$t\") | .status" 2>/dev/null | head -n 1)
+              if [ -n "$at" ] && [ "$at" != released ]; then continue; fi
+            fi
+            tag=$t
+          done
+        fi
+        # A component compares by its tree. ARCHITECTURE in Markdown at the tag
+        # reads through the view at the tag when it is Markdown now; when it is
+        # YAML now, or the tag's Markdown does not parse, that tag is from
+        # before the switch, and its components count as shipped as they are,
+        # since the conversion changed their form, not their intent. Across a
+        # tag in YAML and Markdown now, a link differs only by its extension.
+        echo '{}' > "$work/shipped"
+        relink=no
+        if [ -n "$tag" ]; then
+          if git cat-file -e "$tag:docs/ARCHITECTURE.yaml" 2>/dev/null; then
+            git show "$tag:docs/ARCHITECTURE.yaml" | yq -o=json -I=0 '[.components[]? | select(.name | tag == "!!str")]' 2>/dev/null \
+              | jq -c 'map({key: .name, value: tojson}) | from_entries' > "$work/shipped" || echo '{}' > "$work/shipped"
+            [ "$arch" = ARCHITECTURE.yaml ] || relink=yes
+          elif git cat-file -e "$tag:docs/ARCHITECTURE.md" 2>/dev/null; then
+            v=$(mktemp -d "$work/view.XXXXXX")
+            if [ "$arch" = ARCHITECTURE.md ] && view . "$v" "$tag" docs/ARCHITECTURE && [ -f "$v/docs/ARCHITECTURE.yaml" ]; then
+              yq -o=json -I=0 '[.components[]? | select(.name | tag == "!!str")]' "$v/docs/ARCHITECTURE.yaml" \
+                | jq -c 'map({key: .name, value: tojson}) | from_entries' > "$work/shipped" || echo '{}' > "$work/shipped"
+            else
+              git show "$tag:docs/ARCHITECTURE.md" | sed -n 's/^<!-- component: \([a-z0-9_-]*\) -->$/\1/p' \
+                | jq -Rsc 'split("\n") | map(select(. != "") | {key: ., value: "unchanged"}) | from_entries' > "$work/shipped"
+            fi
+          fi
+        fi
+
+        # The team repositories checked out beside this one, whose stories roll up
+        # into the documents here that they serve.
+        top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+        own=$(cd "$top" && pwd -P)
+        : > "$work/teams.ndjson"
+        : > "$work/sources.ndjson"
+        for g in "$top"/../*/.git; do
+          [ -e "$g" ] || continue
+          sib=$(cd "$(dirname "$g")" && pwd -P)
+          [ "$sib" = "$own" ] && continue
+          name=$(basename "$sib")
+          repo=$(git -C "$sib" config --get remote.origin.url 2>/dev/null || true)
+          from=$(corpus "$sib" no) || { printf '%s\n' "$from"; exit 2; }
+          hierarchy "$from" "$name" >> "$work/teams.ndjson"
+          done_stories "$from" | jq -sc --arg name "$name" --arg repo "$repo" '{name: $name, repository: $repo, done: .}' >> "$work/sources.ndjson"
+        done
+        if [ -f docs/road-map.yaml ]; then
+          yq -o=json -I=0 '.releases // []' docs/road-map.yaml > "$work/releases" 2>/dev/null || echo '[]' > "$work/releases"
+        else
+          echo '[]' > "$work/releases"
+        fi
+
+        cat > "$work/view.jq" <<'JQ'
+        def list: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
+        def kind_of: if test("/themes/") then "theme" elif test("/(initiatives|objectives)/") then "initiative"
+          elif test("/epics/") then "epic" elif test("/features/") then "feature" else "story" end;
+        def doc: {id: .data.id, kind: (.path | kind_of), title: (.data.title // ""), status: (.data.status // ""),
+          parent: (.data.context.parent // "" | tostring), horizon: (.data.context.horizon // ""),
+          points: (.data.context.points // 0 | if type == "number" then floor else (tonumber? // 0) end),
+          architecture: (.data.context.architecture | list),
+          due: ((.data.requirements // {}) | with_entries(.value = (.value.applicability.due // ""))), source: .source};
+        def project: sub("/$"; "") | sub("\\.git$"; "") | if test("://") then sub("^[^:]+://[^/]+/"; "") elif test("^[^/]+:.") then sub("^[^:]+:"; "") else . end | ltrimstr("/") | rtrimstr("/");
+        def url_project: capture("^[A-Za-z][A-Za-z0-9+.-]*://[^/]+/(?<o>[^/]+)/(?<r>[^/]+)/blob/") // null | if . then .o + "/" + .r else null end;
+        def linked: split("#")[0] | sub(".*/"; "") | sub("\\.(md|yaml)$"; "");
+        def day($d): ($d + "T00:00:00Z") | fromdateiso8601;
+        # The Monday of a horizon's last ISO week, YYYY-Www, or null.
+        def last_week:
+          (if contains("..") then split("..")[1] else . end) | gsub("\\s"; "")
+          | (capture("^(?<y>[0-9]{4})-W(?<w>[0-9]{1,2})$") // null)
+          | if . == null then null else (.w | tonumber) as $w | if $w < 1 or $w > 53 then null
+            else day(.y + "-01-04") as $jan4 | ($jan4 | gmtime[6]) as $wday
+            | $jan4 - ((($wday + 6) % 7) * 86400) + 7 * ($w - 1) * 86400 end end;
+        def relinked: if $relink == "yes" then gsub("\\.(md|yaml)\\b"; "") else . end;
+        $now[0] as $now | ($shipped[0] | map_values(if . == "unchanged" then . else relinked end)) as $shipped | $releases[0] as $releases
+        | ($docs | map(doc)) as $docs
+        | ($docs | map({key: .id, value: .}) | from_entries) as $by
+        | ($done | map({key: ., value: true}) | from_entries) as $done
+        | ($now | map({key: .name, value: (tojson | relinked)}) | from_entries) as $texts
+        | [$releases[]? | {version: (.version | tostring), status: (.status // ""), tag: (.release.publication.tag // ""),
+            items: [(.deliverables // [])[] | tostring], initiatives: ([(.deliverables // [])[] | tostring | split("#")[0]] | unique)}] as $releases
+        # Points rolled up through the parents (hierarchy.RollUp): an agreed story's
+        # points reach each epic, feature, and initiative above it, an initiative's
+        # its theme.
+        | (reduce ($docs[] | select(.kind == "story" and .status == "agreed" and (.parent | contains("://") | not))) as $s
+             ({};
+              reduce (foreach range(0; 16) as $_ ({id: $s.parent, seen: []};
+                        if .id == "" or (.id as $i | .seen | index($i)) or ($by[.id] == null) or ($by[.id].kind == "theme") then .stop = true
+                        else .emit = .id | .seen += [.id] | .id = $by[.emit].parent end;
+                        select(.stop | not) | .emit)) as $id (.;
+                .[$id].total += $s.points | if $done[$s.id] then .[$id].done += $s.points else . end))) as $sums
+        | ($docs | map(select(.kind == "initiative" and .parent != "" and $by[.parent].kind == "theme")) | reduce .[] as $i ($sums;
+            .[$i.parent].total += ($sums[$i.id].total // 0) | .[$i.parent].done += ($sums[$i.id].done // 0))) as $sums
+        # The teams' stories that serve a document here (TeamProgress): a parent
+        # pinned to another repository's document resolves to the source checked out
+        # for it, else to the document here of that id.
+        | ($sources | map({key: (.repository | project), value: .name}) | from_entries) as $by_project
+        | ($sources | map({key: .name, value: (.done | map({key: ., value: true}) | from_entries)}) | from_entries) as $team_done
+        | ($teams | map(doc | .ref = (.source + "/" + .id)
+            | .up = (if (.parent | contains("://")) then ((.parent | url_project) as $p | if $p != null and $by_project[$p] then $by_project[$p] + "/" + (.parent | linked) else .parent | linked end)
+                     elif .parent != "" then .source + "/" + .parent else "" end))) as $copies
+        | ($copies | map({key: .ref, value: .}) | from_entries) as $copy
+        | (reduce ($copies[] | select(.kind == "story" and .status == "agreed")) as $s ({};
+            reduce (foreach range(0; 32) as $_ ({id: $s.up, seen: []};
+                      if .id == "" or (.id as $i | .seen | index($i)) then .stop = true
+                      elif $by[.id] then .emit = .id | .seen += [.id] | .id = $by[.id].parent
+                      elif $copy[.id] then .emit = null | .seen += [.id] | .id = $copy[.id].up
+                      else .stop = true end;
+                      select((.stop | not) and .emit != null) | .emit)) as $id (.;
+              .[$id].total += $s.points | if $team_done[$s.source][$s.id] then .[$id].done += $s.points else . end))) as $team
+        | ($copies | length > 0) as $read
+        | ($docs | map(select(.kind != "story")) | map({key: .id, value: {done: (($sums[.id].done // 0) + ($team[.id].done // 0)), total: (($sums[.id].total // 0) + ($team[.id].total // 0))}}) | from_entries) as $points
+        # releaseDue: the latest due date of the initiative's items a release proves.
+        | def due($r; $initiative):
+            [$r.items[] | select(split("#")[0] == $initiative) | split("#")[1] | split(".")[0] | ($by[$initiative].due[.] // "")] as $dues
+            | if ($dues | length) == 0 then null elif any($dues[]; test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") | not) then null else ($dues | map(day(.)) | max) end;
+          ([$releases[] | select(.status == "released") as $r | $r.initiatives[] | select($by[.]) | due($r; .) | select(. != null)] | max // null) as $released
+        # targetRelease: the open release the document's initiative ships in, the
+        # first whose due date reaches the end of its horizon.
+        | def target($d):
+            (reduce range(0; 16) as $_ ({cur: $d.id, initiative: "", horizon: "", seen: [], stop: false};
+               if .stop or .cur == "" or (.cur as $i | .seen | index($i)) or $by[.cur] == null then .stop = true
+               else $by[.cur] as $c | .seen += [.cur] | (if .horizon == "" then .horizon = $c.horizon else . end) | .initiative = $c.id
+                 | if $c.kind == "initiative" then .stop = true
+                   elif $c.parent != "" and $by[$c.parent] == null then .initiative = $c.parent | .stop = true
+                   else .cur = $c.parent end end)) as $walk
+            | [$releases[] | select((.initiatives | index($walk.initiative)) and .status != "released")] as $open
+            | if ($open | length) == 0 then null
+              else ($walk.horizon | last_week) as $end
+              | if $end == null or $by[$walk.initiative] == null then $open[0]
+                else (reduce $open[] as $r ({pick: null, stop: false};
+                        if .stop then . else due($r; $walk.initiative) as $due
+                        | if $due == null then {pick: $open[0], stop: true} elif $due >= $end then {pick: $r, stop: true} else . end end)) as $t
+                | if $t.stop then $t.pick else $open[-1] end end end;
+          def open_work($d; $sd):
+            if $sd.total > 0 and $sd.done < $sd.total then true
+            elif $released == null then true
+            else (reduce range(0; 16) as $_ ({cur: $d.id, seen: [], week: null};
+                    if .week != null or .cur == "" or (.cur as $i | .seen | index($i)) or $by[.cur] == null then .
+                    else .seen += [.cur] | ($by[.cur].horizon | last_week) as $w | if $w != null then .week = $w else .cur = $by[.cur].parent end end)) as $w
+              | if $w.week == null then false else $w.week > $released end end;
+          [$now[] | .name as $id | ($texts[$id]) as $text | ($shipped[$id]) as $before
+            | ($before != null and ($before == "unchanged" or $before == $text)) as $unchanged
+            | [$docs[] | select(.status == "agreed" and (.architecture | index($id))) as $d
+               | ({id: $d.id, kind: $d.kind, title: $d.title}
+                  + (if $points[$d.id] then $points[$d.id]
+                     elif $d.kind == "story" then {done: (if $done[$d.id] then $d.points else 0 end), total: $d.points}
+                     else {done: 0, total: 0} end)) as $sd
+               | target($d) as $r
+               | $sd + (if $r then {release: $r.version, release_status: $r.status} else {} end)
+                 + {not_rolled_up: ($sd.total == 0 and ($read | not) and $d.kind != "story"), open: open_work($d; $sd)}] as $documents
+            | {id: $id, added: ($before == null)}
+              + (if $unchanged and (any($documents[]; .open) | not) then {state: "actual", tag: $tag}
+                 elif ($documents | length) > 0 then {state: "in_transition", documents: ($documents | map(del(.open)))}
+                 else {state: "intended"} end)] as $components
+        | {tag: $tag, components: $components,
+           undeclared: [$docs[] | .id as $doc | .architecture[] | select((contains("://") | not) and ($texts[.] == null)) | {component: ., document: $doc}]}
+        | if .tag == "" then del(.tag) else . end
+        | if .undeclared == [] then del(.undeclared) else . end
+        | .components |= map({id, state} + (if (.tag // "") != "" then {tag} else {} end) + (if .added then {added} else {} end)
+            + (if .documents then {documents: (.documents | map({id, kind, title} + (if .release then {release, release_status} else {} end) + {done, total} + (if .not_rolled_up then {not_rolled_up} else {} end)))} else {} end))
+        JQ
+        jq -n --slurpfile docs "$work/docs.ndjson" --slurpfile teams "$work/teams.ndjson" --slurpfile sources "$work/sources.ndjson" \
+          --slurpfile done "$work/done.ndjson" --slurpfile now "$work/now" --slurpfile shipped "$work/shipped" --slurpfile releases "$work/releases" \
+          --arg tag "$tag" --arg relink "$relink" -f "$work/view.jq" > "$work/view" 2> "$work/err" || { echo "backlog architecture: $(cat "$work/err")"; exit 2; }
+
+        # The page, rendered from the view; regenerated, never edited.
+        jq -j --arg arch "$arch" -f /dev/stdin "$work/view" > docs/architecture-status.md <<'JQ'
+        def rows($state; f): [.components[] | select(.state == $state)] | if length == 0 then "None.\n" else map("- " + (f | join("; ")) + "\n") | join("") end;
+        def change: if .added then " (new)" else " (changing)" end;
+        "<!-- Generated by the architecture-status profile from docs/\($arch), the latest tag, the hierarchy documents, the road map, and the sprint-end summaries. Regenerate it; do not edit it. -->\n"
+        + "# Architecture status\n\n"
+        + "Each component of [ARCHITECTURE](\($arch)), by what it is today. The actual state is \(if .tag then "release " + .tag else "no release yet" end).\n"
+        + "\n## What exists\n\nComponents the latest release shipped and ARCHITECTURE has not changed since.\n\n"
+        + rows("actual"; ["**\(.id)**, as of \(.tag)"])
+        + "\n## What is being built\n\nComponents added or changed since the latest release, with the agreed documents moving them, the release each is planned for, and its story points done.\n\n"
+        + rows("in_transition"; ["**\(.id)**" + change] + [.documents[] | "\(.kind) \(.id), \(if .release then "release \(.release) (\(.release_status))" else "no release planned yet" end), \(if .not_rolled_up then "points not rolled up: its stories live in team repositories, none checked out beside this one" else "\(.done) of \(.total) points done" end)"])
+        + "\n## What is intended\n\nComponents added or changed since the latest release that no agreed document plans yet.\n\n"
+        + rows("intended"; ["**\(.id)**" + change])
+        + (if (.undeclared // []) | length > 0 then "\n## Cited but not declared\n\nComponents hierarchy documents cite that ARCHITECTURE does not declare; the corpus gate refuses them until a design change declares them.\n\n" + ([.undeclared[] | "- **\(.component)**, cited by \(.document)\n"] | join("")) else "" end)
+        JQ
+        cat "$work/view"
+      - architecture-status
+    description: Report each ARCHITECTURE component's state, actual, in transition, or intended, and write docs/architecture-status.md (srd045 R8.5, GH-57).
+    category: boundary
+    signature:
+      input: builtin.Message<sdlc-manager-architecture-status-declarations-types.ArchitectureStatusInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<sdlc-manager-architecture-status-declarations-types.ArchitectureView>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone, parse: json}
+      - {default: ToolFailed}
+    output:
+      description: 'The view as JSON: the latest release''s tag, each component, its state, and the agreed documents moving it, and the components documents cite that ARCHITECTURE does not declare.'
+    side_effects:
+      - kind: filesystem_write
+        target: repository
+        description: Writes docs/architecture-status.md, a generated page; nothing is committed.
+      - kind: filesystem_read
+        target: the checkout and the team checkouts beside it
+        state: read_only
+        description: Reads ARCHITECTURE, the road map, the hierarchy documents, the sprint-end summaries, and git's tags.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: The page is regenerated on every run, the person's to commit or discard.
+    errors:
+      - signal: CommandError
+        condition: the shell cannot start
+        message_shape: 'backlog_architecture: <error>'
+        state_after_failure: nothing ran
+      - signal: ToolFailed
+        condition: the checkout is no directory or has no ARCHITECTURE, a document it reads does not read, or jq fails over what it read
+        message_shape: 'backlog architecture: <reason>'
+        state_after_failure: the page is as it was
+    visibility: internal
+    argv:
+      - field: dir
+        positional: true
+        source: $from(seed).dir
+        optional: true
+        default: "."

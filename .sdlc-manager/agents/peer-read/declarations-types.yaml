@@ -1,0 +1,36 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-peer-read-declarations-types
+types:
+  - name: ApprovalInput
+    schema:
+      type: object
+      properties:
+        login:
+          description: Who is approving, the token's login.
+          type: string
+        request:
+          description: read_request's output.
+          type: string
+  - name: Approval
+    schema:
+      description: What release approve reports, and the comment it posts.
+      type: object
+      required: [project, issue, by, post, text]
+      properties:
+        project:
+          type: string
+        issue:
+          type: string
+        by:
+          description: Who approved.
+          type: string
+        post:
+          description: Whether to post the approval, true or false; a second approval by the same person posts nothing.
+          type: string
+        text:
+          description: The peer-read comment.
+          type: string

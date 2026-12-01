@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The corpus-view workflow (st003, ARCHITECTURE decision 17, eng06): a
+# model-free machine of one word, which a word runs from its shell.
+kind: agent-profile
+schema_version: 1
+name: corpus-view
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

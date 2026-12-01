@@ -1,0 +1,79 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The first word of every issue word on GitHub (st008): it reads the run's
+# request, refuses one that names no repository as owner/name or no issue
+# number, and publishes the issue's repository's owner and name apart, which
+# the GitHub rest unit's paths take as two segments. A machine labels the step
+# request, the label github.yaml's defaults read.
+#
+# The issue is its number, or project#number, the form a Closes line cites. It
+# sits in that project, else in issue_project, else in project, the repository
+# whose checkout holds its branch, which the output keeps as branch_project.
+# Every other request field passes through as it is, so a later word reads
+# the whole request from this one step.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-request
+imports:
+  - request-types.yaml
+tools:
+  - name: read_request
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def repository: test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+        (.parameters // .) as $request
+        | ($request.issue // "" | tostring) as $ref
+        | ($ref | capture("^(?<project>[^#]*)#(?<number>.*)$") // {project: "", number: $ref}) as $cite
+        | ($request.project // "" | tostring) as $branch
+        | ([$cite.project, ($request.issue_project // "" | tostring), $branch] | map(select(. != "")) | first // "") as $project
+        | if ($branch | repository | not) then
+            refuse("the request names no repository as owner/name: project is \($branch | @json)")
+          elif ($project | repository | not) then
+            refuse("the issue's repository is not owner/name: \($project | @json)")
+          elif ($cite.number | test("^[1-9][0-9]*$") | not) then
+            refuse("the request names no issue number: issue is \($ref | @json)")
+          else
+            $request + {
+              project: $project, owner: ($project | split("/")[0]), name: ($project | split("/")[1]),
+              issue: $cite.number, branch_project: $branch
+            }
+          end
+    stdin_source: $from(seed).$
+    visibility: internal
+    category: word
+    description: Read the run's request, refusing one that names no repository or no issue.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-request-types.IssueRequest>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: The repository as project, owner, and name, and the issue's number.
+    side_effects:
+      - kind: none
+        target: request
+        description: Reads the run's request; nothing is written.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: RequestRefused
+        condition: the request names no repository as owner/name, or no issue number
+        message_shape: 'the request names no <what>: <field> is <value>'
+        state_after_failure: nothing was read or written
+      - signal: CommandError
+        condition: jq cannot start, or the request is not a JSON object
+        message_shape: 'read_request: <error>'
+        state_after_failure: nothing was read or written

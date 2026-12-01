@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The clean-up workflow as a declarative-agents profile (GH-2796, design.md
+# D14): a model-free machine of git words, value predicates, and a report,
+# which a skill runs with the agent and the stock agent-kernel runs with no
+# sdlc-manager binary (st009 R1.4).
+kind: agent-profile
+schema_version: 1
+name: clean-up
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

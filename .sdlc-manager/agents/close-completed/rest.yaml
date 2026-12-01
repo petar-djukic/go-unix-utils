@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The close-completed machine's GitHub client: the unit, the comment it posts
+# the text completed_note composes from the request's reason.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-close-completed-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      comment_body: $from(note).text
+rest: {}

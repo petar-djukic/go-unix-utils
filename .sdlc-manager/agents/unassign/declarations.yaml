@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The unassign machine's words (st008, GH-7): the request, the caller and the
+# issue from the GitHub rest unit, the assignees' logins from issue-facts.yaml, the two value
+# predicates its refusal and its no-op are, and clear_assignees. No word is
+# an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-unassign-declarations
+imports:
+  - ../../units/predicate-types.yaml
+  - ../../units/issue-facts.yaml
+  - ../../units/request.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: unassign_nobody
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the issue has no assignee, so there is nothing to give back.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NobodyAssigned, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: SomeoneAssigned, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(issue).mapped.assignees
+      op: empty
+      operand_type: string
+      satisfied: NobodyAssigned
+      unsatisfied: SomeoneAssigned
+  - name: unassign_yours
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the caller is the issue's only assignee, the one person who gives it back.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: AssignedToYou, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: AssignedToOthers, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(logins).logins
+      op: eq
+      right: $from(me).mapped.login
+      operand_type: string
+      satisfied: AssignedToYou
+      unsatisfied: AssignedToOthers

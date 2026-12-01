@@ -1,0 +1,322 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The claim word's tools (st009 R1.1; srd013 R7.1, srd041 R9.1): the request,
+# with the project the checkout's origin names when it names none; the issue
+# and the caller, read by the GitHub rest unit; the facts its refusals read;
+# and the refusals themselves, each a value predicate claim-machine.yaml
+# routes to Refused. The assignment is github_set_assignee and the branch
+# pop_branch, both st008's. A profile that composes the claim imports this
+# file beside request-types.yaml, issue-facts.yaml, and github-words.yaml.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-claim
+imports:
+  - claim-types.yaml
+  - predicate-types.yaml
+  - request-types.yaml
+tools:
+  - name: claim_origin
+    type: exec
+    binary: git
+    args: [remote, get-url, origin]
+    visibility: internal
+    category: word
+    description: The run's checkout's origin, which names the project when the request names none.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: OriginRead, message: builtin.Message<builtin.Text>}
+        - {signal: NoOrigin, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: OriginRead}
+      - {exit: [2, 128], signal: NoOrigin}
+      - {default: CommandError}
+    output:
+      description: The origin's URL, as git prints it.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads the checkout's remote.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: NoOrigin, condition: 'the run is in no git checkout, or one with no origin', message_shape: '<git''s output>', state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: git cannot start, message_shape: 'claim_origin: <error>', state_after_failure: nothing was read or written}
+
+  - name: claim_request
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def repository: test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+        def strip: gsub("^\\s+|\\s+$"; "");
+        # The request's fields come at its top level, as the positions hold
+        # them, or under parameters, the shape issue-file, issue-lint, and
+        # admit take, read from the whole request on stdin (GH-310). A
+        # parameters that is no object, or names none of the fields, is
+        # refused naming the shape, never read as a request naming nothing.
+        ["project", "issue", "issue_project", "branch"] as $fields
+        | (.parameters // null) as $parameters
+        | if $parameters != null and ($parameters | type) != "object" then
+            refuse("pop reads project, issue, issue_project, and branch at the request's top level or under parameters, an object: parameters is \($parameters | @json)")
+          else . end
+        | ($parameters // {}) as $parameters
+        | ($ARGS.positional | map(strip)) as [$url, $top_project, $top_ref, $top_issue_project, $top_branch]
+        | if ($parameters | length) > 0 and ([$top_project, $top_ref, $top_issue_project, $top_branch] | all(. == ""))
+             and ($parameters | keys | any(. as $k | $fields | index($k)) | not) then
+            refuse("pop reads project, issue, issue_project, and branch at the request's top level or under parameters, and the request names none of them: parameters names \($parameters | keys | join(", "))")
+          else . end
+        | def field($top; $name): if $top != "" then $top else ($parameters[$name] // "" | tostring | strip) end;
+        field($top_project; "project") as $named_project
+        | field($top_ref; "issue") as $ref
+        | field($top_issue_project; "issue_project") as $issue_project
+        | field($top_branch; "branch") as $named_branch
+        | ($url | capture("^(https?://[^/]+/|ssh://[^/]+/|[^@/]+@[^:]+:)(?<p>[^/]+/[^/]+?)(\\.git)?/?$").p // "") as $origin
+        | (if $named_project == "" then $origin else $named_project end) as $branch
+        | ($ref | capture("^(?<project>[^#]*)#(?<number>.*)$") // {project: "", number: $ref}) as $cite
+        | ([$cite.project, $issue_project, $branch] | map(select(. != "")) | first // "") as $project
+        | if ($branch | repository | not) then
+            refuse("pop needs the project as owner/name, or a checkout whose origin names one: project is \($branch | @json)")
+          elif ($project | repository | not) then
+            refuse("the issue's repository is not owner/name: \($project | @json)")
+          elif $cite.number != "" and ($cite.number | test("^[1-9][0-9]*$") | not) then
+            refuse("the request names no issue number: issue is \($ref | @json)")
+          else {
+            project: $project, owner: ($project | split("/")[0]), name: ($project | split("/")[1]),
+            issue: $cite.number, branch_project: $branch,
+            issue_project: (if $project == $branch then "" else $project end),
+            branch: $named_branch,
+            named: ($cite.number != "" | tostring)
+          } end
+      - --args
+    # The request's top-level fields, each optional; a space stands for one
+    # the request leaves out, so the positions hold. The whole request comes
+    # on stdin, for the fields under parameters (GH-310).
+    stdin_source: $from(seed).$
+    argv:
+      - {field: origin, positional: true, position: 1, source: $from(origin).$, optional: true, default: " "}
+      - {field: project, positional: true, position: 2, source: $from(seed).project, optional: true, default: " "}
+      - {field: issue, positional: true, position: 3, source: $from(seed).issue, optional: true, default: " "}
+      - {field: issue_project, positional: true, position: 4, source: $from(seed).issue_project, optional: true, default: " "}
+      - {field: branch, positional: true, position: 5, source: $from(seed).branch, optional: true, default: " "}
+    visibility: internal
+    category: word
+    description: Read the pop's request, at its top level or under parameters (GH-310), the project the checkout's origin names when it names none, refusing a project or issue that is not one, and a parameters it cannot read; an issue the request does not name leaves named false.
+    signature:
+      input: builtin.Message<sdlc-manager-claim-types.RequestInput>
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-request-types.IssueRequest>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: The issue's repository as project, owner, and name; its number; the branch's repository; and whether an issue is named.
+    side_effects:
+      - {kind: none, target: request, description: Reads the run's request; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: RequestRefused, condition: 'the request names no project and the checkout''s origin names none, the issue is not a number, or its parameters is no object or names none of pop''s fields', message_shape: <the reason>, state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: 'jq cannot start, or the request is not a JSON object', message_shape: 'claim_request: <error>', state_after_failure: nothing was read or written}
+
+  - name: claim_issue_named
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the request names an issue; with none, the pop takes nothing and lists what can be taken.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: IssueNamed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoIssueNamed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(request).named
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: IssueNamed
+      unsatisfied: NoIssueNamed
+
+  - name: claim_takeable
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        issues=$(gh issue list --repo "$1" --state open --limit 200 --json number,title,assignees,labels) || exit 1
+        printf '%s' "$issues" | jq -r --arg p "$1" --arg me "$2" '
+          [.[] | ([.labels[].name]) as $labels
+             | select($labels | any(. == "type::tracking") | not)
+             | select((.assignees | length) == 0 or ([.assignees[].login] | any(. == $me)))
+             | select(($labels | any(. == "plane::data")) and ($labels | any(. == "needs-triage")) | not)]
+          | sort_by(.number)
+          | if length == 0 then "no issue named, and none can be taken in \($p): nothing is open and free"
+            else "no issue named; choose one in \($p) and pop it with the issue request parameter:" + (map("\n  #\(.number)  \(.title)") | join(""))
+            end'
+      - claim_takeable
+    argv:
+      - {field: project, positional: true, position: 1, source: $from(request).project}
+      - {field: me, positional: true, position: 2, source: $from(caller).mapped.login}
+    visibility: internal
+    category: boundary
+    description: 'What the caller could pop now, for a pop that names no issue: the open issues that are not tracking issues, unassigned or already theirs, and not a data issue admission refused.'
+    signature:
+      input: builtin.Message<sdlc-manager-claim-types.TakeableInput>
+      emits:
+        - {signal: ChoicesListed, message: builtin.Message<builtin.Text>}
+        - {signal: ChoicesUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ChoicesListed}
+      - {exit: 1, signal: ChoicesUnread}
+      - {default: CommandError}
+    output:
+      description: The issues the caller can take, one a line, as the run's reason; it takes none of them.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: Lists the open issues.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ChoicesUnread, condition: 'gh cannot list the repository''s issues', message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'claim_takeable: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: claim_facts
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $triage
+        | $ARGS.positional[1] as $me
+        | "\($ARGS.positional[2])#\(.body.number)" as $cite
+        | [.body.assignees[]?.login] as $assignees
+        | [.body.labels[]? | if type == "object" then .name else . end] as $labels
+        | [$assignees[] | select(. != $me)] as $others
+        | ($labels | any(. == "type::tracking")) as $tracking
+        # Admission's verdict is the triage label it sets on an issue it
+        # does not admit (srd013 R1.2): only a data issue carrying it is
+        # refused; pop leaves any other plane to its owner (srd013 R7.1).
+        | (($labels | any(. == "plane::data")) and ($labels | any(. == $triage))) as $unadmitted
+        | {
+            me: $me,
+            tracking: ($tracking | tostring),
+            others: ($others | join(",")),
+            admitted: ($unadmitted | not | tostring),
+            mine: ($assignees | any(. == $me) | tostring),
+            why: (if $tracking then "\($cite) is a tracking issue, which lists or mirrors work and is never popped; pop the issues that do the work"
+                  elif ($others | length) > 0 then "\($cite) is assigned to \($others | join(", ")); only that person pops it"
+                  elif $unadmitted then "\($cite) is not admitted: admission labeled it \($triage); lint it again once its reasons are met"
+                  else "" end)
+          }
+      - --args
+      # The label admission sets, the default policy's (srd013 R1.2).
+      - needs-triage
+    stdin_source: $from(issue).$
+    argv:
+      - {field: me, positional: true, position: 1, source: $from(caller).mapped.login}
+      - {field: project, positional: true, position: 2, source: $from(request).project}
+    visibility: internal
+    category: word
+    description: 'What the claim''s refusals read from the issue: whether it is a tracking issue, who else is assigned, whether admission admits it, and whether the caller already holds it.'
+    signature:
+      input: builtin.Message<sdlc-manager-claim-types.FactsInput>
+      emits:
+        - {signal: FactsRead, message: builtin.Message<sdlc-manager-claim-types.Facts>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FactsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: tracking, others, admitted, and mine, each a string a value predicate compares, and why, the refusal a person reads.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the issue and the caller.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or the issue''s output is not JSON', message_shape: 'claim_facts: <error>', state_after_failure: nothing was written}
+
+  - name: claim_not_tracking
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the issue is not a tracking issue, which lists or mirrors work and is never popped.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NotTracking, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: TrackingIssue, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).tracking
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: NotTracking
+      unsatisfied: TrackingIssue
+
+  - name: claim_nobody_else
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether no one but the caller is assigned; someone else's issue is theirs to pop (srd041 R9.1).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NobodyElse, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: AssignedElsewhere, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).others
+      op: empty
+      operand_type: string
+      satisfied: NobodyElse
+      unsatisfied: AssignedElsewhere
+
+  - name: claim_admitted
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether admission admits the issue as pop needs it, refusing a data issue admission labeled not admitted (srd013 R7.1).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Admitted, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NotAdmitted, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).admitted
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: Admitted
+      unsatisfied: NotAdmitted
+
+  - name: claim_mine
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the caller is already assigned, so the claim writes nothing.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: AlreadyMine, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NotYetMine, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).mine
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: AlreadyMine
+      unsatisfied: NotYetMine

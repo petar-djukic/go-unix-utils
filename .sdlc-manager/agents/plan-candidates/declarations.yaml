@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The plan-candidates machine's words (st015, sdlc-manager#68): the
+# planning request, the control files (control.yaml), the corpus artifact's
+# tags (release.yaml), and the ranking (plan.yaml). No word is an
+# sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-plan-candidates-declarations
+imports:
+  - ../../units/plan.yaml
+  - ../../units/control.yaml
+  - ../../units/release.yaml
+tools: []

@@ -1,0 +1,277 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The specify machine's words (st012, sdlc-manager#29). The guide and the
+# request open the conversation; the model calls issue_file, issue_lint, and
+# backlog_components. None is an sdlc-manager binary: issue_file and
+# issue_lint write the call's fields as a request, which the issue-file and
+# issue-lint profiles then run over as children on the same agent-kernel, and
+# backlog_components asks for st010's backlog-components profile the same
+# way. Each child's report is what the model reads next, as the Go words'
+# --json was.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-specify-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_guide
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # The plan-vs-architecture guide, as the release ships it beside the
+        # backlog-guide profile, then the run's request (GH-59).
+        guides=
+        for d in .sdlc-manager/agents/backlog-guide/guides plugin/agents/backlog-guide/guides; do
+          if [ -d "$d" ]; then guides=$d; break; fi
+        done
+        if [ -z "$guides" ] || [ ! -f "$guides/plan-vs-architecture.md" ]; then
+          echo "backlog guide: this checkout has no release's plan-vs-architecture guide, in .sdlc-manager/agents/backlog-guide/guides or plugin/agents/backlog-guide/guides; vendor the release"
+          exit 1
+        fi
+        request=$(cat | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+        if [ -z "$request" ]; then echo "backlog guide: the run has no request to follow the guide"; exit 1; fi
+        guide=$(sed -e 's/[[:space:]]*$//' "$guides/plan-vs-architecture.md")
+        printf 'Read the plan-vs-architecture guide below before acting: it is how this program works, and your work follows it.\n\n%s\n\n---\n\nThe request:\n\n%s\n' "$guide" "$request"
+      - backlog-guide
+    stdin_source: $from(seed).$
+    visibility: internal
+    category: boundary
+    description: Print the plan-vs-architecture guide followed by the run's request, which the model reads before it acts (GH-59).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone}
+      - {exit: 1, signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: The guide, then the request, as the model's first message.
+    side_effects:
+      - {kind: filesystem_read, target: "the release's guides", state: read_only, description: Reads the guide and the request; writes nothing.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ToolFailed, condition: "the release's guide is not vendored, or the run has no request", message_shape: 'backlog guide: <reason>', state_after_failure: nothing was read by the model}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'backlog_guide: <error>', state_after_failure: nothing ran}
+
+  - name: issue_file
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # The model's call as a request file the child word reads: each --flag
+        # value pair a field, each --path one more path.
+        f=$(mktemp)
+        fields='{}'
+        paths='[]'
+        while [ $# -gt 1 ]; do
+          case "$1" in
+            --path) paths=$(printf '%s' "$paths" | jq -c --arg v "$2" '. + [$v]') ;;
+            --*) fields=$(printf '%s' "$fields" | jq -c --arg k "$(echo "$1" | sed -e 's/^--//' -e 's/-/_/g')" --arg v "$2" '. + {($k): $v}') ;;
+          esac
+          shift 2
+        done
+        printf '%s' "$fields" | jq -c --argjson paths "$paths" 'if ($paths | length) > 0 then . + {path: $paths} else . end' > "$f"
+        jq -n -c --arg request "$f" '{request: $request}'
+      - issue-file
+    visibility: external
+    category: word
+    description: File one unassigned issue and lint it; the word sets the plane, kind, and component from the paths (srd035, srd013). Write the body to a file first and name it as body_file.
+    signature:
+      input: builtin.Message<sdlc-manager-specify-declarations-types.IssueFileInput>
+      emits:
+        - {signal: FileAsked, message: builtin.Message<sdlc-manager-specify-declarations-types.Asked>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FileAsked, parse: json}
+      - {default: CommandError}
+    output:
+      description: The request file the issue-file word runs over next.
+    side_effects:
+      - {kind: filesystem_write, target: a temporary request file, description: "Writes the call's fields as the issue-file word's request."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The request file is temporary; the system's temporary directory holds it.}
+    errors:
+      - {signal: CommandError, condition: sh or jq cannot run, message_shape: 'issue_file: <error>', state_after_failure: nothing was filed}
+    argv:
+      - {field: body_file, flag: --body-file}
+      - {field: kind, flag: --kind}
+      - {field: milestone, flag: --milestone}
+      - {field: path, flag: --path}
+      - {field: project, flag: --project}
+      - {field: system, flag: --system}
+      - {field: title, flag: --title}
+
+  - name: issue_lint
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # The model's call as a request file the child word reads: each --flag
+        # value pair a field, each --path one more path.
+        f=$(mktemp)
+        fields='{}'
+        paths='[]'
+        while [ $# -gt 1 ]; do
+          case "$1" in
+            --path) paths=$(printf '%s' "$paths" | jq -c --arg v "$2" '. + [$v]') ;;
+            --*) fields=$(printf '%s' "$fields" | jq -c --arg k "$(echo "$1" | sed -e 's/^--//' -e 's/-/_/g')" --arg v "$2" '. + {($k): $v}') ;;
+          esac
+          shift 2
+        done
+        printf '%s' "$fields" | jq -c --argjson paths "$paths" 'if ($paths | length) > 0 then . + {path: $paths} else . end' > "$f"
+        jq -n -c --arg request "$f" '{request: $request}'
+      - issue-lint
+    visibility: external
+    category: word
+    description: Put the fixed body_file on the issue, then check it against the label schema and admission policy (srd035, srd013, #149).
+    signature:
+      input: builtin.Message<sdlc-manager-specify-declarations-types.IssueLintInput>
+      emits:
+        - {signal: LintAsked, message: builtin.Message<sdlc-manager-specify-declarations-types.Asked>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: LintAsked, parse: json}
+      - {default: CommandError}
+    output:
+      description: The request file the issue-lint word runs over next.
+    side_effects:
+      - {kind: filesystem_write, target: a temporary request file, description: "Writes the call's fields as the issue-lint word's request."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The request file is temporary; the system's temporary directory holds it.}
+    errors:
+      - {signal: CommandError, condition: sh or jq cannot run, message_shape: 'issue_lint: <error>', state_after_failure: nothing was filed}
+    argv:
+      - {field: body_file, flag: --body-file}
+      - {field: control, flag: --control}
+      - {field: issue, flag: --issue}
+      - {field: project, flag: --project}
+
+  - name: file_child
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run the issue-file word over the request issue_file wrote.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The word's report, which the model reads next.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the issue-file machine, which files and lints the issue.'}
+    reversibility: {classification: irreversible, requires_confirmation: true}
+    undo: {strategy: noop, description: A filed issue stays; admission and people decide its fate.}
+    errors:
+      - {signal: ToolFailed, condition: the word refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: the tracker is as the refusal left it}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: nothing ran}
+    config:
+      profile: ../issue-file/profile.yaml
+      request_from: $from(ask).request
+
+  - name: lint_child
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run the issue-lint word over the request issue_lint wrote.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The word's report, which the model reads next.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the issue-lint machine, which labels the issue and comments on a refusal.'}
+    reversibility: {classification: irreversible, requires_confirmation: true}
+    undo: {strategy: noop, description: A filed issue stays; admission and people decide its fate.}
+    errors:
+      - {signal: ToolFailed, condition: the word refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: the tracker is as the refusal left it}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: nothing ran}
+    config:
+      profile: ../issue-lint/profile.yaml
+      request_from: $from(ask).request
+
+  - name: backlog_components
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # The model's call as a request file the child word reads: each --flag
+        # value pair a field, each --path one more path.
+        f=$(mktemp)
+        fields='{}'
+        paths='[]'
+        while [ $# -gt 1 ]; do
+          case "$1" in
+            --path) paths=$(printf '%s' "$paths" | jq -c --arg v "$2" '. + [$v]') ;;
+            --*) fields=$(printf '%s' "$fields" | jq -c --arg k "$(echo "$1" | sed -e 's/^--//' -e 's/-/_/g')" --arg v "$2" '. + {($k): $v}') ;;
+          esac
+          shift 2
+        done
+        printf '%s' "$fields" | jq -c --argjson paths "$paths" 'if ($paths | length) > 0 then . + {path: $paths} else . end' > "$f"
+        jq -n -c --arg request "$f" '{request: $request}'
+      - backlog-components
+    visibility: external
+    category: word
+    description: List the component ids docs/ARCHITECTURE declares, so planning checks a component exists before naming it (srd045 R8.6, GH-58).
+    signature:
+      input: builtin.Message<sdlc-manager-specify-declarations-types.ComponentsInput>
+      emits:
+        - {signal: ComponentsAsked, message: builtin.Message<sdlc-manager-specify-declarations-types.Asked>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ComponentsAsked, parse: json}
+      - {default: CommandError}
+    output:
+      description: The request file the backlog-components word runs over next.
+    side_effects:
+      - {kind: filesystem_write, target: a temporary request file, description: "Writes the call's fields as the backlog-components word's request."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The request file is temporary; the system's temporary directory holds it.}
+    errors:
+      - {signal: CommandError, condition: sh or jq cannot run, message_shape: 'backlog_components: <error>', state_after_failure: nothing was read}
+    argv:
+      - {field: dir, flag: --dir}
+
+  - name: components_child
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run the backlog-components word over the request backlog_components wrote.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The word's report, which the model reads next.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-components machine, which reads ARCHITECTURE and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child reads ARCHITECTURE and writes nothing to undo.}
+    errors:
+      - {signal: ToolFailed, condition: the word refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: the tracker is as the refusal left it}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: nothing ran}
+    config:
+      profile: ../backlog-components/profile.yaml
+      request_from: $from(ask).request

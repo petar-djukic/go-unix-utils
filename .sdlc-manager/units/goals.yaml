@@ -1,0 +1,772 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# goals plan and push as declarations (st015 R1.4; srd022 R2-R5; srd034
+# R3; tpm ARCHITECTURE decisions 8 and 9): the release read with yq from the
+# YAML road map, and its initiatives, the subsystem SRDs, and the epics read
+# from the system checkout at the release tag, Markdown ones through the
+# corpus unit's view (st007 R1.1); the teams' open Sprint Goals and their
+# comments read with gh; and the plan, each team's Sprint Goal, and its
+# planned event computed with jq as writes the machine applies through
+# st008's GitHub rest unit and, for a new Sprint Goal, the issue-file
+# profile. They replace internal/goals' Load, MakePlan, Render, and Push.
+#
+# A machine labels the steps request (plan_request), control
+# (read_control), sources (goals_sources), forge (goals_forge), goals
+# (goals_push), filed (the join of its writes), events (goals_events), and
+# posted (the join of the events).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-goals
+imports:
+  - plan-types.yaml
+tools:
+  - name: goals_sources
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        printf '%s' "$1" > "$work/request.json"
+        printf '%s' "$2" > "$work/control.json"
+        release=$(jq -r '.release' "$work/request.json")
+        ref=$(jq -r '.ref' "$work/request.json")
+        [ -n "$release" ] || refuse "goals needs the release, the road-map release version"
+        dir=$(jq -r '.control' "$work/control.json")
+        [ -n "$dir" ] || dir=$(pwd -P)
+        # The road map on ref, else as the checkout holds it; every other fact
+        # at the release tag, so each is the one the Cites lines pin.
+        if [ -n "$ref" ]; then
+          git -C "$dir" show "$ref:docs/road-map.yaml" > "$work/road.yaml" 2> /dev/null || refuse "$dir holds no docs/road-map.yaml at $ref"
+        else
+          [ -f "$dir/docs/road-map.yaml" ] || refuse "$dir holds no docs/road-map.yaml; convert its road map with mage convert"
+          cp "$dir/docs/road-map.yaml" "$work/road.yaml"
+        fi
+        yq -o=json -I=0 '.' "$work/road.yaml" > "$work/road.json" || refuse "docs/road-map.yaml does not parse as YAML"
+        jq -c --arg v "$release" '
+          def text: if . == null then "" else tostring end;
+          first(.releases[]? | select((.version | text) == $v)) // null
+          | if . == null then {refused: "docs/road-map.yaml names no release \($v)"}
+            else {version: $v, tag: (.release.publication.tag | text), milestone: (.release.publication.milestone | text),
+                  objectives: [(.deliverables // [])[] | tostring]}
+              | ([.objectives[] | select(contains("#") | not)] | first // null) as $bad
+              | if .tag == "" then {refused: "release \($v) has no tag; tasks pins Cites lines to it"}
+                elif (.objectives | length) == 0 then {refused: "release \($v) names no objective items"}
+                elif $bad != null then {refused: "release objective \($bad | @json) is not objNNN-name#Rn.m"}
+                else . end end' "$work/road.json" > "$work/release.json"
+        if jq -e 'has("refused")' "$work/release.json" > /dev/null; then refuse "$(jq -r '.refused' "$work/release.json")"; fi
+        tag=$(jq -r '.tag' "$work/release.json")
+        git -C "$dir" rev-parse --verify -q "$tag^{commit}" > /dev/null || refuse "the release tag $tag is not in $dir; fetch the system repository's tags"
+        # Each initiative, the subsystem SRDs, and the epics at the tag: a
+        # document is X.md, else X.yaml, never both (st007, ARCHITECTURE
+        # decision 17). When one of them is Markdown there, all are read at the
+        # tag through the corpus unit's view, the engine's format parser, which
+        # mirrors the checkout with each document's tree at its path as .yaml;
+        # else with git show, as they are.
+        jq -r '.objectives[] | split("#")[0]' "$work/release.json" | awk '!seen[$0]++' > "$work/docs"
+        : > "$work/stems"
+        : > "$work/found.tsv"
+        while IFS= read -r doc; do
+          case "$doc" in obj*) stem=docs/specs/objectives/$doc ;; *) stem=docs/specs/initiatives/$doc ;; esac
+          if git -C "$dir" cat-file -e "$tag:$stem.md" 2> /dev/null; then path=$stem.md
+          elif git -C "$dir" cat-file -e "$tag:$stem.yaml" 2> /dev/null; then path=$stem.yaml
+          else refuse "$stem.yaml at $tag: not found"; fi
+          printf '%s\t%s\t%s\n' "$doc" "$stem" "$path" >> "$work/found.tsv"
+          printf '%s\n' "$stem" >> "$work/stems"
+        done < "$work/docs"
+        git -C "$dir" ls-tree --name-only "$tag" docs/specs/software-requirements/ 2> /dev/null | LC_ALL=C sort > "$work/srds" || true
+        git -C "$dir" ls-tree --name-only "$tag" docs/specs/epics/ 2> /dev/null | LC_ALL=C sort > "$work/epics" || true
+        at=
+        if cut -f3 "$work/found.tsv" | grep -q '[.]md$' || grep -q '/srd[^/]*[.]md$' "$work/srds" || grep -q '/ep[0-9][^/]*[.]md$' "$work/epics"; then
+          agents=$(printenv SDLC_MANAGER_AGENTS || true)
+          if [ -z "$agents" ]; then
+            for d in "$(pwd -P)/.sdlc-manager/agents" "$(pwd -P)/plugin/agents" "$dir/.sdlc-manager/agents"; do
+              if [ -f "$d/corpus-view/profile.yaml" ]; then agents=$d; break; fi
+            done
+          fi
+          [ -n "$agents" ] && [ -f "$agents/corpus-view/profile.yaml" ] || refuse "$dir holds Markdown at $tag, and no corpus-view profile is vendored here to read it; take the release that reads Markdown with the upgrade"
+          command -v agent-kernel > /dev/null || refuse "$dir holds Markdown at $tag, and agent-kernel is not on PATH to read it"
+          printf '%s\n' docs/specs/software-requirements docs/specs/epics >> "$work/stems"
+          jq -R . "$work/stems" | jq -s -c --arg dir "$(cd "$dir" && pwd -P)" --arg ref "$tag" --arg out "$work/view" --arg agents "$agents" \
+            '{dir: $dir, ref: $ref, paths: ., out: $out, profiles: $agents}' > "$work/view.json"
+          if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$(pwd -P)" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err"; then
+            refuse "$dir does not read at $tag: $(jq -r '.refused // [] | join("; ")' "$work/view.out" 2> /dev/null || head -c 400 "$work/view.out")"
+          fi
+          at=$work/view
+        fi
+        # show prints a document at the tag: its tree in the view, else its
+        # YAML as git holds it.
+        show() {
+          if [ -n "$at" ]; then cat "$at/$(printf '%s' "$1" | sed -E 's/[.](md|yaml)$//').yaml"; else git -C "$dir" show "$tag:$1"; fi
+        }
+        : > "$work/documents.ndjson"
+        while IFS="$(printf '\t')" read -r doc stem path; do
+          show "$path" > "$work/doc.yaml" 2> /dev/null || refuse "$path at $tag: not found"
+          yq -o=json -I=0 '.' "$work/doc.yaml" > "$work/doc.json" || refuse "$path at $tag does not parse as YAML"
+          status=$(jq -r '.status // ""' "$work/doc.json")
+          [ "$status" = agreed ] || refuse "$path at $tag has status $status; only an agreed document is pushed (srd034 R1.3)"
+          jq -c --arg id "$doc" --arg path "$path" '{id: $id, path: $path, data: .}' "$work/doc.json" >> "$work/documents.ndjson"
+        done < "$work/found.tsv"
+        : > "$work/subsystems.ndjson"
+        while IFS= read -r p; do
+          case "$p" in */srd*.yaml | */srd*.md) ;; *) continue ;; esac
+          show "$p" | yq -o=json -I=0 '{"id": (.id // ""), "owner": (.context.owner // ""), "scrum": (.context.scrum_repository // ""), "initiative": (.context.initiative // ""), "components": [(.implementation_targets // [])[] | {"name": (.name // ""), "repository": (.repository // ""), "path": (.path // "")}]}' >> "$work/subsystems.ndjson" 2> /dev/null || true
+        done < "$work/srds"
+        # An epic's architecture is a list, whose items yq tests by their tag,
+        # as jq's type names none of yq's.
+        : > "$work/epics.ndjson"
+        while IFS= read -r p; do
+          case "$p" in */ep[0-9]*.yaml | */ep[0-9]*.md) ;; *) continue ;; esac
+          show "$p" | yq -o=json -I=0 '{"id": (.id // ""), "status": (.status // ""), "parent": (.context.parent // "" | tostring), "cites": [(.context.cites // [])[] | tostring], "architecture": ((.context.architecture // []) | if tag == "!!seq" then map(tostring) else [tostring] end)}' >> "$work/epics.ndjson" 2> /dev/null || true
+        done < "$work/epics"
+        system=$(jq -r 'if .system != "" then .system else "" end' "$work/request.json")
+        [ -n "$system" ] || system=$(jq -r '.system' "$work/control.json")
+        web=$(jq -r '.web_base' "$work/request.json")
+        if [ -z "$web" ]; then
+          origin=$(git config --get remote.origin.url 2> /dev/null || true)
+          web=$(printf '%s' "$origin" | jq -Rr '
+            if startswith("https://") then ltrimstr("https://") | split("/")[0] | split("@") | last | "https://" + .
+            elif startswith("ssh://") then ltrimstr("ssh://") | split("/")[0] | split("@") | last | split(":")[0] | "https://" + .
+            elif test("^[^/@]+@[^/:]+:.+") then sub("^[^@]+@"; "") | split(":")[0] | "https://" + .
+            else "" end')
+        fi
+        [ -n "$web" ] || refuse "no web base for citations: set web_base to the web root repositories are cited under, or run from a checkout whose origin is an https or ssh URL"
+        echo "$system" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || refuse "goals needs the system repository as owner/name, not \"$system\": name it as system, or run beside a system checkout whose origin names it"
+        jq -n -c --arg dir "$dir" --arg system "$system" --arg web "$(echo "$web" | sed 's|/*$||')" --slurpfile release "$work/release.json" \
+          --slurpfile documents "$work/documents.ndjson" --slurpfile subsystems "$work/subsystems.ndjson" --slurpfile epics "$work/epics.ndjson" \
+          --slurpfile control "$work/control.json" '
+          {dir: $dir, system: $system, web_base: $web, release: $release[0],
+           documents: ($documents | map({key: .id, value: {path, data}}) | from_entries),
+           subsystems: [$subsystems[] | select(.owner != "" and (.components | length) > 0)],
+           epics: [$epics[] | select(.status == "agreed")],
+           control: ($control[0].control // ""), ref: ($control[0].ref // "")}'
+      - goals-sources
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: control, positional: true, position: 2, source: $from(control).$}
+    visibility: internal
+    category: word
+    description: Read the release from the system checkout's road map with yq, and its initiatives, the subsystem SRDs, and the agreed epics at the release tag, in Markdown through the corpus unit's view or in YAML with git and yq (srd034 R3.1, st007 R1.1), refusing a release with no tag or items, a document not agreed there, held in both forms, or that does not parse.
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.PushPlanInput>
+      emits:
+        - {signal: SourcesRead, message: builtin.Message<builtin.Object>}
+        - {signal: SourcesRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SourcesRead, parse: json}
+      - {exit: 1, signal: SourcesRefused}
+      - {default: CommandError}
+    output:
+      description: The system, the web base, the release, its documents at the tag, the subsystems, and the agreed epics.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads the system checkout at the release tag; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: SourcesRefused, condition: 'the release is not in the road map, has no tag or items, its tag is not in the checkout, or a document is missing, held in both forms, does not parse, or is not agreed there', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, yq, or jq cannot run', message_shape: 'goals_sources: <error>', state_after_failure: nothing was written}
+
+  - name: goals_forge
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        plan=$1
+        [ "$plan" = "-" ] && plan=
+        cat > "$work/sources.json"
+        echo '{"objectives": []}' > "$work/plan.json"
+        if [ -n "$plan" ]; then
+          [ -f "$plan" ] || refuse "the plan $plan is not there; write goals plan's JSON to it"
+          jq -e 'type == "object"' "$plan" > /dev/null 2>&1 || refuse "$plan: the plan is not a JSON object"
+          cp "$plan" "$work/plan.json"
+        fi
+        # Every repository a subsystem SRD declares, and each the confirmed
+        # plan names, with its open management issues; none for one GitHub
+        # cannot read.
+        jq -r --slurpfile plan "$work/plan.json" '
+          def project_path:
+            sub("/$"; "") | sub("\\.git$"; "")
+            | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+              elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+              else . end
+            | gsub("^/+|/+$"; "");
+          [.subsystems[] | ((if .scrum != "" then [.scrum] else [] end) + [.components[].repository])[] | project_path]
+          + [$plan[0].objectives[]? | .repository // "" | tostring]
+          | map(select(test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))) | reduce .[] as $r ([]; if index([$r]) then . else . + [$r] end) | .[]' \
+          "$work/sources.json" > "$work/repos"
+        release=$(jq -r '.release.version' "$work/sources.json")
+        : > "$work/repos.ndjson"
+        : > "$work/comments.ndjson"
+        while IFS= read -r repo; do
+          if gh api --paginate "repos/$repo/issues?state=open&labels=plane::management&per_page=100" \
+              --jq '.[] | select(.pull_request | not) | {number, body: (.body // ""), html_url, labels: [(.labels // [])[] | .name]} | tojson' > "$work/issues" 2> /dev/null; then
+            # GitHub's label-filtered listing can still name an issue closed
+            # seconds before (#142), so a listed Sprint Goal or objective
+            # issue carries a requirement only while its own read says open.
+            : > "$work/open"
+            while IFS= read -r issue; do
+              if printf '%s\n' "$issue" | jq -e '.body | contains("<!-- sdlc-manager goals sprint-goal ") or contains("<!-- sdlc-manager goals objective=")' > /dev/null; then
+                n=$(printf '%s\n' "$issue" | jq -r '.number')
+                state=$(gh api "repos/$repo/issues/$n" --jq '.state' 2> "$work/err") \
+                  || refuse "the state of $repo#$n could not be read: $(cat "$work/err")"
+                [ "$state" = open ] || continue
+              fi
+              printf '%s\n' "$issue" >> "$work/open"
+            done < "$work/issues"
+            mv "$work/open" "$work/issues"
+            jq -c -s --arg repo "$repo" '{key: $repo, value: {found: true, issues: .}}' "$work/issues" >> "$work/repos.ndjson"
+            # The comments of this release's Sprint Goals, so its event is posted once.
+            jq -r --arg r "$release" 'select(.body | contains("<!-- sdlc-manager goals sprint-goal release=" + $r + " ")) | .number' "$work/issues" > "$work/goals"
+            while IFS= read -r n; do
+              gh api --paginate "repos/$repo/issues/$n/comments?per_page=100" --jq '.[] | .body // "" | tojson' > "$work/comments" 2> "$work/err" \
+                || refuse "the comments of $repo#$n could not be read: $(cat "$work/err")"
+              jq -c -s --arg k "$repo#$n" '{key: $k, value: .}' "$work/comments" >> "$work/comments.ndjson"
+            done < "$work/goals"
+          else
+            jq -n -c --arg repo "$repo" '{key: $repo, value: {found: false, issues: []}}' >> "$work/repos.ndjson"
+          fi
+        done < "$work/repos"
+        # The release's milestone in the system's repository, whose due date
+        # dates a Sprint Goal whose outcomes have none.
+        system=$(jq -r '.system' "$work/sources.json")
+        milestone=$(jq -r '.release.milestone' "$work/sources.json")
+        due=
+        if [ -n "$milestone" ] && gh api --paginate "repos/$system/milestones?state=all&per_page=100" --jq '.[] | {title, due_on} | tojson' > "$work/milestones" 2> /dev/null; then
+          due=$(jq -r --arg t "$milestone" 'select(.title == $t) | .due_on // "" | .[0:10]' "$work/milestones" | head -n 1)
+        fi
+        jq -n -c --arg due "$due" --slurpfile repos "$work/repos.ndjson" --slurpfile comments "$work/comments.ndjson" --slurpfile plan "$work/plan.json" '
+          {repos: ($repos | from_entries), comments: ($comments | from_entries), milestone_due: $due, plan: $plan[0]}'
+      - goals-forge
+    stdin_source: $from(sources).$
+    argv:
+      - {field: plan, positional: true, position: 1, source: $from(request).plan, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: Read from GitHub with gh each team repository's open management issues, each listed Sprint Goal's own state, the comments of the release's Sprint Goals, and the release milestone's due date, and the confirmed plan the request names.
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.GoalsForgeInput>
+      emits:
+        - {signal: ForgeRead, message: builtin.Message<builtin.Object>}
+        - {signal: ForgeRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ForgeRead, parse: json}
+      - {exit: 1, signal: ForgeRefused}
+      - {default: CommandError}
+    output:
+      description: 'repos, each found or not with its open management issues; comments, by project#number; milestone_due; and plan, the confirmed plan or none.'
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: 'Reads issues, comments, and milestones with gh; writes nothing.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ForgeRefused, condition: "the plan is not there or not JSON, or a Sprint Goal's comments cannot be read", message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot run', message_shape: 'goals_forge: <error>', state_after_failure: nothing was written}
+
+  - name: goals_plan
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        cat > "$work/sources.json"
+        printf '%s' "$1" > "$work/forge.json"
+        status=0
+        jq -n -c --slurpfile sources "$work/sources.json" --slurpfile forge "$work/forge.json" '$sources[0] as $sources | $forge[0] as $forge |
+          def text: if . == null then "" else tostring end;
+          def trim: gsub("^\\s+|\\s+$"; "");
+          def list: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
+          def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+          def project_path:
+            sub("/$"; "") | sub("\\.git$"; "")
+            | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+              elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+              else . end
+            | gsub("^/+|/+$"; "");
+          def key: ascii_downcase | trim | gsub("_"; "-");
+          def rest($m): split($m) | .[1:] | join($m);
+          def fields: split("-->")[0] | [splits("\\s+") | select(contains("=")) | {key: split("=")[0], value: (split("=")[1:] | join("="))}] | from_entries;
+          # sprintgoal.Parse: a Sprint Goal'"'"'s marker, or an objective issue'"'"'s as one.
+          def goal_ref:
+            if contains("<!-- sdlc-manager goals sprint-goal ") then
+              (rest("<!-- sdlc-manager goals sprint-goal ") | fields) as $f
+              | {release: ($f.release // ""), serves: (($f.serves // "") | if . == "" then [] else split(",") end), legacy: false}
+            elif contains("<!-- sdlc-manager goals objective=") then
+              rest("<!-- sdlc-manager goals objective=") as $r
+              | {release: (($r | split(" ")[1:] | join(" ") | fields).release // ""), serves: [$r | split(" ")[0]], legacy: true}
+            else null end;
+          def doc_of: split("#")[0] | sub("/+$"; "") | split("/") | last | sub("\\.md$"; "") | sub("\\.yaml$"; "");
+          def cited_items: [split("\n")[] | trim | select(startswith("Cites:")) | ltrimstr("Cites:") | split("|")[0] | trim | select(contains("#"))
+            | doc_of + "#" + (split("#")[1:] | join("#"))];
+          def due_line: [split("\n")[] | capture("^Due: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})$") | .d] | first // "";
+          def items_of: [(.items // [])[] | to_entries[] | {id: .key, text: (.value | text | trim)}];
+          # A criterion'"'"'s tests, each entry name (R1.1, R1.2) naming the items it proves (GH-20).
+          def criteria: [(.acceptance_criteria // [])[] | {id: (.id | text), criterion: (.criterion | text | trim), traces: (.traces | list),
+            environment: (.applicability | text | trim),
+            entries: [(.tests | list)[] | (capture("^\\s*(?<n>.*\\S)\\s*\\(\\s*(?<i>R[0-9]+(\\.[0-9]+)?(\\s*,\\s*R[0-9]+(\\.[0-9]+)?)*)\\s*\\)\\s*$")
+              | {name: .n, items: (.i | split(",") | map(trim))}) // {name: trim, items: null}]}
+            | .tests = [.entries[].name] | .attributed = [.entries[] | select(.items != null) | .name]];
+          def criteria_for($g): [criteria[] | select(any(.traces[]; startswith($g + ".")))];
+          def tests_for($items): . as $c | [$c.tests[] | . as $t | [$c.entries[] | select(.name == $t and .items != null) | .items[]] as $named
+            | select(($c.attributed | index([$t])) == null or any($named[]; . as $i | $items | index([$i]) != null))];
+          $sources as $s
+          | ($s.subsystems) as $subs
+          | def scrum_repo: if .scrum != "" then .scrum | project_path elif (.components | length) > 0 then .components[0].repository | project_path else "" end;
+            def is_system: project_path as $p | ($s.system | project_path) as $q
+              | $p == $q or ($p | split("/") | last | sub("\\.git$"; "")) == ($q | split("/") | last);
+            [$subs[] | select(any(.components[]; .repository | is_system) | not)] as $teams
+          | def component_in($subs; $repo):
+              (first($subs[] | . as $sub | .components[] | select((.repository | project_path) == $repo) | {component: ., sub: $sub}) // null)
+              // (first($subs[] | select(.scrum != "" and (.scrum | project_path) == $repo and (.components | length) > 0)
+                   | {component: {name: .components[0].name, repository: .scrum, path: "/"}, sub: .}) // null);
+            ([$teams[] | scrum_repo | select(. != "")] | uniq | map(select(. != ($s.system | project_path)))) as $team_repos
+          | def cite_url($doc; $item): $s.web_base + "/" + $s.system + "/blob/" + $s.release.tag + "/" + $s.documents[$doc].path + "#" + $item;
+          # The open Sprint Goals of other releases carry the items they cite: a
+          # slipped item a team carries on is the open goal'"'"'s work (srd022 R2.3).
+            (reduce ([$subs[] | ((if .scrum != "" then [.scrum] else [] end) + [.components[].repository])[] | project_path][] | . as $repo
+               | ($forge.repos[$repo].issues // [])[] | {repo: $repo, issue: .}) as $x ({};
+               ($x.issue.body | goal_ref) as $m
+               | if $m == null or $m.release == $s.release.version then .
+                 else reduce ($x.issue.body | cited_items)[] as $it (.; if has($it) then . else .[$it] = {repo: $x.repo, ref: "\($x.repo)#\($x.issue.number)"} end) end)) as $carriers
+          | def existing($repo; $key):
+              if ($forge.repos[$repo].found // false) | not then error("repository \($repo) does not exist or is not readable")
+              else [$forge.repos[$repo].issues[] | . as $i | ($i.body | goal_ref) as $m | select($m != null and $m.release == $s.release.version) | {i: $i, m: $m}] as $mine
+                | ((first($mine[] | select(.m.legacy and .m.serves[0] == $key)) // null) | if . == null then null else .i.html_url end)
+                  // ((first($mine[] | select(.m.legacy | not)) // null) | if . == null then null else .i.html_url end) end;
+            [$s.release.objectives[] | . as $id
+              | ($id | split("#")[0]) as $doc | ($id | split("#")[1:] | join("#")) as $item | ($item | split(".")) as $parts
+              | ($s.documents[$doc].data) as $d
+              | ($d.requirements[$parts[0]] // null) as $obj
+              | if ($parts | length) < 2 or $obj == null or (($obj | items_of | map(.id)) | index([$item])) == null then
+                  error("release objective \($id) names no item of \($doc)")
+                else . end
+              | ($doc + "#" + $parts[0]) as $key
+              # delivered_by names a team, by whichever of its repositories, or the
+              # system'"'"'s own component (GH-2738); else the agreed epics under the item
+              # name components the teams own (srd022 R2.4, GH-2726, GH-2772).
+              | (first(($obj.applicability.delivered_by | list)[] | capture("^[A-Za-z][A-Za-z0-9+.-]*://[^/]+/(?<o>[^/]+)/(?<r>[^/]+)/blob/") | .o + "/" + .r
+                  | . as $project | (component_in($teams; $project) | if . != null then .sub | scrum_repo else null end)
+                    // (component_in($subs; $project) | if . != null then .component.repository | project_path else null end)
+                  | select(. != null)) // "") as $delivered
+              | (if $delivered != "" then [{repo: $delivered, reason: ""}]
+                 else (reduce ($s.epics[] | select((.parent | doc_of) == $doc and any(.cites[]; doc_of == $doc and (split("#")[1:] | join("#")) == $item))) as $e ([];
+                        reduce ($e.architecture[] | if contains("://") and contains("#") then split("#")[1:] | join("#") else . end) as $name (.;
+                          (first($teams[] | select(any(.components[]; (.name | key) == ($name | key))))) as $sub
+                          | if $sub == null then .
+                            else ($sub | scrum_repo) as $repo | (first($sub.components[] | select((.name | key) == ($name | key))).name) as $cname
+                              | (map(.repo) | index([$repo])) as $j
+                              | (if $j == null then . + [{repo: $repo, sub: $sub.id, why: []}] else . end) as $acc
+                              | ($acc | map(.repo) | index([$repo])) as $k
+                              | ("\($e.id) names \($cname)") as $why
+                              | if ($acc[$k].why | index([$why])) then $acc else $acc | .[$k].why += [$why] end end))
+                      | map({repo, reason: "the item'"'"'s agreed epics name components \(.sub) lists: \(.why | join("; "))"})) as $area
+                   | if ($area | length) > 0 then $area else [{repo: "", reason: ""}] end end) as $routes
+              | (if $carriers[$id] != null then [{repo: $carriers[$id].repo, reason: "", carried: $carriers[$id].ref}] else $routes end)[] as $r
+              | ([($d | criteria_for($parts[0]))[] | select((.traces | index([$item])) != null and .environment != "")] | first | .environment // null) as $traced
+              | ($d | criteria_for($parts[0]) | first | .environment // "") as $first
+              | (if $r.repo != "" then {repo: $r.repo, reason: $r.reason}
+                 elif ($team_repos | length) == 1 then {repo: $team_repos[0], reason: "the only team repository a subsystem SRD declares; the outcome'"'"'s delivered_by names none"}
+                 else {repo: "", reason: "the outcome'"'"'s delivered_by names no repository a subsystem SRD declares, and no agreed epic under the item names a component a team owns; choose one of the candidates, or name it in the initiative'"'"'s delivered_by"} end) as $pick
+              | ({key: $key, document: $doc, group: $parts[0], title: ($obj.title | text), items: [$item], due: ($obj.applicability.due | text),
+                  repository: $pick.repo, environment: ($traced // (if $first != "" then $first else "dev" end)),
+                  candidates: (if $pick.repo != "" and ($team_repos | index([$pick.repo])) == null then $team_repos + [$pick.repo]
+                               elif ($team_repos | length) == 0 then null else $team_repos end)}
+                 + (if $pick.reason != "" then {repository_reason: $pick.reason} else {} end)
+                 + (if $pick.repo != "" then (existing($pick.repo; $key) | if . != null then {existing: .} else {} end) else {} end)
+                 + (if $r.carried != null then {carried: $r.carried} else {} end))
+            ] as $objectives
+          | {system: $s.system, release: $s.release.version, tag: $s.release.tag}
+            + (if $s.release.milestone != "" then {milestone: $s.release.milestone} else {} end)
+            + {objectives: $objectives,
+               pushes: "goals push files one Sprint Goal per repository, serving every entry confirmed for it: set each entry'"'"'s repository, and entries for the same team join one Sprint Goal; do not merge entries by hand"}' > "$work/out.json" 2> "$work/err" || status=$?
+        if [ "$status" -ne 0 ]; then
+          # A refusal the computation raised with error(): its message.
+          refuse "$(sed -n 's/^jq: error (at [^)]*): //p' "$work/err" | head -n 1)"
+        fi
+        cat "$work/out.json"
+      - goals-plan
+    stdin_source: $from(sources).$
+    argv:
+      - {field: forge, positional: true, position: 1, source: $from(forge).$}
+    visibility: internal
+    category: word
+    description: Compute the release's initiative items as plan entries, one an item, each with its outcome, its recommended team repository and environment, the candidates, the Sprint Goal or objective issue already filed for it, and the open Sprint Goal of an earlier release that carries it (srd022 R2, R3.1, R3.2), as the Go word's --json printed them.
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.GoalsInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<builtin.Object>}
+        - {signal: PlanRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {exit: 1, signal: PlanRefused}
+      - {default: CommandError}
+    output:
+      description: system, release, tag, milestone, objectives, and pushes.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the sources and the forge's facts; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: PlanRefused, condition: the release or the plan names what the sources do not hold, message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh or jq cannot run', message_shape: 'goals_plan: <error>', state_after_failure: nothing was written}
+
+  - name: goals_push
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        cat > "$work/sources.json"
+        printf '%s' "$1" > "$work/forge.json"
+        status=0
+        jq -n -c --slurpfile sources "$work/sources.json" --slurpfile forge "$work/forge.json" '$sources[0] as $sources | $forge[0] as $forge | def text: if . == null then "" else tostring end;
+          def trim: gsub("^\\s+|\\s+$"; "");
+          def list: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
+          def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+          def project_path:
+            sub("/$"; "") | sub("\\.git$"; "")
+            | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+              elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+              else . end
+            | gsub("^/+|/+$"; "");
+          def key: ascii_downcase | trim | gsub("_"; "-");
+          def rest($m): split($m) | .[1:] | join($m);
+          def fields: split("-->")[0] | [splits("\\s+") | select(contains("=")) | {key: split("=")[0], value: (split("=")[1:] | join("="))}] | from_entries;
+          # sprintgoal.Parse: a Sprint Goal'"'"'s marker, or an objective issue'"'"'s as one.
+          def goal_ref:
+            if contains("<!-- sdlc-manager goals sprint-goal ") then
+              (rest("<!-- sdlc-manager goals sprint-goal ") | fields) as $f
+              | {release: ($f.release // ""), serves: (($f.serves // "") | if . == "" then [] else split(",") end), legacy: false}
+            elif contains("<!-- sdlc-manager goals objective=") then
+              rest("<!-- sdlc-manager goals objective=") as $r
+              | {release: (($r | split(" ")[1:] | join(" ") | fields).release // ""), serves: [$r | split(" ")[0]], legacy: true}
+            else null end;
+          def doc_of: split("#")[0] | sub("/+$"; "") | split("/") | last | sub("\\.md$"; "") | sub("\\.yaml$"; "");
+          def cited_items: [split("\n")[] | trim | select(startswith("Cites:")) | ltrimstr("Cites:") | split("|")[0] | trim | select(contains("#"))
+            | doc_of + "#" + (split("#")[1:] | join("#"))];
+          def due_line: [split("\n")[] | capture("^Due: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})$") | .d] | first // "";
+          def items_of: [(.items // [])[] | to_entries[] | {id: .key, text: (.value | text | trim)}];
+          # A criterion'"'"'s tests, each entry name (R1.1, R1.2) naming the items it proves (GH-20).
+          def criteria: [(.acceptance_criteria // [])[] | {id: (.id | text), criterion: (.criterion | text | trim), traces: (.traces | list),
+            environment: (.applicability | text | trim),
+            entries: [(.tests | list)[] | (capture("^\\s*(?<n>.*\\S)\\s*\\(\\s*(?<i>R[0-9]+(\\.[0-9]+)?(\\s*,\\s*R[0-9]+(\\.[0-9]+)?)*)\\s*\\)\\s*$")
+              | {name: .n, items: (.i | split(",") | map(trim))}) // {name: trim, items: null}]}
+            | .tests = [.entries[].name] | .attributed = [.entries[] | select(.items != null) | .name]];
+          def criteria_for($g): [criteria[] | select(any(.traces[]; startswith($g + ".")))];
+          def tests_for($items): . as $c | [$c.tests[] | . as $t | [$c.entries[] | select(.name == $t and .items != null) | .items[]] as $named
+            | select(($c.attributed | index([$t])) == null or any($named[]; . as $i | $items | index([$i]) != null))];
+          $sources as $s
+          | ($s.subsystems) as $subs
+          | def scrum_repo: if .scrum != "" then .scrum | project_path elif (.components | length) > 0 then .components[0].repository | project_path else "" end;
+            def is_system: project_path as $p | ($s.system | project_path) as $q
+              | $p == $q or ($p | split("/") | last | sub("\\.git$"; "")) == ($q | split("/") | last);
+            [$subs[] | select(any(.components[]; .repository | is_system) | not)] as $teams
+          | def component_in($subs; $repo):
+              (first($subs[] | . as $sub | .components[] | select((.repository | project_path) == $repo) | {component: ., sub: $sub}) // null)
+              // (first($subs[] | select(.scrum != "" and (.scrum | project_path) == $repo and (.components | length) > 0)
+                   | {component: {name: .components[0].name, repository: .scrum, path: "/"}, sub: .}) // null);
+            ([$teams[] | scrum_repo | select(. != "")] | uniq | map(select(. != ($s.system | project_path)))) as $team_repos
+          | def cite_url($doc; $item): $s.web_base + "/" + $s.system + "/blob/" + $s.release.tag + "/" + $s.documents[$doc].path + "#" + $item;
+          def pinned_error:
+            (capture("^[A-Za-z][A-Za-z0-9+.-]*://[^/]+/(?<project>[^/]+/[^/]+)/blob/(?<rest>[^#]*)(#(?<anchor>.*))?$") // null) as $u
+            | if $u == null then "\(@json) is not an OWNER/REPO/blob/ file URL"
+              else ($u.rest | if contains("/docs/") then split("/docs/")[0] else split("/")[0] end) as $ref
+                | if (["main", "master", "develop", "HEAD", "trunk"] | index([$ref])) != null then "\(.) is pinned to branch \($ref | @json), not a release tag"
+                  elif ($ref | test("^[0-9a-f]{7,40}$")) then "\(.) is pinned to commit \($ref | @json), not a release tag"
+                  elif ($u.anchor // "") == "" then "\(.) has no requirement or interface anchor"
+                  else null end end;
+          def render($team):
+            [$team[] | . as $o | ($s.documents[$o.document].data.requirements[$o.group]) as $g
+              | ($g.title | text | trim) as $t
+              | if ($o.items | length) < ($g | items_of | length) then $t + " (" + ($o.items | join(", ")) + ")" else $t end] as $titles
+            | ($titles | join("; ")) as $goal
+            | [$team[] | . as $o | $o.items[] | cite_url($o.document; .)] as $cites
+            | (reduce ($team[] | . as $o | ($s.documents[$o.document].data.requirements[$o.group] | items_of)[]
+                 | select(.id as $id | ($o.items | index([$id])) != null)) as $it ({n: 0, text: ""};
+                 .n += 1 | .text += "\(.n). \($it.text) (\($it.id))\n")).text as $reqs
+            | ([$team[] | . as $o | ($s.documents[$o.document].data | criteria_for($o.group))[] | . as $c
+                | [$c.traces[] | select(. as $t | ($o.items | index([$t])) != null)] as $mine
+                | select(($mine | length) > 0)
+                | (if ($mine | length) < ($c.traces | length) then
+                     {part: " [this Sprint Goal: \($mine | join(", "))]", tests: ($c | tests_for($mine) | if length > 0 then . else $c.tests end)}
+                   else {part: "", tests: $c.tests} end) as $x
+                | "- \($c.criterion)\($x.part) (test: \($x.tests | join(", ")); environment: \($c.environment))\n"] | join("")) as $acs
+            | {title: "Sprint Goal: \($goal) (release \($s.release.version))",
+               body: ("Sprint Goal for release \($s.release.version): \($goal)\n\n" + ($cites | map("Cites: \(.)\n") | join(""))
+                 + "Environment: \($team[0].environment)\n\n## Requirements\n\n" + $reqs + "\n## Acceptance Criteria\n\n" + $acs
+                 + "\n## Notes\n\n## Sprint Backlog\n\n<!-- sdlc-manager goals sprint-goal release=\($s.release.version) serves=\($team | map(.key) | join(",")) -->\n"),
+               cites: $cites};
+          # The Notes section, and all after it, the Sprint Backlog among them, are the team'"'"'s: push keeps them.
+          def keep_notes($r; $e):
+            if ($e | contains("\n## Notes\n")) and ($r | contains("\n## Notes\n")) then ($r | split("\n## Notes\n")[0]) + "\n## Notes\n" + ($e | rest("\n## Notes\n"))
+            else $r end;
+          def shared_warnings($team):
+            [$team[] | . as $o | ($s.documents[$o.document].data | criteria_for($o.group))[] | . as $c
+              | [$c.traces[] | select(. as $t | ($o.items | index([$t])) != null)] as $mine
+              | select(($mine | length) > 0 and ($mine | length) < ($c.traces | length) and ($c.tests | length) >= 2 and ($c.attributed | uniq | length) != ($c.tests | length))
+              | "\($o.document) \($c.id) is shared with another Sprint Goal and its tests name no items, so this Sprint Goal names them all; write each test as name (Rn.m) in the initiative to name only \($mine | join(", "))'"'"'s"];
+          def with_due($body; $due):
+            ($body | gsub("(?m)^Due: [0-9]{4}-[0-9]{2}-[0-9]{2}\n?"; "")) as $b
+            | if $due == "" then $b else ($b | sub("\n+$"; "")) + "\n\nDue: " + $due + "\n" end;
+          $forge.plan as $p
+          | if $p.release != $s.release.version or $p.tag != $s.release.tag then
+              error("plan is for \($p.release) at \($p.tag), the road-map has \($s.release.version) at \($s.release.tag); run goals plan again")
+            else . end
+          | $forge.milestone_due as $due
+          # The Sprint Goals still open now, as goals_forge read each one'"'"'s own
+          # state: a plan'"'"'s carrier that has closed since carries nothing (#142).
+          | [$forge.repos | to_entries[] | .key as $r | .value.issues[]? | "\($r)#\(.number)"] as $open
+          # Each entry is refused with its reasons, or joins its team'"'"'s one Sprint Goal (srd022 R4.1, R4.3, R5.1).
+          | (reduce ($p.objectives | to_entries[]) as $x ({results: [], order: [], members: {}};
+              $x.value as $o | $x.key as $i
+              | if ($o.carried // "") != "" and any($open[]; . == $o.carried) then
+                  .results[$i] = ({key: $o.key, action: "unchanged"} + (if $o.repository != "" then {project: $o.repository} else {} end)
+                    + {reasons: ["carried by the open Sprint Goal \($o.carried)"], planned_event_posted: false})
+                elif $s.documents[$o.document] == null then error("plan objective \($o.key) names a document the release does not")
+                else
+                  ((if $o.repository == "" then ["no repository confirmed"] else [] end)
+                   + (if $o.environment == "" then ["no environment confirmed"] else [] end)
+                   + [render([$o]).cites[] | pinned_error | select(. != null)]
+                   + (if $o.repository != "" and component_in($subs; $o.repository) == null then
+                        ["no subsystem SRD declares \($o.repository) at the plan tag \($p.tag); a subsystem declared after the plan was tagged needs the plan republished"] else [] end)) as $reasons
+                  | if ($reasons | length) > 0 then
+                      .results[$i] = ({key: $o.key, action: "refused"} + (if $o.repository != "" then {project: $o.repository} else {} end)
+                        + {reasons: $reasons, planned_event_posted: false})
+                    else (if .members[$o.repository] == null then .order += [$o.repository] else . end) | .members[$o.repository] += [$i] end
+                end)) as $acc
+          | reduce $acc.order[] as $repo ($acc + {ops: [], teams: []};
+              (reduce ($acc.members[$repo][] | $p.objectives[.]) as $o ([];
+                 (map(.key) | index([$o.key])) as $j
+                 | if $j == null then . + [$o] else .[$j].items = ((.[$j].items + $o.items) | uniq) end)) as $team
+              | if ($forge.repos[$repo].found // false) | not then error("repository \($repo) does not exist or is not readable") else . end
+              | [$forge.repos[$repo].issues[] | . as $i | ($i.body | goal_ref) as $m | select($m != null and $m.release == $s.release.version) | {i: $i, m: $m}] as $mine
+              | ([$mine[] | select(.m.legacy | not) | .i] | first // null) as $goal
+              | (reduce ($mine[] | select(.m.legacy)) as $l ({}; .[$l.m.serves[0]] = $l.i)) as $legacy
+              | if $goal == null and ($legacy | length) > 0 then
+                  reduce $acc.members[$repo][] as $i (.;
+                    $p.objectives[$i].key as $k
+                    | .results[$i] = ({key: $k, action: "unchanged", project: $repo}
+                        + (if $legacy[$k] != null then {iid: $legacy[$k].number, web_url: $legacy[$k].html_url} else {} end)
+                        + {planned_event_posted: false, legacy: true}))
+                else
+                  render($team) as $r
+                  | ([$team[] | .due | select(. != "")] | min // "") as $min
+                  | (if $min != "" then $min else $due end) as $issue_due
+                  | (if $goal != null then keep_notes($r.body; $goal.body) else $r.body end) as $body
+                  | ((component_in($subs; $repo) // {component: {name: ""}}).component.name) as $comp
+                  | (if $goal == null then "created" elif $goal.body == $body and ($goal.body | due_line) == $issue_due then "unchanged" else "updated" end) as $action
+                  | .teams += [{repo: $repo, members: $acc.members[$repo], cites: $r.cites, environment: $team[0].environment, warnings: shared_warnings($team),
+                                action: $action, goal: (if $goal != null then {number: $goal.number, web_url: $goal.html_url, labels: ($goal.labels // [])} else null end),
+                                op: (if $action == "unchanged" then null else (.ops | length) end)}]
+                  | if $action == "created" then
+                      .ops += [{op: "file", project: $repo, title: $r.title, text: $body,
+                                labels: (["plane::management"] + (if $comp != "" then ["component::" + $comp] else [] end) + ["op::goals"]),
+                                milestone: ($p.milestone // ""), due: $issue_due, control: $s.control, ref: $s.ref, system: $s.system}]
+                    elif $action == "updated" then
+                      ($repo | split("/")) as $or
+                      | .ops += [{op: "update", owner: $or[0], repo: $or[1], issue: ($goal.number | tostring),
+                                  issue_body: with_due($body; (if $issue_due != "" then $issue_due else ($goal.body | due_line) end))}]
+                    else . end
+                end)
+          | {results, teams, ops}' > "$work/out.json" 2> "$work/err" || status=$?
+        if [ "$status" -ne 0 ]; then
+          # A refusal the computation raised with error(): its message.
+          refuse "$(sed -n 's/^jq: error (at [^)]*): //p' "$work/err" | head -n 1)"
+        fi
+        cat "$work/out.json"
+      - goals-push
+    stdin_source: $from(sources).$
+    argv:
+      - {field: forge, positional: true, position: 1, source: $from(forge).$}
+    visibility: internal
+    category: word
+    description: 'Decide each confirmed entry (srd022 R4.1, R4.3, R5.1): refused with its reasons, carried by an earlier release''s open Sprint Goal, or joined to its team''s one Sprint Goal, rendered from the initiatives at the release tag (srd034 R3.2-R3.5) and filed through issue-file or updated with the team''s Notes and Sprint Backlog kept; the writes are its ops.'
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.GoalsInput>
+      emits:
+        - {signal: Pushed, message: builtin.Message<sdlc-manager-plan-types.PushWrites>}
+        - {signal: PushRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Pushed, parse: json}
+      - {exit: 1, signal: PushRefused}
+      - {default: CommandError}
+    output:
+      description: results, the refused and carried entries; teams, each team's Sprint Goal and its action; and ops, the writes.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads earlier steps; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: PushRefused, condition: the plan names what the sources or GitHub do not hold, message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh or jq cannot run', message_shape: 'goals_push: <error>', state_after_failure: nothing was written}
+
+  - name: goals_events
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        cat > "$work/sources.json"
+        printf '%s' "$1" > "$work/goals.json"
+        printf '%s' "$2" > "$work/filed.json"
+        printf '%s' "$3" > "$work/forge.json"
+        status=0
+        jq -n -c --slurpfile sources "$work/sources.json" --slurpfile goals "$work/goals.json" --slurpfile filed "$work/filed.json" --slurpfile forge "$work/forge.json" '$sources[0] as $sources | $goals[0] as $goals | $filed[0] as $filed | $forge[0] as $forge | def trim: gsub("^\\s+|\\s+$"; "");
+          def event: [match("<!--\\s*sdlc-manager program (event=\\S+(?:\\s+[a-z_]+=\\S+)*)\\s*-->"; "g")]
+            | if length != 1 then null
+              else .[0].captures[0].string | [splits("\\s+")]
+                | {name: (.[0] | split("=")[1:] | join("=")), keys: [.[1:][] | {k: split("=")[0], v: (split("=")[1:] | join("="))}]} end;
+          def values($k): [.keys[] | select(.k == $k) | .v] | sort;
+          def same($e; $required): . as $a | $a.name == $e.name and all($required[]; . as $k | ($a | values($k)) == ($e | values($k)));
+          $sources as $s
+          # Each team'"'"'s Sprint Goal, as filed or found, carries the planned event of the release, posted once (srd006 R8).
+          | reduce $goals.teams[] as $t ({teams: [], ops: []};
+              (if $t.op != null and $t.goal == null then ($filed.items[$t.op].result.output // "{}" | fromjson? // {}) else {} end) as $made
+              | (if $t.goal != null then $t.goal.number else ($made.iid // 0) end) as $n
+              | (if $t.goal != null then $t.goal.web_url else ($made.web_url // "") end) as $url
+              | {name: "planned", keys: ([{k: "release", v: $s.release.version}] + [$t.cites[] | {k: "requirement", v: .}] + [{k: "environment", v: $t.environment}])} as $e
+              | ("<!-- sdlc-manager program " + ((["event=" + $e.name] + [$e.keys[] | .k + "=" + .v]) | join(" ")) + " -->") as $marker
+              | (if $t.goal != null then any(($forge.comments["\($t.repo)#\($n)"] // [])[]; event as $got | $got != null and ($got | same($e; ["release", "requirement", "environment"]))) else false end) as $had
+              | ($t.repo | split("/")) as $or
+              # Admission of the goal (GH-164): the lint issue-file ran on one
+              # filed now, and the needs-triage label of one found and updated.
+              | (if $t.goal != null then
+                   (($t.goal.labels // []) | index(["needs-triage"])) as $triaged
+                   | {admitted: ($triaged == null),
+                      reasons: (if $triaged == null then [] else ["\($t.repo)#\($n) is labelled needs-triage; once its body admits, run the admit word on it"] end)}
+                 elif $n != 0 then {admitted: ($made.lint.admitted == true), reasons: ($made.lint.reasons // [])}
+                 else {admitted: false, reasons: []} end) as $verdict
+              | .teams += [$t + {iid: $n, web_url: $url, posted: (($had | not) and $n != 0), admitted: $verdict.admitted, reasons: $verdict.reasons}]
+              | if $had or $n == 0 then .
+                else .ops += [{op: "comment", owner: $or[0], repo: $or[1], issue: ($n | tostring),
+                               comment_body: ("Planned for release \($s.release.version); evidence counts in \($t.environment) for \($t.cites | length) requirement(s).\n\n" + $marker)}] end)' > "$work/out.json" 2> "$work/err" || status=$?
+        if [ "$status" -ne 0 ]; then
+          # A refusal the computation raised with error(): its message.
+          refuse "$(sed -n 's/^jq: error (at [^)]*): //p' "$work/err" | head -n 1)"
+        fi
+        cat "$work/out.json"
+      - goals-events
+    stdin_source: $from(sources).$
+    argv:
+      - {field: goals, positional: true, position: 1, source: $from(goals).$}
+      - {field: filed, positional: true, position: 2, source: $from(filed).$}
+      - {field: forge, positional: true, position: 3, source: $from(forge).$}
+    visibility: internal
+    category: word
+    description: Name the planned event each team's Sprint Goal carries for the release, its pinned items and environment, as a write unless an equal one is already posted (srd006 R7.2, R8).
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.GoalsInput>
+      emits:
+        - {signal: EventsNamed, message: builtin.Message<sdlc-manager-plan-types.PushWrites>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: EventsNamed, parse: json}
+      - {default: CommandError}
+    output:
+      description: teams, each Sprint Goal numbered with whether its event is posted; and ops, the comments.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads earlier steps; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'sh or jq cannot run', message_shape: 'goals_events: <error>', state_after_failure: nothing was written}
+
+  - name: goals_report
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        printf '%s' "$1" > "$work/goals.json"
+        printf '%s' "$2" > "$work/events.json"
+        printf '%s' "$3" > "$work/forge.json"
+        status=0
+        jq -n -c --slurpfile goals "$work/goals.json" --slurpfile events "$work/events.json" --slurpfile forge "$work/forge.json" '$goals[0] as $goals | $events[0] as $events | $forge[0].plan as $goals_plan
+          # What push reports for each entry, as the Go word'"'"'s --json printed it: one result per outcome and issue (#152).
+          | ($goals.results) as $results
+          | (reduce $events.teams[] as $t ($results;
+              reduce $t.members[] as $i (.;
+                .[$i] = ({key: $goals_plan.objectives[$i].key,
+                          # The action the push took, admitted or not (GH-168).
+                          action: $t.action,
+                          project: $t.repo}
+                  + (if $t.iid != 0 then {iid: $t.iid, admitted: ($t.admitted != false)} else {} end)
+                  + (if $t.iid != 0 and $t.admitted == false then {reasons: ($t.reasons // [])} else {} end)
+                  + (if ($t.web_url | test("://")) then {web_url: $t.web_url} else {} end)
+                  + (if ($t.warnings | length) > 0 then {warnings: $t.warnings} else {} end)
+                  + {planned_event_posted: $t.posted})))) as $all
+          | reduce ($all[] | select(. != null)) as $r ({seen: [], out: []};
+              ([$r.key, ($r.project // ""), ($r.iid // 0), $r.action, ($r.reasons // [])] | tojson) as $k
+              | if (.seen | index([$k])) != null then . else .seen += [$k] | .out += [$r] end)
+          | .out' > "$work/out.json" 2> "$work/err" || status=$?
+        if [ "$status" -ne 0 ]; then
+          # A refusal the computation raised with error(): its message.
+          refuse "$(sed -n 's/^jq: error (at [^)]*): //p' "$work/err" | head -n 1)"
+        fi
+        cat "$work/out.json"
+      - goals-report
+    argv:
+      - {field: goals, positional: true, position: 1, source: $from(goals).$}
+      - {field: events, positional: true, position: 2, source: $from(events).$}
+      - {field: forge, positional: true, position: 3, source: $from(forge).$}
+    visibility: internal
+    category: word
+    description: 'Report each outcome''s Sprint Goal, or why it was refused, as the Go word''s --json printed it: one result per outcome and issue.'
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.GoalsInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<builtin.Object>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: 'One result per outcome and issue: key, action, project, iid, web_url, reasons, warnings, planned_event_posted, and legacy.'
+    side_effects:
+      - {kind: none, target: command_state, description: Reads earlier steps; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'sh or jq cannot run', message_shape: 'goals_report: <error>', state_after_failure: nothing was written}

@@ -1,0 +1,250 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The site's views of the timeline facts as declarations (st018,
+# sdlc-manager#98; srd048 R5, R9, R10; tpm ARCHITECTURE decisions 8 and 9):
+# the gantt charts and the interactive timeline, the architecture pages, the
+# backlog, and the overview, each an exec tool over sh and jq that stages
+# its pages, rendered by the site library's views.jq, for site_publish.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-site-views
+imports:
+  - site-types.yaml
+tools:
+  - name: site_gantt
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        export LC_ALL=C
+        dir=$1 lib=$2
+        facts=$dir/site/timeline/facts.json
+        [ -f "$facts" ] || refuse "$dir holds no timeline facts; run the site's timeline word first"
+        # Each corpus tag's plan the timeline wrote beside its facts, newest
+        # first, which the page fetches when a reader compares (GH-2859).
+        : > "$work/plans"
+        for m in "$dir"/site/timeline/facts@*.json; do
+          [ -f "$m" ] || continue
+          jq -c --arg name "$(basename "$m")" '{label: (if (.as_of // "") != "" then .as_of else ($name | ltrimstr("facts@") | rtrimstr(".json")) end), file: ("../" + $name)}' "$m" >> "$work/plans" || refuse "$m does not parse as JSON"
+        done
+        jq -n -c -L "$lib" --slurpfile f "$facts" --slurpfile plans "$work/plans" --rawfile tmpl "$lib/timeline.html.tmpl" '
+          include "site"; include "pages"; include "views";
+          {pages: (gantt_pages($f[0]) + {"site/timeline/gantt/program.html": timeline_html($f[0]; ($plans | sort_by(.label) | reverse); $tmpl)})}' > "$work/pages.json"
+        stage=$(mktemp -d)
+        jq -r '.pages // {} | keys[]' "$work/pages.json" | while IFS= read -r p; do
+          mkdir -p "$stage/$(dirname "$p")"
+          jq -j --arg p "$p" '.pages[$p]' "$work/pages.json" > "$stage/$p"
+        done
+        jq -n -c --arg stage "$stage" '{stage: $stage, ops: [{folder: "timeline/gantt"}]}'
+      - site-gantt
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(site).dir}
+      - {field: lib, positional: true, position: 2, source: $from(site).lib}
+    visibility: internal
+    category: word
+    description: "Stage the gantt views (srd048 R5): the program's and each initiative's mermaid gantt charts under site/timeline/gantt/, each at most thirty tasks with the releases as milestones, and the self-contained HTML timeline, the plan now inlined and each corpus tag's plan named for the page to fetch, drawn from the timeline facts. site_publish writes them."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: Rendered, message: builtin.Message<sdlc-manager-site-types.SiteRender>}
+        - {signal: RenderRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Rendered, parse: json}
+      - {exit: 1, signal: RenderRefused}
+      - {default: CommandError}
+    output:
+      description: "The stage the pages are rendered into and how site_publish writes them."
+    side_effects:
+      - {kind: filesystem_write, target: temporary directory, description: Stages the pages in a temporary directory site_publish removes.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The stage is removed when the pages publish.}
+    errors:
+      - {signal: RenderRefused, condition: 'the reports checkout holds no timeline facts', message_shape: '<dir> holds no timeline facts; run the site''s timeline word first', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, or jq cannot run', message_shape: 'site_gantt: <error>', state_after_failure: nothing was written}
+  - name: site_architecture
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        export LC_ALL=C
+        dir=$1 lib=$2
+        facts=$dir/site/timeline/facts.json
+        [ -f "$facts" ] || refuse "$dir holds no timeline facts; run the site's timeline word first"
+        (cd "$dir/site/corpus" 2> /dev/null && find . -type f -name '*.md' | sed 's|^\./||' | sort) | jq -R -s -c 'split("\n") | map(select(. != "") | {key: ., value: true}) | from_entries' > "$work/held.json"
+        jq -n -c -L "$lib" --slurpfile f "$facts" --slurpfile held "$work/held.json" 'include "site"; include "pages"; include "views"; {pages: architecture_pages($f[0]; $held[0])}' > "$work/pages.json"
+        stage=$(mktemp -d)
+        jq -r '.pages // {} | keys[]' "$work/pages.json" | while IFS= read -r p; do
+          mkdir -p "$stage/$(dirname "$p")"
+          jq -j --arg p "$p" '.pages[$p]' "$work/pages.json" > "$stage/$p"
+        done
+        jq -n -c --arg stage "$stage" '{stage: $stage, ops: [{tree: "architecture"}]}'
+      - site-architecture
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(site).dir}
+      - {field: lib, positional: true, position: 2, source: $from(site).lib}
+    visibility: internal
+    category: word
+    description: "Stage the architecture pages (srd048 R9.1): the tree under site/architecture/, a page per subsystem with its owner, its contract, and its scrum, and a page per component with its lifecycle state, its contract, and the planning documents citing it, drawn from the timeline facts. site_publish writes them."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: Rendered, message: builtin.Message<sdlc-manager-site-types.SiteRender>}
+        - {signal: RenderRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Rendered, parse: json}
+      - {exit: 1, signal: RenderRefused}
+      - {default: CommandError}
+    output:
+      description: "The stage the pages are rendered into and how site_publish writes them."
+    side_effects:
+      - {kind: filesystem_write, target: temporary directory, description: Stages the pages in a temporary directory site_publish removes.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The stage is removed when the pages publish.}
+    errors:
+      - {signal: RenderRefused, condition: 'the reports checkout holds no timeline facts', message_shape: '<dir> holds no timeline facts; run the site''s timeline word first', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, or jq cannot run', message_shape: 'site_architecture: <error>', state_after_failure: nothing was written}
+  - name: site_backlog
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        export LC_ALL=C
+        dir=$1 lib=$2
+        facts=$dir/site/timeline/facts.json
+        [ -f "$facts" ] || refuse "$dir holds no timeline facts; run the site's timeline word first"
+        jq -n -c -L "$lib" --slurpfile f "$facts" --rawfile tmpl "$lib/backlog.html.tmpl" 'include "site"; include "pages"; include "views"; {pages: backlog_pages($f[0]; $tmpl)}' > "$work/pages.json"
+        stage=$(mktemp -d)
+        jq -r '.pages // {} | keys[]' "$work/pages.json" | while IFS= read -r p; do
+          mkdir -p "$stage/$(dirname "$p")"
+          jq -j --arg p "$p" '.pages[$p]' "$work/pages.json" > "$stage/$p"
+        done
+        jq -n -c --arg stage "$stage" '{stage: $stage, ops: [{tree: "backlog"}]}'
+      - site-backlog
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(site).dir}
+      - {field: lib, positional: true, position: 2, source: $from(site).lib}
+    visibility: internal
+    category: word
+    description: "Stage the backlog (srd048 R10): every issue the stories and epics record, open and closed, under site/backlog/, with who worked on it, its days so far or taken, its story and epic, and the filterable kanban board, drawn from the timeline facts and never the tracker. site_publish writes them."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: Rendered, message: builtin.Message<sdlc-manager-site-types.SiteRender>}
+        - {signal: RenderRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Rendered, parse: json}
+      - {exit: 1, signal: RenderRefused}
+      - {default: CommandError}
+    output:
+      description: "The stage the pages are rendered into and how site_publish writes them."
+    side_effects:
+      - {kind: filesystem_write, target: temporary directory, description: Stages the pages in a temporary directory site_publish removes.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The stage is removed when the pages publish.}
+    errors:
+      - {signal: RenderRefused, condition: 'the reports checkout holds no timeline facts', message_shape: '<dir> holds no timeline facts; run the site''s timeline word first', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, or jq cannot run', message_shape: 'site_backlog: <error>', state_after_failure: nothing was written}
+  - name: site_overview
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        export LC_ALL=C
+        dir=$1 src=$2 lib=$3
+        facts=$dir/site/timeline/facts.json
+        [ -f "$facts" ] || refuse "$dir holds no timeline facts; run the site's timeline word first"
+        top=$(cat "$src/top")
+        # The program's name, its system repository's as its origin names
+        # it, else its main checkout's folder (Repos).
+        origin=$(cat "$src/origin")
+        common=$(git -C "$top" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || echo "")
+        main=$top
+        if [ -n "$common" ] && [ "$(basename "$common")" = .git ]; then main=$(dirname "$common"); fi
+        name=$(jq -n -r -L "$lib" --arg o "$origin" --arg main "$(basename "$main")" 'include "site"; ($o | project_path) as $p | if $p == "" or ($o | startswith("/")) then $main else $p end')
+        # The vision's executive summary, its first paragraph, where the
+        # site's corpus holds the vision (GH-2837): its YAML, else its
+        # Markdown's tree as the corpus unit's view site_sources wrote reads
+        # it (st010).
+        vision=
+        tree=$top/docs/VISION.yaml
+        [ ! -f "$src/corpus/docs/VISION.yaml" ] || tree=$src/corpus/docs/VISION.yaml
+        if [ -f "$dir/site/corpus/VISION.md" ] && [ -f "$tree" ]; then
+          vision=$(yq -r '.executive_summary // ""' "$tree" 2> /dev/null | awk 'BEGIN { RS = "" } NR == 1 { print; exit }' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' || true)
+        fi
+        jq -n -c -L "$lib" --slurpfile f "$facts" --arg name "$name" --arg vision "$vision" 'include "site"; include "pages"; include "views"; {pages: {"site/overview.md": overview_page($f[0]; $name; $vision)}}' > "$work/pages.json"
+        stage=$(mktemp -d)
+        jq -r '.pages // {} | keys[]' "$work/pages.json" | while IFS= read -r p; do
+          mkdir -p "$stage/$(dirname "$p")"
+          jq -j --arg p "$p" '.pages[$p]' "$work/pages.json" > "$stage/$p"
+        done
+        jq -n -c --arg stage "$stage" '{stage: $stage, ops: [{write: "site/overview.md"}]}'
+      - site-overview
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(site).dir}
+      - {field: src, positional: true, position: 2, source: $from(sources).dir}
+      - {field: lib, positional: true, position: 3, source: $from(site).lib}
+    visibility: internal
+    category: word
+    description: "Stage the overview (GH-128): the program's home page, site/overview.md, with the vision's summary, the interactive timeline, a tile per initiative, and the releases, drawn from the timeline facts. site_publish writes it."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: Rendered, message: builtin.Message<sdlc-manager-site-types.SiteRender>}
+        - {signal: RenderRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Rendered, parse: json}
+      - {exit: 1, signal: RenderRefused}
+      - {default: CommandError}
+    output:
+      description: "The stage the pages are rendered into and how site_publish writes them."
+    side_effects:
+      - {kind: filesystem_write, target: temporary directory, description: Stages the pages in a temporary directory site_publish removes.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The stage is removed when the pages publish.}
+    errors:
+      - {signal: RenderRefused, condition: 'the reports checkout holds no timeline facts', message_shape: '<dir> holds no timeline facts; run the site''s timeline word first', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, or jq cannot run', message_shape: 'site_overview: <error>', state_after_failure: nothing was written}

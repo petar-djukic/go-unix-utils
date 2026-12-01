@@ -1,0 +1,260 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The add-worktree word's tools (st009 R1.2; srd013 R7.5): where the issue's
+# worktree goes, beside the checkout as <checkout>-<branch>, and whether one
+# is there; the branch fetched from origin; the worktree added without a
+# checkout, on the checkout's branch or a new one tracking origin's; the
+# repository's git-crypt key linked into the worktree's git dir where it has
+# one, since the checkout's smudge filters read it there; and the checkout.
+# The tools read the label branch the claim publishes, and publish place.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-add-worktree
+imports:
+  - add-worktree-types.yaml
+  - predicate-types.yaml
+tools:
+  - name: worktree_place
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        # Beside the main checkout, the one the repository's common git dir
+        # belongs to, so a pop run from the issue's worktree, as implement runs
+        # it, finds that worktree and reuses it.
+        checkout=$(git rev-parse --show-toplevel) || exit 1
+        common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+        case "$common" in */.git) checkout=$(dirname "$common") ;; esac
+        worktree=$(dirname "$checkout")/$(basename "$checkout")-$1
+        there=false
+        [ -e "$worktree" ] && there=true
+        local=false
+        git rev-parse --verify --quiet "refs/heads/$1" >/dev/null && local=true
+        jq -nc --arg checkout "$checkout" --arg worktree "$worktree" --arg there "$there" --arg local "$local" \
+          '{checkout: $checkout, worktree: $worktree, there: $there, local: $local}'
+      - worktree_place
+    argv:
+      - {field: branch, positional: true, source: $from(branch).branch}
+    visibility: internal
+    category: word
+    description: Where the issue's worktree goes, <checkout>-<branch> beside the main checkout, whether something is there, and whether the checkout has the branch.
+    signature:
+      input: builtin.Message<sdlc-manager-add-worktree-types.BranchInput>
+      emits:
+        - {signal: Placed, message: builtin.Message<sdlc-manager-add-worktree-types.Place>}
+        - {signal: NotACheckout, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Placed, parse: json}
+      - {exit: 1, signal: NotACheckout}
+      - {default: CommandError}
+    output:
+      description: checkout, worktree, there, and local.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads the checkout and the path beside it.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: NotACheckout, condition: the run is in no git checkout, message_shape: '<git''s output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'worktree_place: <error>', state_after_failure: nothing was written}
+
+  - name: worktree_absent
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether nothing is at the worktree's path yet; a worktree already there is reused.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: WorktreeAbsent, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: WorktreeThere, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(place).there
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: WorktreeAbsent
+      unsatisfied: WorktreeThere
+
+  - name: worktree_fetch
+    type: exec
+    binary: git
+    args: [fetch, -q, origin]
+    argv:
+      - {field: branch, positional: true, source: $from(branch).branch}
+    visibility: internal
+    category: boundary
+    description: Fetch the branch from origin, so the worktree checks out what the branch word opened.
+    signature:
+      input: builtin.Message<sdlc-manager-add-worktree-types.BranchInput>
+      emits:
+        - {signal: BranchFetched, message: builtin.Message<builtin.Text>}
+        - {signal: BranchUnfetched, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BranchFetched}
+      - {exit: [1, 128], signal: BranchUnfetched}
+      - {default: CommandError}
+    output:
+      description: git's output, empty on success.
+    side_effects:
+      - {kind: filesystem_write, target: git_repository, description: 'Updates the checkout''s refs from origin.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: A fetch adds origin's refs and nothing of the person's.}
+    errors:
+      - {signal: BranchUnfetched, condition: 'origin cannot be read, or has no such branch', message_shape: '<git''s output>', state_after_failure: the checkout is as it was}
+      - {signal: CommandError, condition: git cannot start, message_shape: 'worktree_fetch: <error>', state_after_failure: the checkout is as it was}
+
+  - name: worktree_local
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the checkout has the branch already, so the worktree checks it out rather than a new branch tracking origin's.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: LocalBranch, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoLocalBranch, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(place).local
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: LocalBranch
+      unsatisfied: NoLocalBranch
+
+  - name: worktree_add
+    type: exec
+    binary: git
+    args: [worktree, add, --no-checkout]
+    argv:
+      - {field: worktree, positional: true, position: 1, source: $from(place).worktree}
+      - {field: branch, positional: true, position: 2, source: $from(branch).branch}
+    visibility: internal
+    category: boundary
+    description: Add the worktree on the checkout's own branch, its files not yet checked out.
+    signature:
+      input: builtin.Message<sdlc-manager-add-worktree-types.AddInput>
+      emits:
+        - {signal: WorktreeAdded, message: builtin.Message<builtin.Text>}
+        - {signal: WorktreeUnadded, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: WorktreeAdded}
+      - {exit: [1, 128], signal: WorktreeUnadded}
+      - {default: CommandError}
+    output:
+      description: git's output.
+    side_effects:
+      - {kind: filesystem_write, target: git_repository, description: 'Registers the worktree beside the checkout.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'A worktree stays; a re-run reuses it, and clean-up removes it once merged.'}
+    errors:
+      - {signal: WorktreeUnadded, condition: 'git refuses, as when another worktree has the branch checked out', message_shape: '<git''s output>', state_after_failure: no worktree is registered}
+      - {signal: CommandError, condition: git cannot start, message_shape: 'worktree_add: <error>', state_after_failure: no worktree is registered}
+
+  - name: worktree_add_tracking
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - git worktree add --no-checkout --track -b "$2" "$1" "origin/$2"
+      - worktree_add_tracking
+    argv:
+      - {field: worktree, positional: true, position: 1, source: $from(place).worktree}
+      - {field: branch, positional: true, position: 2, source: $from(branch).branch}
+    visibility: internal
+    category: boundary
+    description: Add the worktree on a new branch tracking origin's, its files not yet checked out.
+    signature:
+      input: builtin.Message<sdlc-manager-add-worktree-types.AddInput>
+      emits:
+        - {signal: WorktreeAdded, message: builtin.Message<builtin.Text>}
+        - {signal: WorktreeUnadded, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: WorktreeAdded}
+      - {exit: [1, 128], signal: WorktreeUnadded}
+      - {default: CommandError}
+    output:
+      description: git's output.
+    side_effects:
+      - {kind: filesystem_write, target: git_repository, description: 'Creates the branch and registers the worktree beside the checkout.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'A worktree stays; a re-run reuses it, and clean-up removes it once merged.'}
+    errors:
+      - {signal: WorktreeUnadded, condition: git refuses the branch or the path, message_shape: '<git''s output>', state_after_failure: no worktree is registered}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'worktree_add_tracking: <error>', state_after_failure: no worktree is registered}
+
+  - name: worktree_key
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+        [ -d "$common/git-crypt" ] || exit 0
+        own=$(git -C "$1" rev-parse --path-format=absolute --git-dir) || exit 1
+        [ -e "$own/git-crypt" ] || ln -s "$common/git-crypt" "$own/git-crypt"
+      - worktree_key
+    argv:
+      - {field: worktree, positional: true, source: $from(place).worktree}
+    visibility: internal
+    category: boundary
+    description: Link the repository's git-crypt key into the worktree's own git dir, where the repository has one, so its checkout decrypts; a repository without one links nothing.
+    signature:
+      input: builtin.Message<sdlc-manager-add-worktree-types.WorktreeInput>
+      emits:
+        - {signal: KeyLinked, message: builtin.Message<builtin.Text>}
+        - {signal: KeyUnlinked, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: KeyLinked}
+      - {exit: 1, signal: KeyUnlinked}
+      - {default: CommandError}
+    output:
+      description: Nothing on success.
+    side_effects:
+      - {kind: filesystem_write, target: git_repository, description: 'Links the git-crypt key into the worktree''s git dir.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The link goes with the worktree.}
+    errors:
+      - {signal: KeyUnlinked, condition: 'git cannot read the worktree''s git dir, or the link cannot be made', message_shape: '<the output>', state_after_failure: the worktree is registered with no files checked out}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'worktree_key: <error>', state_after_failure: the worktree is registered with no files checked out}
+
+  - name: worktree_checkout
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - git -C "$1" checkout
+      - worktree_checkout
+    argv:
+      - {field: worktree, positional: true, source: $from(place).worktree}
+    visibility: internal
+    category: boundary
+    description: Check the worktree's files out, running the repository's smudge filters.
+    signature:
+      input: builtin.Message<sdlc-manager-add-worktree-types.WorktreeInput>
+      emits:
+        - {signal: CheckedOut, message: builtin.Message<builtin.Text>}
+        - {signal: NotCheckedOut, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: CheckedOut}
+      - {exit: [1, 128], signal: NotCheckedOut}
+      - {default: CommandError}
+    output:
+      description: git's output.
+    side_effects:
+      - {kind: filesystem_write, target: worktree, description: 'Writes the branch''s files into the worktree.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: A re-run of the checkout writes the same files.}
+    errors:
+      - {signal: NotCheckedOut, condition: 'git cannot check the files out, as when a smudge filter fails', message_shape: '<git''s output>', state_after_failure: the worktree is registered with its files partly checked out}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'worktree_checkout: <error>', state_after_failure: the worktree is as it was}

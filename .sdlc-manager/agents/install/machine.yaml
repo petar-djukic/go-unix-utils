@@ -1,0 +1,106 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: install
+purpose: |-
+  Vendor the release's declarations into the repository and install its
+  skills for the repository's agents (srd037, GH-29; st017 R1.3, R1.5).
+  Use when a repository should take the release installed on this host
+  without the rest of an upgrade.
+
+  This machine has no model state: two templates of words on the stock
+  agent-kernel (tpm ARCHITECTURE decision 8), with no sdlc-manager binary.
+  The plan finds the release - the request's release_dir, the settings'
+  source or home, else the data home's sdlc-manager, where install.sh unpacks it
+  - plans each file .sdlc-manager receives and each skill, and refuses
+  before any write. The writes vendor the release's agents, units,
+  schemas, and agent-core tools into .sdlc-manager with a manifest naming
+  the release and each file's checksum, so a vendored profile finds the
+  units it imports and the schemas the document words read with no request
+  field, and write each agent's skills, rendered from the profiles, where
+  the agent reads them, listed in the clone's .git/info/exclude so git
+  ignores them. A file a person edited is kept unless the request sets
+  force, and a rerun on an up-to-date repository changes nothing.
+configuration:
+  machine: plugin/agents/install/machine.yaml
+  tools: plugin/agents/install/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run before any write
+- A file a person edited is kept unless the request sets force
+- A rerun on an up-to-date repository changes nothing
+lifecycle: |-
+  1. Idle → Plan (Seed): the plan (install-plan-machine.yaml) reads the
+     request, finds the release, and plans the vendoring and the skills
+  2. Plan → Refused: no release, an older one, or nowhere for the skills
+  3. Plan → Apply (Planned): the writes (install-apply-machine.yaml)
+     vendor the release and install the skills
+  4. Apply → Report (Installed): install_report closes the run with
+     what changed; Report → Done
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 40
+compose:
+- template: ../../units/install-plan-machine.yaml
+  as: Plan
+  args: {next_action: install_vendor_apply, next_label: vendored}
+  enter: {from: Idle, on: Seed, action: install_request, label: install_request}
+  exit: {Planned: ApplyVendor, Refused: Refused, NotPlanned: NotPlanned, Failed: Failed}
+- template: ../../units/install-apply-machine.yaml
+  as: Apply
+  args: {next_action: install_report, next_label: report}
+  exit: {Installed: Report, NotVendored: NotVendored, SkillsNotInstalled: SkillsNotInstalled, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the request is read.
+- name: Report
+  meaning: install_report gathers what the vendoring and the skills install changed.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The release is vendored into .sdlc-manager and the skills are
+    installed; the report names each file that changed. Commit
+    .sdlc-manager with the rest; git ignores the skills.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. No release is installed, it is older than the one the
+    repository vendors, the checkout is no clone, or it names and uses no
+    agent; the reason is the signal's operand, and nothing was written.
+- name: NotPlanned
+  run_status: failed
+  meaning: |
+    Terminal. The release or the repository could not be read; nothing was
+    written.
+- name: NotVendored
+  run_status: failed
+  meaning: |
+    Terminal. A vendored file could not be written; a rerun finishes the
+    vendoring.
+- name: SkillsNotInstalled
+  run_status: failed
+  meaning: |
+    Terminal. The release is vendored, but a skill file could not be
+    written; a rerun finishes the install.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the words' refusals.
+terminal_states:
+- Done
+- Refused
+- NotPlanned
+- NotVendored
+- SkillsNotInstalled
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: Reported, trigger: The report is gathered.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

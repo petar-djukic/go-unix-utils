@@ -1,0 +1,121 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The critic's consistency_check scan, ported (st013). The script writes no
+# brace parameter expansion, since agent-kernel expands each dollar-brace
+# reference in a declaration before the shell reads it: rg's arguments are
+# the positional parameters, set in turn, and the root rg prefixes each
+# listed path with is cut off by its length in bytes.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-audit-consistency-scan
+imports:
+  - consistency-scan-types.yaml
+tools:
+  - name: jurist_consistency_scan
+    type: exec
+    binary: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        root=
+        include_glob=
+        exclude_glob=
+        source_glob=
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --path) root=$2; shift 2 ;;
+            --include-glob) include_glob=$2; shift 2 ;;
+            --exclude-glob) exclude_glob=$2; shift 2 ;;
+            --source-glob) source_glob=$2; shift 2 ;;
+            *) printf 'jurist_consistency_scan: unknown argument: %s\n' "$1" >&2; exit 2 ;;
+          esac
+        done
+        if [ -z "$root" ]; then
+          printf 'jurist_consistency_scan: --path is required\n' >&2
+          exit 2
+        fi
+        root=$(printf '%s\n' "$root" | sed 's|/$||')
+        # The bytes of "$root/", which rg prefixes each path it lists with.
+        prefix=$(printf '%s/' "$root" | wc -c | tr -d ' ')
+
+        rg_files() {
+          filtered=$1
+          set -- --files --hidden --no-ignore --sort path -0
+          if [ "$filtered" = yes ]; then
+            if [ -n "$source_glob" ]; then
+              set -- "$@" --glob "$source_glob"
+            else
+              [ -z "$include_glob" ] || set -- "$@" --glob "$include_glob"
+              [ -z "$exclude_glob" ] || set -- "$@" --glob "$exclude_glob"
+            fi
+          fi
+          if rg "$@" "$root"; then
+            return 0
+          else
+            status=$?
+            [ "$status" -eq 1 ]
+          fi
+        }
+
+        # relative <file>: file with the "$root/" rg listed it under taken off.
+        relative() {
+          case $1 in
+            "$root"/*) printf '%s' "$1" | tail -c +$((prefix + 1)) ;;
+            *) printf '%s' "$1" ;;
+          esac
+        }
+
+        rg_files no |
+          while IFS= read -r -d '' file; do
+            path64=$(relative "$file" | base64 | tr -d '\n')
+            printf 'I\t%s\n' "$path64"
+          done
+        rg_files yes |
+          while IFS= read -r -d '' file; do
+            path64=$(relative "$file" | base64 | tr -d '\n')
+            encoded=$(base64 < "$file" | tr -d '\n')
+            printf 'F\t%s\t%s\n' "$path64" "$encoded"
+          done
+      - jurist-consistency-scan
+    visibility: internal
+    signature:
+      input: builtin.Message<sdlc-manager-corpus-audit-consistency-scan-types.JuristConsistencyScanInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<sdlc-manager-corpus-audit-consistency-scan-types.JuristConsistencyScanOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.ExecResult>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Externally enumerate and load files for one consistency_check.
+    category: boundary
+    output:
+      description: Tagged base64 paths for the complete inventory and tagged base64 contents only for rg-selected files.
+      mode: structured
+    output_cap: 4194304
+    side_effects:
+      - {kind: child_process, target: bash, state: read_only}
+      - {kind: child_process, target: rg, state: read_only}
+      - {kind: child_process, target: base64, state: read_only}
+      - {kind: child_process, target: tr, state: read_only}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: Scanning changes nothing.}
+    errors:
+      - signal: CommandError
+        condition: bash, rg, base64, or tr cannot execute the scan.
+        state_after_failure: No validation state changes.
+    argv:
+      - field: exclude_glob
+        flag: --exclude-glob
+        position: 3
+        source: $from(consistency_check).body.exclude_glob
+      - field: include_glob
+        flag: --include-glob
+        position: 2
+        source: $from(consistency_check).body.include_glob
+      - field: path
+        flag: --path
+        position: 1
+        source: $from(consistency_check).body.path
+      - field: source_glob
+        flag: --source-glob
+        position: 4
+        source: $from(consistency_check).body.source_glob

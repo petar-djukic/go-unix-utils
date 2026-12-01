@@ -1,0 +1,65 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: people-unreview
+purpose: |-
+  Take a person off signing off on a scrum in control/people.yaml
+  (srd013). Use only when a person asks; an agent never changes a reviewer on
+  its own.
+
+  This machine has no model state and no sdlc-manager binary (st014, tpm
+  ARCHITECTURE decision 8): people unreview is a yq edit of the system
+  repository's control/people.yaml, kept valid against its schema, with
+  sh, yq, and jq. The run starts in the system repository's checkout, or
+  one beside it, or the control parameter names it. The request names the
+  change: the person parameter names them and the scrum parameter the
+  scrums they stop signing off on; commit, when true, commits the change
+  on the current branch.
+configuration:
+  machine: plugin/agents/people-unreview/machine.yaml
+  tools: plugin/agents/people-unreview/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, with the word's reason
+- control/people.yaml stays valid against its schema, and changes only when the change changes it
+lifecycle: |-
+  1. Idle → Request (Seed): people_request reads the request
+  2. Request → Control (RequestRead): read_control finds the system checkout
+  3. Control → Found (ControlRead): people_found refuses a run with none (NoSystem)
+  4. Found → Word (SystemFound): people_unreview changes control/people.yaml
+  5. Word → Done (PeopleDone)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 12
+compose:
+- template: ../../units/people-machine.yaml
+  as: People
+  args: {word: people_unreview}
+  enter: {from: Idle, on: Seed, action: people_request, label: request}
+  exit: {Done: Done, Refused: Refused, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the first word.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. control/people.yaml is as the change leaves it, unchanged when it already was, and committed when the request asked.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. Nothing was written, and the reason is the run's last output.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. A tool could not run.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- name: Seed
+  trigger: Loop initialization.
+transitions: []

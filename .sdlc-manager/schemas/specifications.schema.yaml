@@ -1,0 +1,95 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# SPECIFICATIONS as YAML (st006): the fields docs/constitutions/design.md
+# lists for it, in its order, the use case and test suite indexes with the
+# columns it lists for them (GH-38). A document's keys follow the order of
+# properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Specifications
+description: The index of the corpus, with its known coverage gaps.
+type: object
+required: [id, title, overview, roadmap_summary, foundation_document_index, srd_index, config_format_index, semantic_model_index, use_case_index, test_suite_index, coverage_gaps]
+properties:
+  id: {$ref: common.schema.yaml#/$defs/name}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  authors: {$ref: common.schema.yaml#/$defs/authors}
+  reviewer: {$ref: common.schema.yaml#/$defs/name}
+  overview: {$ref: common.schema.yaml#/$defs/text}
+  roadmap_summary:
+    type: array
+    items:
+      type: object
+      required: [version, status]
+      properties:
+        version: {$ref: common.schema.yaml#/$defs/name}
+        name: {$ref: common.schema.yaml#/$defs/name}
+        use_cases_done: {type: integer, minimum: 0}
+        use_cases_total: {type: integer, minimum: 0}
+        status: {$ref: roadmap.schema.yaml#/$defs/release_status}
+      additionalProperties: false
+  foundation_document_index: {$ref: '#/$defs/index'}
+  srd_index: {$ref: '#/$defs/index'}
+  config_format_index: {$ref: '#/$defs/index'}
+  semantic_model_index: {$ref: '#/$defs/index'}
+  use_case_index:
+    description: A row per use case, in design.md's use_case_index_columns; empty when the corpus holds none.
+    type: array
+    items:
+      type: object
+      required: [id, path]
+      properties:
+        id: {$ref: common.schema.yaml#/$defs/name}
+        title: {$ref: common.schema.yaml#/$defs/name}
+        release: {$ref: common.schema.yaml#/$defs/name}
+        summary: {$ref: common.schema.yaml#/$defs/text}
+        status: {$ref: common.schema.yaml#/$defs/name}
+        test_suite:
+          description: The test suite that validates the use case, by its id.
+          $ref: common.schema.yaml#/$defs/name
+        path: {$ref: common.schema.yaml#/$defs/name}
+      additionalProperties: false
+  test_suite_index:
+    description: A row per test suite, in design.md's test_suite_index_columns; empty when the corpus holds none.
+    type: array
+    items:
+      type: object
+      required: [id, path]
+      properties:
+        id: {$ref: common.schema.yaml#/$defs/name}
+        title: {$ref: common.schema.yaml#/$defs/name}
+        release: {$ref: common.schema.yaml#/$defs/name}
+        summary: {$ref: common.schema.yaml#/$defs/text}
+        test_case_count: {type: integer, minimum: 0}
+        traces:
+          description: The use cases the suite validates, by id.
+          type: array
+          items: {$ref: common.schema.yaml#/$defs/name}
+        status: {$ref: common.schema.yaml#/$defs/name}
+        path: {$ref: common.schema.yaml#/$defs/name}
+      additionalProperties: false
+  coverage_gaps:
+    type: array
+    items:
+      type: object
+      required: [id, gap]
+      properties:
+        id: {$ref: common.schema.yaml#/$defs/name}
+        gap: {$ref: common.schema.yaml#/$defs/text}
+      additionalProperties: false
+additionalProperties: false
+$defs:
+  index:
+    description: One index of the corpus, a row per document; empty when the corpus holds none of its kind.
+    type: array
+    items:
+      type: object
+      required: [id, path]
+      properties:
+        id: {$ref: common.schema.yaml#/$defs/name}
+        title: {$ref: common.schema.yaml#/$defs/name}
+        summary: {$ref: common.schema.yaml#/$defs/text}
+        path: {$ref: common.schema.yaml#/$defs/name}
+        release: {$ref: common.schema.yaml#/$defs/name}
+        status: {$ref: common.schema.yaml#/$defs/name}
+      additionalProperties: false

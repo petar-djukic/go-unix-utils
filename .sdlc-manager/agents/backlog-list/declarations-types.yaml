@@ -1,0 +1,57 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-list-declarations-types
+types:
+  - name: BacklogListInput
+    schema:
+      properties:
+        dir:
+          description: The repository's checkout, by default the run's directory.
+          type: string
+        kind:
+          description: Keep one kind - theme, initiative, epic, feature, story.
+          type: string
+      type: object
+  - name: BacklogList
+    schema:
+      description: The hierarchy documents, each as backlog list's entry.
+      type: array
+      items:
+        type: object
+        required: [id, kind, path]
+        properties:
+          id: {type: string}
+          kind: {type: string}
+          title: {type: string}
+          status: {type: string}
+          parent: {type: string}
+          path: {type: string, description: "The document's path in the checkout."}
+          points: {type: string, description: "A story's points."}
+          rank: {type: string, description: "A story's rank."}
+          blocked_by: {type: array, items: {type: string}}
+          depends_on: {type: array, items: {type: string}}
+          relates_to: {type: array, items: {type: string}}
+          duplicates: {type: array, items: {type: string}}
+          architecture: {type: array, items: {type: string}, description: "The ARCHITECTURE components the document cites."}
+          issues:
+            description: A story's or epic's issues, from the tracker where gh reads them and the document's record where not.
+            type: array
+            items:
+              type: object
+              required: [ref]
+              properties:
+                ref: {type: string}
+                url: {type: string}
+                title: {type: string}
+                who: {type: array, items: {type: string}}
+                reviewer: {type: string}
+                opened: {type: string}
+                closed: {type: string}
+                state: {type: string}
+          issue_notes:
+            description: What the listing could not do, on each story and epic.
+            type: array
+            items: {type: string}

@@ -1,0 +1,1043 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The GitHub rest unit sdlc-manager ships (st008 R1.1, ARCHITECTURE decision 8):
+# one client, github, whose operations read and write GitHub's issues, labels,
+# milestones, comments, reactions, and assignees through agent-core's rest
+# words, with nothing added to the engine.
+#
+# It authenticates as gh does on the machine: the bearer token is the
+# environment variable GH_TOKEN, the variable gh itself reads first, which the
+# runner fills from `gh auth token` for the run and never writes to a file. A
+# run with no GH_TOKEN fails each call before any request leaves, with
+# `credential ref "GH_TOKEN" is not resolved`.
+#
+# It is a fragment: each parameter is the command-state selector an operation
+# reads one request field from, and each defaults to the step labelled
+# request, request.yaml's read_request, which splits the request's owner/name
+# into the two path segments GitHub's paths take and passes every other field
+# of the request through. A word whose request carries what it needs expands
+# the unit with no arguments, and a word that computes a field in an earlier
+# step passes that step's selector. A word expands it once, without a prefix,
+# so its tools name the client github and the operations by the names below.
+# A selector's first segment body names a step's whole output, so the
+# request's own body field is $from(request).body.body.
+#
+# Every operation maps GitHub's statuses onto one set of signals, so a machine
+# reads any of them the same way:
+#   GitHubRead         200 on a read
+#   GitHubCreated      201 on a create (200 when GitHub returns the one that exists)
+#   GitHubWritten      200 or 204 on an update or delete
+#   GitHubMissing      404 or 410: no such repository, issue, label, milestone, or assignee
+#   GitHubUnauthorized 401: the token is not accepted
+#   GitHubForbidden    403: the token may not do this, or the rate limit is spent
+#   GitHubRejected     422: GitHub refused the request's content
+#   GitHubUnavailable  500, 502, 503, or 504
+#   GitHubRefused      the request's target is outside the client's allowlist
+# A list operation's response is an array, which the rest words keep as its
+# JSON text under body.raw; mapped.items holds that text for jq to read.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-github
+params:
+  - name: token_ref
+    type: string
+    default: GH_TOKEN
+    description: The environment variable the bearer token is read from.
+  - name: owner
+    type: string
+    default: $from(request).owner
+    description: The selector of the repository's owner, the part of owner/name before the slash.
+  - name: repo
+    type: string
+    default: $from(request).name
+    description: The selector of the repository's name, the part of owner/name after the slash.
+  - name: issue
+    type: string
+    default: $from(request).issue
+    description: The selector of the issue's (or pull request's) number.
+  - name: comment_body
+    type: string
+    default: $from(request).body.body
+    description: The selector of a comment's text.
+  - name: issue_body
+    type: string
+    default: $from(request).body.body
+    description: The selector of the issue body update_issue_body writes.
+  - name: title
+    type: string
+    default: $from(request).title
+    description: The selector of a new issue's title.
+  - name: new_body
+    type: string
+    default: $from(request).body.body
+    description: The selector of a new issue's body.
+  - name: labels
+    type: string
+    default: $from(request).labels
+    description: The selector of a list of label names, for a new issue or add_labels.
+  - name: milestone_number
+    type: string
+    default: $from(request).milestone_number
+    description: The selector of a new issue's milestone number, an integer, as a read of an issue or milestone maps it.
+  - name: assignee
+    type: string
+    default: $from(request).person
+    description: The selector of one GitHub login, the one set_assignee makes the only assignee and check_assignee asks about.
+  - name: label
+    type: string
+    default: $from(request).label
+    description: The selector of a label's name.
+  - name: label_color
+    type: string
+    default: $from(request).color
+    description: The selector of a label's color, six hex digits without the hash.
+  - name: label_description
+    type: string
+    default: $from(request).description
+    description: The selector of a label's description.
+  - name: milestone
+    type: string
+    default: $from(request).milestone
+    description: The selector of a milestone's number, for get_milestone and update_milestone.
+  - name: milestone_title
+    type: string
+    default: $from(request).milestone_title
+    description: The selector of a milestone's title, for create_milestone and update_milestone.
+  - name: milestone_description
+    type: string
+    default: $from(request).milestone_description
+    description: The selector of a milestone's description, for create_milestone and update_milestone.
+  - name: milestone_due_on
+    type: string
+    default: $from(request).due_on
+    description: The selector of a milestone's due date, an ISO 8601 timestamp, for create_milestone and update_milestone.
+  - name: reaction
+    type: string
+    default: $from(request).reaction
+    description: The selector of a reaction's content, such as +1, eyes, or rocket.
+rest:
+  version: v1
+  auth:
+    github_auth:
+      type: bearer
+      token_ref: $param(token_ref)
+  limits:
+    github_limits:
+      timeout: 30s
+      read_timeout: 30s
+      max_request_bytes: 1048576
+      max_response_bytes: 8388608
+      # A moved repository answers its former name with a 301 (a read) or
+      # a 307 (a write) to its new home on the same host, and the words
+      # follow it (sdlc-manager#291). Another host is outside the network
+      # allowlist below, so a redirect there is refused as GitHubRefused.
+      # same_host compares the Host each URL names, and GitHub's Location
+      # names no port, so the base_url names none either; the port policy
+      # reads https's 443 from the scheme (sdlc-manager#323).
+      redirect:
+        mode: same_host
+        max_redirects: 3
+      network:
+        schemes: [https]
+        hosts: [api.github.com]
+        ports: [443]
+  clients:
+    github:
+      base_url: https://api.github.com
+      auth_ref: github_auth
+      limits_ref: github_limits
+      operations:
+        # The caller: the login the token belongs to, as gh api user reads it.
+        get_user:
+          method: GET
+          path: /user
+          params:
+            body_source: none
+          success: {status: [200], signal: GitHubRead}
+          failures:
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              login: $.login
+          side_effects:
+            - {kind: external_api, target: github.user, state: read_only}
+          reversibility: {classification: reversible, undo: noop}
+
+        # Issues.
+        get_issue:
+          method: GET
+          path: /repos/{owner}/{repo}/issues/{issue}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+            carry_forward: [owner, repo, issue]
+          success: {status: [200], signal: GitHubRead}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              title: $.title
+              body: $.body
+              state: $.state
+              state_reason: $.state_reason
+              url: $.html_url
+              created_at: $.created_at
+              author: $.user.login
+              assignees: $.assignees
+              labels: $.labels
+              milestone: $.milestone.title
+              milestone_number: $.milestone.number
+              pull_request: $.pull_request.url
+          side_effects:
+            - {kind: external_api, target: github.issue, state: read_only}
+          reversibility: {classification: reversible, undo: noop}
+
+        create_issue:
+          method: POST
+          path: /repos/{owner}/{repo}/issues
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+            body_schema:
+              type: object
+              required: [title, body]
+              properties:
+                title: {type: string}
+                body: {type: string}
+                labels: {type: array}
+                milestone: {description: "The milestone's number, or null for none."}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              title: $param(title)
+              body: $param(new_body)
+              labels: $param(labels)
+              milestone: $param(milestone_number)
+          body:
+            title: "{{ params.title }}"
+            body: "{{ params.body }}"
+            labels: "{{ params.labels }}"
+            milestone: "{{ params.milestone }}"
+          success: {status: [201], signal: GitHubCreated}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              url: $.html_url
+          side_effects:
+            - {kind: external_api, target: github.issue, state: issue_created}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        update_issue_body:
+          method: PATCH
+          path: /repos/{owner}/{repo}/issues/{issue}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_schema:
+              type: object
+              required: [body]
+              properties:
+                body: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+              body: $param(issue_body)
+          body:
+            body: "{{ params.body }}"
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              body: $.body
+          side_effects:
+            - {kind: external_api, target: github.issue, state: issue_updated}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        # An issue's milestone: its number, as list_milestones reads it (st012).
+        set_milestone:
+          method: PATCH
+          path: /repos/{owner}/{repo}/issues/{issue}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_schema:
+              type: object
+              required: [milestone]
+              properties:
+                milestone: {description: "The milestone's number."}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+              milestone: $param(milestone_number)
+          body:
+            milestone: "{{ params.milestone }}"
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              milestone: $.milestone.title
+          side_effects:
+            - {kind: external_api, target: github.issue, state: issue_updated}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        close_issue:
+          method: PATCH
+          path: /repos/{owner}/{repo}/issues/{issue}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+          body:
+            state: closed
+            state_reason: completed
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              state: $.state
+              state_reason: $.state_reason
+          side_effects:
+            - {kind: external_api, target: github.issue, state: issue_closed}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        close_issue_not_planned:
+          method: PATCH
+          path: /repos/{owner}/{repo}/issues/{issue}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+          body:
+            state: closed
+            state_reason: not_planned
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              state: $.state
+              state_reason: $.state_reason
+          side_effects:
+            - {kind: external_api, target: github.issue, state: issue_closed}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        reopen_issue:
+          method: PATCH
+          path: /repos/{owner}/{repo}/issues/{issue}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+          body:
+            state: open
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              state: $.state
+          side_effects:
+            - {kind: external_api, target: github.issue, state: issue_reopened}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        # Assignees.
+        set_assignee:
+          method: PATCH
+          path: /repos/{owner}/{repo}/issues/{issue}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_schema:
+              type: object
+              required: [assignee]
+              properties:
+                assignee: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+              assignee: $param(assignee)
+          body:
+            assignees: ["{{ params.assignee }}"]
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              assignees: $.assignees
+          side_effects:
+            - {kind: external_api, target: github.issue.assignees, state: assignees_replaced}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        clear_assignees:
+          method: PATCH
+          path: /repos/{owner}/{repo}/issues/{issue}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+          body:
+            assignees: []
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              assignees: $.assignees
+          side_effects:
+            - {kind: external_api, target: github.issue.assignees, state: assignees_cleared}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        # Whether a login can be assigned in the repository: 204 yes, 404 no.
+        check_assignee:
+          method: GET
+          path: /repos/{owner}/{repo}/assignees/{assignee}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              assignee: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              assignee: $param(assignee)
+            carry_forward: [assignee]
+          success: {status: [204], signal: GitHubRead}
+          failures:
+            - {status: [404], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          side_effects:
+            - {kind: external_api, target: github.assignees, state: read_only}
+          reversibility: {classification: reversible, undo: noop}
+
+        # Comments.
+        create_comment:
+          method: POST
+          path: /repos/{owner}/{repo}/issues/{issue}/comments
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_schema:
+              type: object
+              required: [body]
+              properties:
+                body: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+              body: $param(comment_body)
+          body:
+            body: "{{ params.body }}"
+          success: {status: [201], signal: GitHubCreated}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              id: $.id
+              url: $.html_url
+              author: $.user.login
+          side_effects:
+            - {kind: external_api, target: github.issue.comment, state: comment_created}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        list_comments:
+          method: GET
+          path: /repos/{owner}/{repo}/issues/{issue}/comments
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            query:
+              per_page: 100
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+          success: {status: [200], signal: GitHubRead}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              items: $.raw
+          side_effects:
+            - {kind: external_api, target: github.issue.comments, state: read_only}
+          reversibility: {classification: reversible, undo: noop}
+
+        # Labels.
+        get_label:
+          method: GET
+          path: /repos/{owner}/{repo}/labels/{label}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              label: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              label: $param(label)
+          success: {status: [200], signal: GitHubRead}
+          failures:
+            - {status: [404], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              name: $.name
+              color: $.color
+              description: $.description
+          side_effects:
+            - {kind: external_api, target: github.label, state: read_only}
+          reversibility: {classification: reversible, undo: noop}
+
+        create_label:
+          method: POST
+          path: /repos/{owner}/{repo}/labels
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+            body_schema:
+              type: object
+              required: [name, color]
+              properties:
+                name: {type: string}
+                color: {type: string}
+                description: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              name: $param(label)
+              color: $param(label_color)
+              description: $param(label_description)
+          body:
+            name: "{{ params.name }}"
+            color: "{{ params.color }}"
+            description: "{{ params.description }}"
+          success: {status: [201], signal: GitHubCreated}
+          failures:
+            - {status: [404], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              name: $.name
+              color: $.color
+          side_effects:
+            - {kind: external_api, target: github.label, state: label_created}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        update_label:
+          method: PATCH
+          path: /repos/{owner}/{repo}/labels/{label}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              label: {type: string}
+            body_schema:
+              type: object
+              required: [color]
+              properties:
+                color: {type: string}
+                description: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              label: $param(label)
+              color: $param(label_color)
+              description: $param(label_description)
+          body:
+            color: "{{ params.color }}"
+            description: "{{ params.description }}"
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              name: $.name
+              color: $.color
+              description: $.description
+          side_effects:
+            - {kind: external_api, target: github.label, state: label_updated}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        delete_label:
+          method: DELETE
+          path: /repos/{owner}/{repo}/labels/{label}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              label: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              label: $param(label)
+          success: {status: [204], signal: GitHubWritten}
+          failures:
+            - {status: [404], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          side_effects:
+            - {kind: external_api, target: github.label, state: label_deleted}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        add_labels:
+          method: POST
+          path: /repos/{owner}/{repo}/issues/{issue}/labels
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_schema:
+              type: object
+              required: [labels]
+              properties:
+                labels: {type: array}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+              labels: $param(labels)
+          body:
+            labels: "{{ params.labels }}"
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              items: $.raw
+          side_effects:
+            - {kind: external_api, target: github.issue.labels, state: labels_added}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        remove_label:
+          method: DELETE
+          path: /repos/{owner}/{repo}/issues/{issue}/labels/{label}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+              label: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+              label: $param(label)
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              items: $.raw
+          side_effects:
+            - {kind: external_api, target: github.issue.labels, state: label_removed}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        # Milestones.
+        get_milestone:
+          method: GET
+          path: /repos/{owner}/{repo}/milestones/{milestone}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              milestone: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              milestone: $param(milestone)
+          success: {status: [200], signal: GitHubRead}
+          failures:
+            - {status: [404], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              title: $.title
+              description: $.description
+              state: $.state
+              due_on: $.due_on
+          side_effects:
+            - {kind: external_api, target: github.milestone, state: read_only}
+          reversibility: {classification: reversible, undo: noop}
+
+        list_milestones:
+          method: GET
+          path: /repos/{owner}/{repo}/milestones
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+            query:
+              state: all
+              per_page: 100
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+          success: {status: [200], signal: GitHubRead}
+          failures:
+            - {status: [404], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              items: $.raw
+          side_effects:
+            - {kind: external_api, target: github.milestones, state: read_only}
+          reversibility: {classification: reversible, undo: noop}
+
+        create_milestone:
+          method: POST
+          path: /repos/{owner}/{repo}/milestones
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+            body_schema:
+              type: object
+              required: [title]
+              properties:
+                title: {type: string}
+                description: {type: string}
+                due_on: {description: "An ISO 8601 timestamp; create_milestone_undated makes a milestone with none, since GitHub refuses a null due_on (sdlc-manager#324)."}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              title: $param(milestone_title)
+              description: $param(milestone_description)
+              due_on: $param(milestone_due_on)
+          body:
+            title: "{{ params.title }}"
+            description: "{{ params.description }}"
+            due_on: "{{ params.due_on }}"
+          success: {status: [201], signal: GitHubCreated}
+          failures:
+            - {status: [404], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              title: $.title
+          side_effects:
+            - {kind: external_api, target: github.milestone, state: milestone_created}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        # A milestone with no due date: GitHub refuses a null due_on with 422,
+        # and the body sends every key it names, so this one names none
+        # (sdlc-manager#324).
+        create_milestone_undated:
+          method: POST
+          path: /repos/{owner}/{repo}/milestones
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+            body_schema:
+              type: object
+              required: [title]
+              properties:
+                title: {type: string}
+                description: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              title: $param(milestone_title)
+              description: $param(milestone_description)
+          body:
+            title: "{{ params.title }}"
+            description: "{{ params.description }}"
+          success: {status: [201], signal: GitHubCreated}
+          failures:
+            - {status: [404], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              title: $.title
+          side_effects:
+            - {kind: external_api, target: github.milestone, state: milestone_created}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        # A milestone's title, description, and due date rewritten, as plan
+        # push dates a milestone whose dates differ (st015).
+        update_milestone:
+          method: PATCH
+          path: /repos/{owner}/{repo}/milestones/{milestone}
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              milestone: {type: string}
+            body_schema:
+              type: object
+              required: [title]
+              properties:
+                title: {type: string}
+                description: {type: string}
+                due_on: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              milestone: $param(milestone)
+              title: $param(milestone_title)
+              description: $param(milestone_description)
+              due_on: $param(milestone_due_on)
+          body:
+            title: "{{ params.title }}"
+            description: "{{ params.description }}"
+            due_on: "{{ params.due_on }}"
+          success: {status: [200], signal: GitHubWritten}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              number: $.number
+              title: $.title
+          side_effects:
+            - {kind: external_api, target: github.milestone, state: milestone_updated}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        # Reactions.
+        create_reaction:
+          method: POST
+          path: /repos/{owner}/{repo}/issues/{issue}/reactions
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            body_schema:
+              type: object
+              required: [content]
+              properties:
+                content: {type: string}
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+              content: $param(reaction)
+          body:
+            content: "{{ params.content }}"
+          success: {status: [200, 201], signal: GitHubCreated}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [422], signal: GitHubRejected}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              id: $.id
+              content: $.content
+              author: $.user.login
+          side_effects:
+            - {kind: external_api, target: github.issue.reaction, state: reaction_created}
+          reversibility: {classification: irreversible, undo: noop, requires_confirmation: true}
+
+        list_reactions:
+          method: GET
+          path: /repos/{owner}/{repo}/issues/{issue}/reactions
+          params:
+            path:
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+            query:
+              per_page: 100
+            body_source: command_state
+            input_mapping:
+              owner: $param(owner)
+              repo: $param(repo)
+              issue: $param(issue)
+          success: {status: [200], signal: GitHubRead}
+          failures:
+            - {status: [404, 410], signal: GitHubMissing}
+            - {status: [401], signal: GitHubUnauthorized}
+            - {status: [403], signal: GitHubForbidden}
+            - {status: [500, 502, 503, 504], signal: GitHubUnavailable}
+            - {stage: network_policy, signal: GitHubRefused}
+          response:
+            output:
+              items: $.raw
+          side_effects:
+            - {kind: external_api, target: github.issue.reactions, state: read_only}
+          reversibility: {classification: reversible, undo: noop}

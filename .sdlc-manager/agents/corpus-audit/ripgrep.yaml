@@ -1,0 +1,61 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-audit-ripgrep
+imports:
+  - ripgrep-types.yaml
+tools:
+  - name: jurist_rg
+    type: exec
+    binary: rg
+    args: [--json, --line-number, --no-ignore, --hidden, --text, --threads, "1", --sort, path]
+    visibility: internal
+    signature:
+      input: builtin.Message<sdlc-manager-corpus-audit-ripgrep-types.JuristRgInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<sdlc-manager-corpus-audit-ripgrep-types.JuristRgOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.ExecResult>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Search one declared jurist grep_check with ripgrep.
+    category: boundary
+    output:
+      description: Structured ripgrep JSON event stream and exit code.
+      mode: structured
+    output_cap: 1048576
+    side_effects:
+      - kind: child_process
+        target: rg
+        state: read_only
+        description: Searches target files without mutation.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: Search changes nothing.
+    errors:
+      - signal: ToolFailed
+        condition: rg found no matches or rejected search input.
+        message_shape: rg output and structured exit code.
+        state_after_failure: No target or validation state changes.
+      - signal: CommandError
+        condition: rg could not be started.
+        message_shape: "jurist_rg: <process error>"
+        state_after_failure: No target or validation state changes.
+    argv:
+      - field: exclude_glob
+        flag: --glob
+        position: 2
+        source: $from(grep_check).body.exclude_glob
+      - field: include_glob
+        flag: --glob
+        position: 1
+        source: $from(grep_check).body.include_glob
+      - field: path
+        position: 4
+        positional: true
+        source: $from(grep_check).body.path
+      - field: query
+        position: 3
+        positional: true
+        source: $from(grep_check).body.query

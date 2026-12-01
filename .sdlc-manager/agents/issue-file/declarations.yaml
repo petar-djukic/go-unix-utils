@@ -1,0 +1,320 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The issue-file machine's words (st012, sdlc-manager#27): the request and
+# its body, the control files (control.yaml), what GitHub says about the
+# repository's milestones and the caller (sprint.yaml), the labels and milestone the Go
+# words' program.Derive and SprintMilestone gave, admission's check
+# (admission.yaml), and the GitHub rest unit's create_issue and
+# create_comment. No word is an sdlc-manager binary: the decisions are jq over
+# yq's reading of the YAML control files and the subsystem SRDs, a Markdown
+# one read through the corpus unit's view (st004, st006), and gh reads GitHub.
+# A path names a planning document in Markdown or in YAML alike.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-file-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/control.yaml
+  - ../../units/admission.yaml
+  - ../../units/sprint.yaml
+  - ../../units/github-words.yaml
+  - ../../units/take.yaml
+tools:
+  - name: file_request
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        cat > "$work/request"
+        file=$(jq -r 'if type == "object" then (.parameters // .) | (.body_file // "") | tostring else "" end' "$work/request" 2> /dev/null || true)
+        readable=no
+        text=/dev/null
+        if [ -n "$file" ] && [ -f "$file" ] && [ -r "$file" ]; then readable=yes; text=$file; fi
+        jq --compact-output --rawfile text "$text" --arg readable "$readable" '
+          def refuse($why): ($why + "\n") | halt_error(1);
+          def str($k): (.[$k] // "") | tostring;
+          # The link-line targets the request settles exactly (GH-247): a bare
+          # #N is the request project'"'"'s issue N, and a github.com issue or pull
+          # request URL is owner/repo#N. Implements names a story or an epic, so
+          # its lines are left as they are, and nothing else is guessed: any
+          # other target stays for admission to refuse, with its reasons.
+          def settle($project):
+            . as $text
+            | reduce ($text | split("\n") | to_entries[]) as $e ({lines: [], fixes: []};
+                ([$e.value | capture("^(?<kind>Blocked-by|Blocks|Depends-on|Relates-to|Duplicates):(?<sp>\\s*)(?<target>.*?)(?<tail>\\s*)$")] | first) as $m
+                | if $m == null then .lines += [$e.value]
+                  else ($m.target
+                        | if test("^#[0-9]+$") then $project + .
+                          elif test("^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(issues|pull)/[0-9]+/?$") then
+                            capture("^https://github\\.com/(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(issues|pull)/(?<n>[0-9]+)") | "\(.repo)#\(.n)"
+                          else . end) as $to
+                    | if $to == $m.target then .lines += [$e.value]
+                      else .lines += ["\($m.kind):\($m.sp)\($to)\($m.tail)"]
+                        | .fixes += ["\($m.kind) line: \($m.target) is \($to)"] end end)
+            | {text: (.lines | join("\n")), fixes: .fixes};
+          if type != "object" then refuse("the request is not a JSON object") else . end
+          | (.parameters // .) as $q
+          | ($q | str("project")) as $project
+          # A word that computes the body passes it as body, and the labels it
+          # files the issue with as labels (st015); a person names a file.
+          | ($q.body // null | if . == null then null else tostring end) as $body
+          | if $project == "" or ($q | str("title")) == "" or (($q | str("body_file")) == "" and $body == null) then
+              refuse("file needs project, title, and body_file or body")
+            elif $body == null and $readable != "yes" then
+              refuse("body_file \($q | str("body_file")) cannot be read from the run'"'"'s directory")
+            elif ($project | test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") | not) then
+              refuse("the request names no repository as owner/name: project is \($project | @json)")
+            elif ($q | str("system")) as $s | $s != "" and ($s | test("^(/|~|\\./|\\.\\./)") or $s == "." or $s == "..") then
+              refuse("system \($q | str("system")) is a filesystem path; name the project, such as group/system, as the tracker knows it, and its checkout as control")
+            elif ($q | str("due")) as $d | $d != "" and ($d | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") | not) then
+              refuse("due \($q | str("due")) is not YYYY-MM-DD")
+            else
+              ((if $body != null then $body else $text end) | settle($project)) as $settled
+              | {
+                project: $project,
+                owner: ($project | split("/")[0]),
+                name: ($project | split("/")[1]),
+                title: ($q | str("title")),
+                text: $settled.text,
+                fixes: $settled.fixes,
+                labels: ($q.labels // [] | if type == "array" then map(tostring) elif type == "string" and . != "" then split(",") | map(gsub("^\\s+|\\s+$"; "")) else [] end),
+                paths: ($q.path // [] | if type == "array" then map(tostring) elif type == "string" and . != "" then [.] else [] end),
+                plane: ($q | str("plane")),
+                kind: ($q | str("kind")),
+                component: ($q | str("component")),
+                type: ($q | str("type")),
+                milestone: ($q | str("milestone")),
+                due: ($q | str("due")),
+                control: ($q | str("control")),
+                ref: ($q | str("ref")),
+                system: ($q | str("system")),
+                take: ($q | str("take"))
+              }
+            end' "$work/request" 2>&1
+      - file-request
+    stdin_source: $from(seed).$
+    visibility: internal
+    category: word
+    description: Read the run's request and the body file it names, refusing one with no project as owner/name, no title, an unreadable body, a system named as a filesystem path, or a malformed due date, and write out the link-line targets the request settles exactly — a bare #N as the project's issue, a github.com issue or pull request URL as owner/repo#N — naming each fix, so the lint that follows sees them settled (GH-247). Nothing else is guessed.
+    signature:
+      input: builtin.Message<sdlc-manager-issue-file-declarations-types.IssueFileInput>
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-issue-file-declarations-types.FileRequest>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: The request's fields, the body's text, and the repository's owner and name apart.
+    side_effects:
+      - kind: none
+        target: request
+        description: Reads the request and the body file; nothing is written.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: RequestRefused
+        condition: the request names no project as owner/name, no title, no body_file or body, an unreadable body file, a system that is a filesystem path, or a due date that is not YYYY-MM-DD
+        message_shape: <the reason>
+        state_after_failure: nothing was read or written
+      - signal: CommandError
+        condition: sh or jq cannot run
+        message_shape: 'file_request: <error>'
+        state_after_failure: nothing was read or written
+
+  - name: file_derive
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def holds($x): any(.[]; . == $x);
+        def project_path:
+          sub("/$"; "") | sub("\\.git$"; "")
+          | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+            elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+            else . end
+          | gsub("^/+|/+$"; "");
+        # path.Clean, on the slash-separated paths a request names.
+        def pclean:
+          if . == "" then "."
+          else startswith("/") as $abs
+            | (split("/") | reduce .[] as $s ([];
+                if $s == "" or $s == "." then .
+                elif $s == ".." then (if length > 0 and .[-1] != ".." then .[:-1] elif $abs then . else . + [".."] end)
+                else . + [$s] end)) as $parts
+            | ((if $abs then "/" else "" end) + ($parts | join("/"))) | if . == "" then "." else . end
+          end;
+        # program.planning: the road-map, a theme, initiative, epic, feature,
+        # story, or objective document, a sprint-end summary, and in the
+        # system repository an SRD, ARCHITECTURE, or VISION, in Markdown or
+        # in the YAML the switch writes (decision 9).
+        def planning($in_system):
+          . as $p | ($p + "/") as $dir
+          | ($p == "docs/road-map.md" or $p == "docs/road-map.yaml")
+            or any("docs/specs/themes/", "docs/specs/initiatives/", "docs/specs/epics/", "docs/specs/features/", "docs/specs/stories/", "docs/specs/objectives/", "docs/sprint-ends/"; . as $d | $dir | startswith($d))
+            or ($in_system and ($dir | startswith("docs/specs/software-requirements/")))
+            or ($in_system and (["docs/ARCHITECTURE.md", "docs/VISION.md", "docs/ARCHITECTURE.yaml", "docs/VISION.yaml"] | holds($p)));
+        def deciding($paths; $one; $many):
+          if ($paths | length) == 1 then "\($paths[0]) \($one)"
+          else "\($paths[0]) and \($paths | length - 1) other \(if ($paths | length) == 2 then "path" else "paths" end) \($many)" end;
+        def component_for($repo; $subs):
+          ($repo | project_path) as $want
+          | ([$subs[] | .components[] | select((.repository | project_path) == $want) | .name] | first)
+            // ([$subs[] | select(.scrum != "" and (.scrum | project_path) == $want and (.components | length) > 0) | .components[0].name] | first)
+            // "";
+        def view:
+          {number, title, start: ((.description | capture("(?m)^Start: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})") | .d) // ""), due: (.due_on // "" | .[0:10])};
+        # program.SprintMilestone: the one open milestone whose dates cover
+        # today, past a sprint that ended, else none and why.
+        def sprint_milestone($all; $ended; $day; $cuts):
+          ([$all[] | select(.state == "open") | view] | sort_by(.due + "\u0000" + .title)) as $ms
+          | (reduce $ms[] as $m ({covering: [], closed: [], next: null};
+              if $m.start == "" or $m.due == "" or (.covering | holds($m.title)) then .
+              elif ($ended | holds($m.title)) and ($cuts | not) then
+                (if $m.start <= $day and $day <= $m.due then .closed += [$m.title] else . end)
+              elif $m.start <= $day and $day <= $m.due then .covering += [$m.title]
+              elif $m.start > $day and (.next == null or $m.start < .next.start) then .next = $m
+              else . end)) as $s
+          | if ($s.covering | length) == 0 and ($s.closed | length) > 0 and $s.next != null then {title: $s.next.title, reason: ""}
+            elif ($s.covering | length) == 1 then {title: $s.covering[0], reason: ""}
+            elif ($s.covering | length) == 0 and ($s.closed | length) > 0 then
+              {title: "", reason: "the sprint of \($s.closed | join(", ")) has ended, its sprint-end or release issue closed though its dates still cover \($day), and no later milestone is dated; name one as the issue's milestone"}
+            elif ($s.covering | length) == 0 then {title: "", reason: "no active milestone with a start and due date covers \($day)"}
+            else {title: "", reason: "several active milestones cover \($day): \($s.covering | join(", ")); name one as the issue's milestone"} end;
+        $ARGS.positional[0] as $r | $ARGS.positional[1] as $c | $ARGS.positional[2] as $f
+        | ($c.system != "" and ($r.project | project_path) == ($c.system | project_path)) as $in_system
+        # program.Classify, when the request names no plane and some paths.
+        | (if $r.plane == "" and ($r.paths | length) > 0 then
+             [$r.paths[] | ltrimstr("./") | pclean] as $ps
+             | [$ps[] | select(planning($in_system))] as $plan
+             | [$ps[] | select((planning($in_system) | not) and (. == "control" or startswith("control/")))] as $control
+             | [$ps[] | select((planning($in_system) | not) and ((. == "control" or startswith("control/")) | not) and (. == "docs" or startswith("docs/")))] as $docs
+             | if ($plan | length) > 0 then
+                 {plane: "management", reason: (deciding($plan; "is a planning document"; "are planning documents")
+                   + (if ($plan | length) < ($r.paths | length) then ", \($plan | length) of the \($r.paths | length) paths given" else "" end))}
+               elif ($control | length) > 0 then {plane: "control", reason: deciding($control; "is a policy file"; "are policy files")}
+               elif ($docs | length) > 0 and $r.kind != "" then
+                 {plane: "data", kind: $r.kind, reason: (deciding($docs; "is a requirements or design document"; "are requirements or design documents") + ", and the stated kind is the work")}
+               elif ($docs | length) > 0 then {plane: "data", kind: "spec", reason: deciding($docs; "is a requirements or design document"; "are requirements or design documents")}
+               elif $r.kind != "" then {plane: "data", kind: $r.kind, reason: "project work"}
+               else refuse("project work needs a kind (one of build, experiment, research, review, consume, handoff, release, defect, request, question)") end
+           else null end) as $classified
+        # program.Derive: what the request gives wins; a stated kind makes a
+        # data issue whatever plane the paths alone would give.
+        | (if $classified == null then {plane: $r.plane, kind: $r.kind, derived: null}
+           elif $r.kind == "" then {plane: $classified.plane, kind: ($classified.kind // ""), derived: $classified}
+           elif $classified.plane != "data" then
+             {plane: "data", kind: $r.kind, derived: {plane: "data", kind: $r.kind, reason: ("a stated kind makes a data issue; " + $classified.reason)}}
+           else {plane: $classified.plane, kind: $r.kind, derived: $classified} end) as $d
+        | (if $d.plane == "" then "data" else $d.plane end) as $plane
+        | (if $r.component != "" then $r.component else component_for($r.project; $c.subsystems) end) as $component
+        | (if ($r.labels // []) | length > 0 then $r.labels
+           else ([["plane::", $plane], ["type::", (if $r.type == "epic" then "tracking" else $r.type end)], ["kind::", $d.kind], ["component::", $component]]
+             | map(select(.[1] != "") | .[0] + .[1])) + ["op::file"] end) as $labels
+        | (if $r.milestone == "" and $plane == "data" and $r.type == "" then sprint_milestone($f.milestones; $f.released; $f.today; $d.kind == "release")
+           else {title: $r.milestone, reason: ""} end) as $m
+        | (if $m.title == "" then null
+           else ([$f.milestones[] | select(.title == $m.title) | .number] | first)
+             // refuse("\($r.project) finds no milestone \($m.title) in its group or an ancestor; the plan-push skill creates it, or file without one: milestone \($m.title) for \($r.project): not found") end) as $number
+        # program.mayFile: a plane::management issue from a caller the policy
+        # does not list as a filer is refused before anything is filed.
+        | if ($c.management_filers | length) > 0 and $c.management_filers[0] != "leads"
+             and ($labels | holds("plane::management")) and ($c.management_filers | holds($f.caller) | not) then
+            refuse("\($f.caller) may not file a plane::management issue; control/policy.yaml lists \($c.management_filers | join(", "))")
+          else . end
+        | ($r.text | gsub("(?m)^Due: [0-9]{4}-[0-9]{2}-[0-9]{2}\\n?"; "")) as $stripped
+        | {
+            title: $r.title,
+            text: (if $r.due == "" then $stripped else ($stripped | sub("\\n+$"; "")) + "\n\nDue: " + $r.due + "\n" end),
+            labels: $labels,
+            milestone: $m.title,
+            author: $f.caller,
+            milestone_number: $number,
+            plane: $plane,
+            kind: $d.kind,
+            component: $component,
+            milestone_reason: $m.reason
+          } + (if $d.derived != null then {derived: $d.derived} else {} end)
+      - --jsonargs
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: control, positional: true, position: 2, source: $from(control).$}
+      - {field: facts, positional: true, position: 3, source: $from(facts).$}
+    visibility: internal
+    category: word
+    description: The issue to file — its plane and kind from its paths, its component from the subsystem SRDs, its milestone the active sprint's for a data issue, its labels — refusing project work with no kind, a milestone the repository lacks, and a management issue from a caller the policy does not list (srd035 R2.2, srd013 R3.3, srd001 R1.2).
+    signature:
+      input: builtin.Message<sdlc-manager-issue-file-declarations-types.DeriveInput>
+      emits:
+        - {signal: Derived, message: builtin.Message<sdlc-manager-issue-file-declarations-types.FileSubject>}
+        - {signal: DeriveRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Derived, parse: json}
+      - {exit: 1, signal: DeriveRefused}
+      - {default: CommandError}
+    output:
+      description: The issue as admission reads it, with its milestone's number and how its labels and milestone were decided.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the request, control, and facts steps; nothing is written.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A derivation changes nothing.}
+    errors:
+      - {signal: DeriveRefused, condition: "project work names no kind, the milestone is not the repository's, or the caller may not file a management issue", message_shape: <the reason and its fix>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'file_derive: <error>', state_after_failure: nothing was written}
+
+  - name: file_report
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def some($k; $v): if $v == null or $v == "" or $v == [] then {} else {($k): $v} end;
+        $ARGS.positional[0] as $r | $ARGS.positional[1] as $s | $ARGS.positional[2] as $l | $ARGS.positional[3] as $created
+        | ($created.mapped.number | tonumber) as $iid
+        | {project: $r.project, iid: $iid, web_url: $created.mapped.url,
+         lint: ({project: $r.project, iid: $iid, admitted: $l.admitted} + some("reasons"; $l.reasons) + {changed: ($l.admitted | not)}
+                + some("milestone"; $l.milestone) + some("notes"; $l.notes)),
+         plane: $s.plane}
+        + some("kind"; $s.kind) + some("component"; $s.component) + some("derived"; $s.derived)
+        + some("milestone"; $s.milestone) + some("milestone_reason"; $s.milestone_reason) + some("fixes"; $r.fixes) + {dry_run: false}
+      - --jsonargs
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: subject, positional: true, position: 2, source: $from(subject).$}
+      - {field: lint, positional: true, position: 3, source: $from(lint).$}
+      - {field: created, positional: true, position: 4, source: $from(created).$}
+    visibility: internal
+    category: word
+    description: What issue file reports, the shape the Go word's --json gave — the issue, its admission, and its plane, kind, component, and milestone with why — and each fix the run made to the body before its lint (GH-247).
+    signature:
+      input: builtin.Message<sdlc-manager-issue-file-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-issue-file-declarations-types.FileReport>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The filed issue's report.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'file_report: <error>', state_after_failure: the issue is filed and linted as the earlier steps left it}

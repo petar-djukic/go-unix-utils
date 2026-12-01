@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The backlog-guide machine's one word (st010, sdlc-manager#16): a read of a
+# guide the release ships beside this profile, guides/<name>.md, which the
+# stock agent-kernel runs (tpm ARCHITECTURE decision 8). Its parameter comes
+# from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-guide-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_guide
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # backlog guide: print the guide $1, the request's name, as the release ships
+        # it beside this profile: vendored under .sdlc-manager/agents, else this
+        # repository's own plugin/agents (GH-59).
+        name=
+        if [ $# -ge 1 ]; then name=$1; fi
+        guides=
+        for d in .sdlc-manager/agents/backlog-guide/guides plugin/agents/backlog-guide/guides; do
+          if [ -d "$d" ]; then guides=$d; break; fi
+        done
+        if [ -z "$guides" ]; then
+          echo "backlog guide: this checkout has no release's guides, in .sdlc-manager/agents/backlog-guide/guides or plugin/agents/backlog-guide/guides; vendor the release"
+          exit 2
+        fi
+        names=$(for f in "$guides"/*.md; do basename "$f" .md; done | LC_ALL=C sort | paste -sd, - | sed 's/,/, /g')
+        case $name in
+          "" | */* | .*) echo "backlog guide: name the guide, one of $names"; exit 2 ;;
+        esac
+        if [ ! -f "$guides/$name.md" ]; then
+          echo "backlog guide: no guide $name; name is one of $names"
+          exit 2
+        fi
+        cat "$guides/$name.md"
+      - backlog-guide
+    description: Print a guide this release ships, such as plan-vs-architecture (GH-59).
+    category: boundary
+    signature:
+      input: builtin.Message<sdlc-manager-backlog-guide-declarations-types.BacklogGuideInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone}
+      - {default: ToolFailed}
+    output:
+      description: The guide's text.
+    side_effects:
+      - kind: filesystem_read
+        target: the release's guides
+        state: read_only
+        description: Reads the guide; writes nothing.
+    reversibility:
+      classification: reversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: The word reads the guide and writes nothing.
+    errors:
+      - signal: CommandError
+        condition: the shell cannot start
+        message_shape: 'backlog_guide: <error>'
+        state_after_failure: nothing ran
+      - signal: ToolFailed
+        condition: the request names no guide the release ships, or the checkout has none vendored
+        message_shape: 'backlog guide: <reason>, naming the guides there are'
+        state_after_failure: nothing was written
+    visibility: internal
+    argv:
+      - field: name
+        positional: true
+        source: $from(seed).name
+        optional: true

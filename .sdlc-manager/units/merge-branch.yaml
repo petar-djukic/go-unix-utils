@@ -1,0 +1,279 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The merge word's tools (st011 R1.2; srd013 R5.7): the --no-ff merge of the
+# branch into the default branch of the repository's main checkout, with the
+# message the gates wrote, citing the issue and each closes and carrying the
+# Merged-by and Approved-by trailers, and the push, each a declaration over
+# git with no sdlc-manager binary. Every git call runs in the main checkout by
+# git -C, since the run's directory is the issue's worktree, which has the
+# branch checked out; agent-core's merge and push-branch run in the run's
+# directory and take no message, so they do not serve here. It closes
+# nothing: close-delivered does, on the commit deliver_report names. The
+# beads tracker's local merge, which closed the issue in the same command, is
+# dropped with the beads tracker (st011 R1.4). A profile that composes
+# merge-branch composes the gates before it and imports this file.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-merge-branch
+imports:
+  - merge-branch-types.yaml
+  - predicate-types.yaml
+tools:
+  - name: deliver_needed
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the branch still needs its merge; a branch the base already holds is not merged again, and its merge is what close-delivered closes on (GH-20).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToMerge, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: Delivered, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(gate).merged, op: eq, right: "false", operand_type: string, satisfied: ToMerge, unsatisfied: Delivered}
+
+  - name: deliver_base
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        current=$(git -C "$1" branch --show-current 2>&1)
+        if [ "$current" != "$2" ]; then
+          if ! out=$(git -C "$1" checkout -q "$2" 2>&1); then
+            echo "the main checkout $1 is on $current and does not check out $2: $out; nothing merged"
+            exit 1
+          fi
+        fi
+        # Level with origin's default branch where it can be; one that has
+        # diverged is pushed as it is, and the push says why it is refused.
+        git -C "$1" merge -q --ff-only "$3" > /dev/null 2>&1 || true
+        echo "$1 is on $2 at $(git -C "$1" rev-parse --short HEAD)"
+      - deliver_base
+    argv:
+      - {field: main, positional: true, position: 1, source: $from(gate).main}
+      - {field: base, positional: true, position: 2, source: $from(gate).base}
+      - {field: upstream, positional: true, position: 3, source: $from(gate).upstream}
+    visibility: internal
+    category: boundary
+    description: Put the main checkout on the default branch, level with origin's, to take the merge.
+    signature:
+      input: builtin.Message<sdlc-manager-merge-branch-types.CheckoutInput>
+      emits:
+        - {signal: BaseReady, message: builtin.Message<builtin.Text>}
+        - {signal: BaseRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BaseReady}
+      - {exit: 1, signal: BaseRefused}
+      - {default: CommandError}
+    output:
+      description: The main checkout, its branch, and the commit it is at.
+    side_effects:
+      - {kind: filesystem_write, target: the main checkout, description: 'Checks out the default branch and fast-forwards it to origin''s.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'The default branch holds what origin holds; a person checks out what they had.'}
+    errors:
+      - {signal: BaseRefused, condition: 'git will not check out the default branch in the main checkout, as when it holds changes that conflict', message_shape: 'the main checkout <dir> is on <branch> and does not check out <base>: <git''s output>; nothing merged', state_after_failure: nothing merged}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'deliver_base: <error>', state_after_failure: nothing merged}
+
+  - name: deliver_merge
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        # The branch's local head goes to origin first, fast-forward only, so
+        # its pull request shows the work the merge delivers (GH-238). Never
+        # forced: git refuses a push that is not a fast-forward, and then
+        # nothing merges. Under require_approval nothing is pushed: the
+        # approval covers the head on origin, which the reviewer read.
+        if [ "$2" = "refs/heads/$5" ] && [ "$6" != "true" ]; then
+          if ! out=$(git -C "$1" push -q origin "refs/heads/$5:refs/heads/$5" 2>&1); then
+            here=$(git -C "$1" rev-parse -q --verify "refs/heads/$5")
+            there=$(git -C "$1" ls-remote origin "refs/heads/$5" 2> /dev/null | cut -f1)
+            echo "origin refused the push of $5, so nothing merged: the branch's head $here is not a fast-forward of origin's $there, and merge never force-pushes; bring the branch level with origin's and merge again: $out"
+            exit 1
+          fi
+        fi
+        # git-crypt stores an empty file as a 22-byte blob, its header and
+        # nonce, and git counts the 0-byte checkout of it as changed for good,
+        # so git merge's stash fails (sdlc-manager#289). Where every change
+        # git sees in the main checkout is such a file, each is removed
+        # before the merge, which git writes again, and checked out from
+        # HEAD after it where HEAD still holds it. Any other change leaves
+        # them all in place, and the merge refuses as it would have.
+        phantoms=$(mktemp)
+        trap 'rm -f "$phantoms"' EXIT
+        crypt_empty() { [ "$(git -C "$1" cat-file -s "HEAD:$2" 2> /dev/null)" = 22 ] && [ "$(git -C "$1" cat-file blob "HEAD:$2" | head -c 9 | tail -c 8)" = GITCRYPT ]; }
+        git -C "$1" update-index -q --refresh > /dev/null 2>&1 || true
+        others=false
+        while IFS= read -r p; do
+          [ -n "$p" ] || continue
+          if [ -f "$1/$p" ] && [ ! -s "$1/$p" ] && crypt_empty "$1" "$p"; then
+            printf '%s\n' "$p" >> "$phantoms"
+          else
+            others=true
+          fi
+        done <<CHANGED
+        $(git -C "$1" diff-index --name-only HEAD --)
+        CHANGED
+        if [ "$others" = true ]; then
+          : > "$phantoms"
+        fi
+        while IFS= read -r p; do rm -f "$1/$p"; done < "$phantoms"
+        restore() {
+          while IFS= read -r p; do
+            [ -e "$1/$p" ] || ! git -C "$1" cat-file -e "HEAD:$p" 2> /dev/null || git -C "$1" checkout -q HEAD -- "$p"
+          done < "$phantoms"
+        }
+        if out=$(git -C "$1" merge -q --no-ff "$2" -m "$3" 2>&1); then
+          restore "$1"
+          git -C "$1" rev-parse HEAD
+          exit 0
+        fi
+        paths=$(git -C "$1" diff --name-only --diff-filter=U 2> /dev/null | tr '\n' ' ' | sed 's/ $//')
+        git -C "$1" merge --abort > /dev/null 2>&1 || true
+        restore "$1"
+        echo "the merge of $2 into $4 does not apply, so nothing merged: $out"
+        [ -z "$paths" ] || echo "it conflicts in $paths; merge $4 into the branch, resolve it there, push it, and merge again"
+        exit 1
+      - deliver_merge
+    argv:
+      - {field: main, positional: true, position: 1, source: $from(gate).main}
+      - {field: ref, positional: true, position: 2, source: $from(gate).ref}
+      - {field: message, positional: true, position: 3, source: $from(gate).message}
+      - {field: base, positional: true, position: 4, source: $from(gate).base}
+      - {field: branch, positional: true, position: 5, source: $from(gate).branch}
+      - {field: require_approval, positional: true, position: 6, source: $from(gate).require_approval}
+    visibility: internal
+    category: boundary
+    description: Push the branch's local head to origin, fast-forward only and not under require_approval, then merge the branch --no-ff into the default branch of the main checkout with the message the gates wrote, past 0-byte git-crypt files git counts as changed for good where they are the checkout's only changes (sdlc-manager#289), citing the issue and each closes (srd013 R5.7, R11.3); a merge that does not apply is aborted.
+    signature:
+      input: builtin.Message<sdlc-manager-merge-branch-types.MergeInput>
+      emits:
+        - {signal: MergeMade, message: builtin.Message<builtin.Text>}
+        - {signal: MergeRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: MergeMade}
+      - {exit: 1, signal: MergeRefused}
+      - {default: CommandError}
+    output:
+      description: The merge commit.
+    side_effects:
+      - {kind: filesystem_write, target: the main checkout, description: Makes the merge commit on the default branch.}
+      - {kind: external_api, target: origin, description: "Pushes the issue's branch, fast-forward only."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'Before the push a person resets the default branch to origin''s; a re-run finds the merge and pushes it.'}
+    errors:
+      - {signal: MergeRefused, condition: the merge conflicts or git refuses it, message_shape: 'the merge of <ref> into <base> does not apply, so nothing merged: <git''s output>', state_after_failure: the merge is aborted and the default branch is as it was}
+      - {signal: MergeRefused, condition: 'origin refuses the push of the branch, its head not a fast-forward of origin''s', message_shape: 'origin refused the push of <branch>, so nothing merged: the branch''s head <commit> is not a fast-forward of origin''s <commit> ...', state_after_failure: nothing was pushed or merged}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'deliver_merge: <error>', state_after_failure: nothing merged}
+
+  - name: deliver_push
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        if out=$(git -C "$1" push -q origin "$2" 2>&1); then
+          git -C "$1" rev-parse HEAD
+          exit 0
+        fi
+        echo "merged locally but could not push $2: $out"
+        exit 1
+      - deliver_push
+    argv:
+      - {field: main, positional: true, position: 1, source: $from(gate).main}
+      - {field: base, positional: true, position: 2, source: $from(gate).base}
+    visibility: internal
+    category: boundary
+    description: Push the default branch, the merge on it, to origin.
+    signature:
+      input: builtin.Message<sdlc-manager-merge-branch-types.PushInput>
+      emits:
+        - {signal: Pushed, message: builtin.Message<builtin.Text>}
+        - {signal: PushRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Pushed}
+      - {exit: 1, signal: PushRefused}
+      - {default: CommandError}
+    output:
+      description: The merge commit origin now holds.
+    side_effects:
+      - {kind: external_api_call, target: git_remote, description: Pushes the default branch to origin.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: A pushed merge stays; a re-run finds the branch merged and makes no second commit.}
+    errors:
+      - {signal: PushRefused, condition: 'origin refuses the push: it moved on, or protects the branch', message_shape: 'merged locally but could not push <base>: <git''s output>', state_after_failure: the merge is on the main checkout's default branch only; a re-run pushes it}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'deliver_push: <error>', state_after_failure: the merge is on the main checkout's default branch only}
+
+  - name: deliver_found
+    type: exec
+    binary: jq
+    args: [--null-input, --raw-output, '$ARGS.positional[0]', --args]
+    argv:
+      - {field: commit, positional: true, source: $from(gate).commit}
+    visibility: internal
+    category: word
+    description: The merge that delivered a branch the base already holds, as the gates found it; nothing merges again (GH-20).
+    signature:
+      input: builtin.Message<sdlc-manager-merge-branch-types.FoundInput>
+      emits:
+        - {signal: Found, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Found}
+      - {default: CommandError}
+    output:
+      description: The merge commit.
+    side_effects:
+      - {kind: none, target: command_state, description: Prints the merge the gates found.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A print changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'deliver_found: <error>', state_after_failure: nothing merged}
+
+  - name: deliver_report
+    type: exec
+    binary: jq
+    args:
+      - --null-input
+      - --compact-output
+      - |-
+        ($ARGS.positional[0] | fromjson) as $g
+        | ($ARGS.positional[1] // "" | gsub("\\s"; "")) as $pushed
+        | ($g.merged != "true") as $now
+        | {
+            project: $g.project, issue_project: $g.issue_project, issue: $g.issue,
+            branch: $g.branch, base: $g.base,
+            commit: (if $now then $pushed else $g.commit end),
+            merged: $now,
+            closes: $g.closes, already_closed: $g.already_closed, approved_by: $g.approved_by
+          }
+      - --args
+    argv:
+      - {field: gate_json, positional: true, position: 1, source: $from(gate).$}
+      - {field: pushed_text, positional: true, position: 2, source: $from(pushed).$}
+    visibility: internal
+    category: word
+    description: 'What merge-branch did: the merge commit, made now or found, and, as closes, what close-delivered takes next; it closes nothing.'
+    signature:
+      input: builtin.Message<sdlc-manager-merge-branch-types.DeliverReportInput>
+      emits:
+        - {signal: DeliverReported, message: builtin.Message<sdlc-manager-merge-branch-types.Delivered>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: DeliverReported, parse: json}
+      - {default: CommandError}
+    output:
+      description: project, issue_project, issue, branch, base, commit, merged, closes, already_closed, and approved_by.
+    side_effects:
+      - {kind: none, target: command_state, description: Reports what the earlier words did.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or the gates'' report is not JSON', message_shape: 'deliver_report: <error>', state_after_failure: the merge stands}

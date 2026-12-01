@@ -1,0 +1,45 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The shapes the manifest-critic's phases hand one another (GH-34).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-types-manifest
+types:
+- name: BlobSet
+  description: The policy, the blobs read so far, and every diagnostic accumulated across the phases, with the verdict once counted.
+  schema:
+    type: object
+    properties:
+      policy:
+        type: string
+      catalog_root:
+        type: string
+      blobs:
+        type: array
+        items:
+          type: object
+          properties:
+            source: {type: string}
+            kind: {type: string}
+            application_root: {type: string}
+            parsed: {type: boolean}
+            bound: {type: boolean}
+          required: [source, parsed, bound]
+      diagnostics:
+        type: array
+        items:
+          type: object
+          properties:
+            file: {type: string}
+            path: {type: string}
+            statement: {type: string}
+            severity: {type: string}
+            message: {type: string}
+          required: [severity, message]
+      errors:
+        type: integer
+      warnings:
+        type: integer
+      verdict:
+        type: string
+    required: [policy, blobs, diagnostics, errors, warnings]

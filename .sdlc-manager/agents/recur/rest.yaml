@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The recur machine's GitHub client: the unit, its note and next instance
+# the ones recur_plan composed.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-recur-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      comment_body: $from(plan).note
+      title: $from(plan).title
+      new_body: $from(plan).next_body
+      labels: $from(plan).labels
+      milestone_number: $from(plan).milestone_number
+rest: {}

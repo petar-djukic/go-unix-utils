@@ -1,0 +1,67 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-merge
+imports:
+  - merge-types.yaml
+tools:
+  - name: merge
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        case "$2" in
+          ff-only) exec git merge --ff-only "$1" ;;
+          commit)
+            if git merge --no-ff --no-edit "$1"; then exit 0; fi
+            echo "merge conflict in:"
+            git diff --name-only --diff-filter=U
+            git merge --abort
+            exit 1 ;;
+          *) echo "merge: mode must be ff-only or commit, got $2" >&2; exit 2 ;;
+        esac
+      - merge
+    description: Merge a branch into the current branch, fast-forward only or with a merge commit; a conflict fails with the conflicting paths and leaves the merge aborted (srd027 R5.3).
+    precondition: git_repo
+    category: boundary
+    side_effects:
+      - kind: filesystem_write
+        target: git_repository
+        description: Moves the current branch ref and updates the working tree.
+    reversibility:
+      classification: compensatable
+    undo:
+      strategy: compensating_action
+      description: Reset the current branch to the head recorded before the merge, before anything is pushed.
+      payload: boundary_compensation
+      captures:
+        - git_ref
+      requires:
+        - git_ref
+    signature:
+      input: builtin.Message<exec-merge-types.MergeInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-merge-types.MergeOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from `git merge`.
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or the process cannot be started
+        message_shape: 'merge: <error>'
+        state_after_failure: the branch is unchanged
+      - signal: ToolFailed
+        condition: the merge conflicts, a fast-forward is impossible in ff-only mode, or the mode is unknown
+        message_shape: '<captured output>'
+        state_after_failure: a conflicting merge is aborted and the branch is unchanged
+    argv:
+      - field: branch
+        positional: true
+        position: 1
+      - field: mode
+        default: commit
+        positional: true
+        position: 2

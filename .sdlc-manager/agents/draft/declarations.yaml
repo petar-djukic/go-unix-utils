@@ -1,0 +1,123 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The draft workflow's words (GH-198, st019 R1.4): the survey the machine
+# runs first and the check and template the model dispatches in the
+# Converse state, each a ported profile run as its child on the same
+# agent-kernel — backlog-list, backlog-check, and backlog-template (st010)
+# — and draft-check (st007 R1.4), which names the form a new document is
+# written in and reads the written one back through the corpus unit's view
+# held to its level's schema, seeded from the model's call, and the survey
+# from the run's directory. None is an sdlc-manager binary. A child's
+# refusal is fed back to the model (design.md D14).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-draft-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_check
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: Check the hierarchy documents and report every finding to fix (srd045).
+    signature:
+      input: builtin.Message<sdlc-manager-draft-declarations-types.BacklogCheckInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The backlog-check child's output, its report of every finding the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-check machine, which reads the hierarchy documents and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child reads the documents and writes nothing; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: 'the check finds problems, or the backlog-check machine refuses or fails', message_shape: '<tool> failed: <status/output>', state_after_failure: the checkout is as the child left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../backlog-check/profile.yaml
+      seed:
+        parameters:
+          dir: $from(call).parameters.dir
+          schemas: $from(call).parameters.schemas
+  - name: backlog_list
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Survey the hierarchy before the conversation, so the draft lands under the right parent (srd045, srd046).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The backlog-list child's output, its report of the hierarchy, each story and epic with its issues, the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-list machine, which fast-forwards a clean checkout on its default branch and reads the tracker''s issues; it writes no document.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The pull is a fast-forward and the rest only reads.}
+    errors:
+      - {signal: ToolFailed, condition: the backlog-list machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: the checkout is as the child's refusal left it}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../backlog-list/profile.yaml
+      seed:
+        parameters:
+          dir: .
+  - name: backlog_template
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: Print a document of one hierarchy level, or VISION or ARCHITECTURE, in the layout the gate reads, to copy and fill (GH-20, GH-22).
+    signature:
+      input: builtin.Message<sdlc-manager-draft-declarations-types.BacklogTemplateInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The backlog-template child's output, its report — the document in its layout — the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-template machine, which prints a template and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child prints a template and writes nothing; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: 'the kind names no template, or the backlog-template machine fails', message_shape: '<tool> failed: <status/output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../backlog-template/profile.yaml
+      seed:
+        parameters:
+          kind: $from(call).parameters.kind
+          dir: $from(call).parameters.dir
+  - name: draft_check
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'Name the file a new document is written at, Markdown with marker tags when the corpus holds Markdown, else YAML, and once it is written read it back through the corpus unit''s view held to its level''s schema (st007 R1.4).'
+    signature:
+      input: builtin.Message<sdlc-manager-draft-declarations-types.DraftCheckInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The draft-check child's output, its report — the file to write and its form, or the written document's tree as it reads back — the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the draft-check machine, which reads the document through the corpus unit''s view and writes no document.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child reads the document and writes nothing; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: 'the document is in the other form than the corpus holds, held in both forms, does not parse, or fails its level''s schema', message_shape: '<tool> failed: <status/output>', state_after_failure: the document is as the model wrote it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../draft-check/profile.yaml
+      seed:
+        parameters:
+          path: $from(call).parameters.path

@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The close-released machine's GitHub client: the unit, the comment it posts
+# the text release_link composes from the release's tag and URL.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-close-released-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      comment_body: $from(note).text
+rest: {}

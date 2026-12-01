@@ -1,0 +1,50 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the merge machine: no model anywhere (design.md D10,
+# D14; GH-201, GH-2796; st011). The gates' and merge-branch's tools are the
+# declarations their machine templates run.
+kind: tool-selection
+schema_version: 1
+tools:
+  # The gates (merge-gate-machine.yaml).
+  - merge_origin
+  - merge_request
+  - github_get_user
+  - github_get_issue
+  - merge_closes
+  - merge_branch_facts
+  - read_control
+  - merge_policy
+  - merge_reviews
+  - merge_document_reviewers
+  - merge_facts_input
+  - merge_facts
+  - merge_not_base
+  - merge_issue_open
+  - merge_has_work
+  - merge_unmerged
+  - merge_docs_changed
+  - merge_check
+  - merge_approved
+  - merge_checks_wanted
+  - merge_code_checks
+  - merge_why
+  - merge_report_input
+  - merge_gate_report
+  - merge_dry_run
+  # merge-branch (merge-branch-machine.yaml).
+  - deliver_needed
+  - deliver_base
+  - deliver_merge
+  - deliver_push
+  - deliver_found
+  - deliver_report
+  # The closes, the record, and the clean-up, each a child.
+  - close_delivered
+  - merge_partial
+  - backlog_record
+  - merge_clean_up_wanted
+  - clean_up
+  - merge_skills_back
+  - merge_kept
+  - merge_report

@@ -1,0 +1,74 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: reports-path
+purpose: |-
+  Name where this week's report or rollup goes, as its status issue names
+  it (GH-2777): status/reports/<quarter>/<week>-<user>.yaml in the
+  repository the person worked in, a rollup under status/rollups/ named
+  for its level, program or the team's subsystem SRD id; a central reports
+  checkout, holding reports.yaml, names its path and the branch its issue
+  names. Use when a status-report or status-rollup skill writes the file.
+
+  This machine has no model state and no sdlc-manager binary (st016,
+  sdlc-manager#43): one declaration over sh and jq. The request names the
+  user or the level, a day of the week (date; today when empty), and the
+  checkout (dir).
+configuration:
+  machine: plugin/agents/reports-path/machine.yaml
+  tools: plugin/agents/reports-path/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+lifecycle: |-
+  1. Idle → Fields (Seed): reports_fields
+  2. Fields → Request (FieldsRead): reports_request
+  3. Request → Path (RequestRead): reports_path
+  4. Path → Done (PathNamed)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 1m
+  max_iterations: 7
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Fields, meaning: 'reports_fields reads the parameters this profile takes.'}
+- {name: Request, meaning: 'reports_request reads the run''s request.'}
+- {name: Path, meaning: 'reports_path names the file.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The path, its week and quarter, and a central checkout's branch, are the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The request names neither a user nor a level, or a day that does not read.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. An infrastructure error outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: 'Loop initialization.'}
+- {name: FieldsRead, trigger: 'The parameters are read.'}
+- {name: RequestRead, trigger: 'The request is read.'}
+- {name: RequestRefused, trigger: 'A week or day in the request does not read.'}
+- {name: PathNamed, trigger: 'The path is named.'}
+- {name: PathRefused, trigger: 'The request names neither a user nor a level.'}
+- {name: CommandError, trigger: 'Infrastructure-level error (not a tool failure).'}
+transitions:
+- {state: Idle, signal: Seed, next: Fields, action: reports_fields, label: fields}
+- {state: Fields, signal: FieldsRead, next: Request, action: reports_request, label: request}
+- {state: Request, signal: RequestRead, next: Path, action: reports_path, summary: true}
+- {state: Fields, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Path, signal: PathNamed, next: Done}
+- {state: Path, signal: PathRefused, next: Refused}
+- {state: Path, signal: CommandError, next: Failed}
+- {state: Idle, signal: CommandError, next: Failed}

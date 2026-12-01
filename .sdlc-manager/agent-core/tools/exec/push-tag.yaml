@@ -1,0 +1,51 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-push-tag
+imports:
+  - push-tag-types.yaml
+tools:
+  - name: push_tag
+    type: exec
+    binary: git
+    args:
+      - push
+    description: Push one tag to the remote. This is the release's only irreversible step; an approval gate precedes it.
+    precondition: git_repo
+    category: boundary
+    side_effects:
+      - kind: external_api
+        target: git_remote
+        description: Publishes the tag ref to the remote.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A pushed tag is public; removing it from the remote is an operator decision, never an automatic undo.
+    signature:
+      input: builtin.Message<exec-push-tag-types.PushTagInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-push-tag-types.PushTagOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from `git push`.
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or the git process cannot be started
+        message_shape: 'push_tag: <error>'
+        state_after_failure: nothing reached the remote
+      - signal: ToolFailed
+        condition: the remote rejects the push or `git push` exits non-zero
+        message_shape: '<captured git output>'
+        state_after_failure: the remote is unchanged; the local tag remains for the caller to delete
+    argv:
+      - field: name
+        position: 2
+        positional: true
+      - default: origin
+        field: remote
+        position: 1
+        positional: true

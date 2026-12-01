@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The draft-check workflow (st007 R1.4, ARCHITECTURE decision 17, eng06): a
+# model-free machine of one word, which the draft profile runs as its child.
+kind: agent-profile
+schema_version: 1
+name: draft-check
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

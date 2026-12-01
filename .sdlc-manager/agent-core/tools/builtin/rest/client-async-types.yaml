@@ -1,0 +1,65 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of client-async.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-rest-client-async-types
+types:
+  - name: RestClientAwaitInput
+    schema:
+      properties:
+        correlation:
+          type: string
+        request_id:
+          type: string
+      type: object
+  - name: RestClientAwaitOutput
+    schema:
+      properties:
+        body:
+          type: object
+        operation_id:
+          type: string
+        request_id:
+          type: string
+        status:
+          type: integer
+      type: object
+  - name: RestClientInvokeInput
+    schema:
+      properties:
+        params:
+          type: object
+      type: object
+  - name: RestClientInvokeOutput
+    schema:
+      properties:
+        body:
+          type: object
+        domain_error_code:
+          type: string
+        operation:
+          type: string
+        status:
+          type: integer
+      type: object
+  - name: RestClientSendInput
+    schema:
+      properties:
+        params:
+          type: object
+      type: object
+  - name: RestClientSendOutput
+    schema:
+      properties:
+        correlation:
+          type: string
+        idempotency_token:
+          type: string
+        operation_id:
+          type: string
+        request_id:
+          type: string
+        status:
+          type: integer
+      type: object

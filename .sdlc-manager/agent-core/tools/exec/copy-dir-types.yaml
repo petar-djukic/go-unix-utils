@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of copy-dir.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-copy-dir-types
+types:
+  - name: CopyDirInput
+    schema:
+      properties:
+        destination:
+          description: Destination directory path
+          type: string
+        source:
+          description: Source directory path (appends /. for contents)
+          type: string
+      required:
+        - source
+        - destination
+      type: object

@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the release-gate machine: no model anywhere (st013).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - release_request
+  - read_control
+  - release_policy
+  - release_chosen
+  - tree_status
+  - tree_clean
+  - gate_declared
+  - head_revision
+  - github_get_issue
+  - issue_comments
+  - github_list_reactions
+  - peer_read
+  - gate_run
+  - gate_report
+  - gate_post
+  - gate_held
+  - gate_summary

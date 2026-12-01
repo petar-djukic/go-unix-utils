@@ -1,0 +1,65 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-next-release-tag
+imports:
+  - next-release-tag-types.yaml
+tools:
+  - name: next_release_tag
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        remote=${1:-origin}
+        date=$(date -u +%Y%m%d)
+        prefix="v0.$date."
+        # The word runs with combined output, so the listings keep their stderr
+        # out of it: the output is the JSON object alone (GH-155).
+        { git tag -l "$prefix*" 2>/dev/null; git ls-remote --tags --refs "$remote" 2>/dev/null | awk '{print $2}' | sed 's|^refs/tags/||' | grep "^$prefix" || true; } |
+          sed "s|^$prefix||" | grep -E '^[0-9]+$' | sort -n | tail -1 > /tmp/next-release-tag.$$ || true
+        last=$(cat /tmp/next-release-tag.$$); rm -f /tmp/next-release-tag.$$
+        if [ -z "$last" ]; then next=0; else next=$((last + 1)); fi
+        printf '{"name": "%s%s"}\n' "$prefix" "$next"
+      - next_release_tag
+    description: Compute the next release tag name, v0.YYYYMMDD.N, as one more than the highest N among today's local and remote tags; deterministic for a given day and tag set.
+    precondition: git_repo
+    category: boundary
+    signature:
+      input: builtin.Message<exec-next-release-tag-types.NextReleaseTagInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-next-release-tag-types.NextReleaseTagOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: 'JSON: {"name": "v0.20260925.0"}.'
+      mode: raw
+    side_effects:
+      - kind: child_process
+        target: git
+        state: read_only
+        description: Lists local and remote tags.
+      - kind: external_api
+        target: git_remote
+        state: read_only
+        description: Reads the remote's tags over the network.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: Naming creates nothing.
+    errors:
+      - signal: CommandError
+        condition: the shell process cannot be started
+        message_shape: 'next_release_tag: <error>'
+        state_after_failure: repository state is unchanged
+      - signal: ToolFailed
+        condition: the remote is unreachable or the listing exits non-zero
+        message_shape: '<captured output>'
+        state_after_failure: repository state is unchanged
+    argv:
+      - default: origin
+        field: remote
+        positional: true

@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of exit-agent.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: lifecycle-exit-types
+types:
+  - name: ExitAgentOutput
+    schema:
+      properties:
+        checkpoint_id:
+          type: string
+        drain_policy:
+          type: string
+        drain_result:
+          type: string
+        reason:
+          type: string
+        signal:
+          type: string
+        status:
+          type: string
+      type: object

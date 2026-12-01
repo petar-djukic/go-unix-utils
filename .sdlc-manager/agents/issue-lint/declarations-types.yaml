@@ -1,0 +1,123 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-lint-declarations-types
+types:
+  - name: LintBodyInput
+    schema:
+      description: What lint_body reads from the request.
+      type: object
+      properties:
+        body_file: {description: "The fixed body's path, from the run's directory; empty when the request names none.", type: string}
+  - name: LintBody
+    schema:
+      description: The fixed body lint_body read from the request's body_file, which github_update_issue_body puts on the issue.
+      type: object
+      required: [text]
+      properties:
+        text: {description: "The body file's text; named text, since a selector's .body is the message's own body.", type: string}
+  - name: IssueLintInput
+    schema:
+      description: The request issue lint reads, its fields at the top level or under parameters.
+      properties:
+        body_file:
+          description: A fixed body, read from the run's directory, that replaces the issue's body before it is linted; empty lints the issue as it is.
+          type: string
+        control:
+          description: The checkout of the program's system repository holding control/; empty finds it in or beside the run's checkout.
+          type: string
+        ref:
+          description: The ref the control files are read at; empty reads the control checkout's working tree.
+          type: string
+        issue:
+          description: The issue's number, or project#number.
+
+        project:
+          description: The issue's repository, owner/name.
+          type: string
+        parameters:
+          description: The same fields, when a runner wraps them.
+          type: object
+      type: object
+  - name: SubjectInput
+    schema:
+      type: object
+      required: [request, control, issue]
+      properties:
+        request: {description: "The request as read_request read it.", type: string}
+        control: {description: "The control files as read_control read them.", type: string}
+        issue: {description: "GitHub's answer to the issue's read.", type: string}
+  - name: LintSubject
+    schema:
+      description: The issue as admission reads it, with the component label lint adds and the labels it carries now.
+      type: object
+      required: [title, text, labels, milestone, author, current, labeled]
+      properties:
+        title: {type: string}
+        text: {type: string}
+        labels: {type: array, items: {type: string}}
+        milestone: {type: string}
+        author: {type: string}
+        current:
+          description: The labels the issue carries on GitHub now.
+          type: array
+          items: {type: string}
+        labeled:
+          description: The component label lint adds, the one the issue's repository is declared as, when it carries none (GH-67).
+          type: array
+          items: {type: string}
+  - name: PlanInput
+    schema:
+      type: object
+      required: [subject, lint, comments, control]
+      properties:
+        subject: {description: "The issue as lint_subject read it.", type: string}
+        lint: {description: "Admission's verdict.", type: string}
+        comments: {description: "GitHub's answer to the comments' read.", type: string}
+        control: {description: "The control files as read_control read them.", type: string}
+  - name: LintPlan
+    schema:
+      description: The writes admission's verdict asks of GitHub, as program.Apply made them.
+      type: object
+      required: [add, add_count, remove, remove_count, note, changed]
+      properties:
+        add:
+          description: The labels to add, the component and the triage label among them.
+          type: array
+          items: {type: string}
+        add_count: {type: integer}
+        remove:
+          description: The triage label to drop from an admitted issue, or empty.
+          type: string
+        remove_count: {type: integer}
+        note:
+          description: The admission comment to post, or empty when the last one already says it.
+          type: string
+        changed:
+          description: Whether the lint changes the issue.
+          type: boolean
+  - name: ReportInput
+    schema:
+      type: object
+      required: [request, subject, lint, plan]
+      properties:
+        request: {description: "The request as read_request read it.", type: string}
+        subject: {description: "The issue as lint_subject read it.", type: string}
+        lint: {description: "Admission's verdict.", type: string}
+        plan: {description: "The writes lint_plan asked for.", type: string}
+  - name: LintReport
+    schema:
+      description: What issue lint reports for one issue, as the Go word's --json did.
+      type: object
+      required: [project, iid, admitted, changed]
+      properties:
+        project: {type: string}
+        iid: {type: integer}
+        admitted: {type: boolean}
+        reasons: {type: array, items: {type: string}}
+        changed: {type: boolean}
+        labeled: {type: array, items: {type: string}}
+        milestone: {type: string}
+        notes: {type: array, items: {type: string}}

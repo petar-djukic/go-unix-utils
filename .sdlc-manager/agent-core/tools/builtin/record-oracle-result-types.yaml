@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of record-oracle-result.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-record-oracle-result-types
+types:
+  - name: RecordOracleResultOutput
+    schema:
+      type: string

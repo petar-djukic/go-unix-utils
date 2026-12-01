@@ -1,0 +1,33 @@
+id: in001-reliable-agents
+title: Reliable agents the product teams can deploy
+status: to_be_agreed
+authors: your-tracker-username
+context:
+  owner: technical program manager
+  horizon: 2026-W43..2027-W03
+  parent: th001-dependable-agents
+  architecture:
+    - grader
+problem: |-
+  Teams cannot show that an agent works before it is deployed.
+goals:
+  - G1: Every deployed agent has passed an evaluation a team can read.
+requirements:
+  R1:
+    title: Evaluation of one agent
+    applicability:
+      due: "2026-11-06"
+    items:
+      - R1.1: |-
+          A grader scores one agent's trajectories.
+non_goals:
+  - Choosing which agents teams deploy.
+acceptance_criteria:
+  - id: AC1
+    criterion: |-
+      One agent is scored.
+    traces:
+      - R1.1
+    tests:
+      - grader_scores_fixture_agent
+    applicability: dev

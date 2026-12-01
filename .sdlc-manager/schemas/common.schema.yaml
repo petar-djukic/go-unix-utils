@@ -1,0 +1,198 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# The parts the documents share (st006, st007), as the YAML tree agent-core's
+# format library reads from a planning document's Markdown: the goals, the
+# requirement groups and items, the acceptance criteria, the hierarchy's
+# links, and the issues record; for the control files, a config document's
+# settings as design.md D11 reads them; and, for the weekly reports and
+# rollups, the weeks, issues, and sources they name. Each kind's schema
+# refers to them as common.schema.yaml#/$defs/<name>.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Shared parts of the documents
+$defs:
+  text:
+    description: Prose, which a document writes as a block scalar.
+    type: string
+    minLength: 1
+  name:
+    description: A one-line value, such as a title or an owner.
+    type: string
+    minLength: 1
+  version:
+    description: A release version, such as "1.2", written as a string; YAML reads an unquoted 1.20 as the number 1.2, which is another release.
+    type: string
+    pattern: '^[0-9]+(\.[0-9]+)*$'
+  date:
+    description: A calendar date, YYYY-MM-DD.
+    type: string
+    pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+  authors:
+    description: Who wrote the document, one login or several.
+    oneOf:
+    - $ref: '#/$defs/name'
+    - type: array
+      minItems: 1
+      items: {$ref: '#/$defs/name'}
+  reference:
+    description: A document in this repository by its id, or one in another repository by a URL pinned to a release tag (design.md D9).
+    type: string
+    minLength: 1
+  references:
+    description: One reference, or a list of them.
+    oneOf:
+    - $ref: '#/$defs/reference'
+    - type: array
+      minItems: 1
+      items: {$ref: '#/$defs/reference'}
+  hierarchy_status:
+    description: A hierarchy document's status (design.md status_values).
+    enum: [to_be_agreed, agreed, retired]
+  horizon:
+    description: The ISO weeks a theme, initiative, or epic spans, first..last.
+    type: string
+    pattern: '^[0-9]{4}-W[0-9]{2}\.\.[0-9]{4}-W[0-9]{2}$'
+  goals:
+    description: The goals, G1, G2, G3, each a one-entry map from its id to its text.
+    type: array
+    minItems: 1
+    items:
+      type: object
+      minProperties: 1
+      maxProperties: 1
+      propertyNames: {pattern: '^G[0-9]+$'}
+      additionalProperties: {$ref: '#/$defs/text'}
+  non_goals:
+    description: What the document leaves out, one item each.
+    type: array
+    minItems: 1
+    items: {$ref: '#/$defs/text'}
+  requirements:
+    description: The requirement groups, keyed R1, R2, R3, each holding its title and items.
+    type: object
+    minProperties: 1
+    propertyNames: {pattern: '^R[0-9]+$'}
+    additionalProperties: {$ref: '#/$defs/requirement_group'}
+  requirement_group:
+    type: object
+    required: [title, items]
+    properties:
+      title: {$ref: '#/$defs/name'}
+      applicability:
+        description: The group's applicability fields; an initiative's name its due date (design.md requirement_group_applicability_items).
+        type: object
+      items:
+        type: array
+        minItems: 1
+        items: {$ref: '#/$defs/requirement_item'}
+    additionalProperties: false
+  requirement_id:
+    type: string
+    pattern: '^R[0-9]+(\.[0-9]+){1,2}[a-z]?$'
+  requirement_item:
+    description: A requirement item, R1.1, R1.2, as a one-entry map from its id to its text, or as a record when it carries attributes.
+    oneOf:
+    - type: object
+      minProperties: 1
+      maxProperties: 1
+      propertyNames: {$ref: '#/$defs/requirement_id'}
+      additionalProperties: {$ref: '#/$defs/text'}
+    - type: object
+      required: [id, text]
+      properties:
+        id: {$ref: '#/$defs/requirement_id'}
+        text: {$ref: '#/$defs/text'}
+        weight: {}
+        status: {$ref: '#/$defs/name'}
+        retired_in: {$ref: '#/$defs/version'}
+        replaced_by: {$ref: '#/$defs/references'}
+        derived_from: {}
+        endpoints: {}
+        evidence: {}
+        applies_when: {}
+      additionalProperties: false
+  acceptance_criteria:
+    description: The acceptance criteria, AC1, AC2, AC3, in design.md's acceptance_criteria_fields.
+    type: array
+    minItems: 1
+    items: {$ref: '#/$defs/acceptance_criterion'}
+  acceptance_criterion:
+    type: object
+    required: [id, criterion, traces]
+    properties:
+      id:
+        type: string
+        pattern: '^AC[0-9]+$'
+      criterion: {$ref: '#/$defs/text'}
+      status: {$ref: '#/$defs/name'}
+      retired_in: {$ref: '#/$defs/version'}
+      replaced_by: {$ref: '#/$defs/references'}
+      derived_from: {}
+      traces:
+        description: The requirement items the criterion proves.
+        type: array
+        minItems: 1
+        items: {$ref: '#/$defs/requirement_id'}
+      tests:
+        description: The tests that prove it, each optionally naming the items it proves, "name (R1.1, R1.2)".
+        type: array
+        minItems: 1
+        items: {$ref: '#/$defs/name'}
+      applicability:
+        description: The environment the tests run in (design.md D8).
+        $ref: '#/$defs/name'
+    additionalProperties: false
+  evidenced_criteria:
+    description: Acceptance criteria that name their evidence, the tests and the environment, as every hierarchy level's must (design.md D8).
+    type: array
+    minItems: 1
+    items:
+      allOf:
+      - $ref: '#/$defs/acceptance_criterion'
+      - required: [tests, applicability]
+  issues:
+    description: The issues record the backlog record word keeps (srd045 R4.4), keyed by PROJECT#IID.
+    type: object
+    propertyNames: {pattern: '^[^#\s]+#[0-9]+$'}
+    additionalProperties:
+      type: object
+      properties:
+        url: {$ref: '#/$defs/name'}
+        title: {$ref: '#/$defs/name'}
+        who: {$ref: '#/$defs/name'}
+        reviewer: {$ref: '#/$defs/name'}
+        opened: {$ref: '#/$defs/date'}
+        closed: {$ref: '#/$defs/date'}
+        state: {$ref: '#/$defs/name'}
+      additionalProperties: false
+  config_version:
+    description: A config document's schema version; 1 for every control file today.
+    const: 1
+  setting:
+    description: A config document's one-line setting, or None, which design.md D11 reads as empty.
+    type: [string, 'null']
+    minLength: 1
+  count:
+    description: A config document's count of days, items, or approvals.
+    type: integer
+    minimum: 0
+  color:
+    description: A label's color, a hex string.
+    type: string
+    pattern: '^#[0-9a-fA-F]{6}$'
+  week:
+    description: An ISO week, YYYY-Www.
+    type: string
+    pattern: '^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$'
+  issue_reference:
+    description: An issue by its project and number, project#iid.
+    type: string
+    pattern: '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*#[0-9]+$'
+  commit:
+    description: A commit by its hash, abbreviated or full.
+    type: string
+    pattern: '^[0-9a-f]{7,40}$'
+  cites:
+    description: The sources a rollup's claim rests on, each repository@commit, comma-separated; each is a source its Sources lists.
+    type: string
+    pattern: '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*@[0-9a-f]{7,40}(, *[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*@[0-9a-f]{7,40})*$'

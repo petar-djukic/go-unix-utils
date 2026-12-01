@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# plan milestone as a machine template (st015 R1.3; srd064): it starts in
+# Facts, awaiting push_milestones, which the host runs on entering it with the label
+# milestones. The writes the facts name, each an op, run in order through
+# st008's GitHub rest unit, or for a new issue the issue-file profile, as
+# for_each dispatches each on its op; the join, labelled milestoned, holds what
+# each returned. Dated is reached on the transition that runs next_action, whose
+# output is the run's summary unless a later step's replaces it.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-plan-milestone-machine
+purpose: |-
+  plan milestone: the release's milestone dated in each repository of the program group and of each releasing repository's group outside it (srd031 R4.2).
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Dated; empty runs none.
+  - name: next_label
+    type: string
+    default: next
+    description: The label of next_action's output.
+initial_state: Facts
+states:
+- {name: Facts, meaning: push_milestones reads the milestones and names the writes.}
+- {name: Apply, meaning: The writes ran in order.}
+- name: Dated
+  run_status: succeeded
+  meaning: Final. The milestone is dated in every repository it serves; the host maps it to what follows.
+- name: Refused
+  run_status: failed
+  meaning: Final. GitHub could not be read, and nothing was written.
+- name: Undated
+  run_status: failed
+  meaning: Final. GitHub refused a milestone write; the writes before it were made, and a re-run finishes them.
+- {name: Failed, run_status: failed, meaning: Final. A tool could not run.}
+terminal_states:
+- Dated
+- Refused
+- Undated
+- Failed
+signals:
+- {name: MilestonesRead, trigger: The facts are read and the writes named.}
+- {name: MilestonesRefused, trigger: GitHub could not be read.}
+- {name: GitHubCreated, trigger: GitHub created the milestone or posted the comment.}
+- {name: GitHubWritten, trigger: GitHub updated the milestone or the issue.}
+- {name: GitHubMissing, trigger: GitHub has no such repository or milestone.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not write here, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the write's content.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The write''s target is outside the client''s allowlist.'}
+- {name: ToolDone, trigger: issue-file filed the issue.}
+- {name: ToolFailed, trigger: issue-file refused or failed the issue.}
+- {name: Applied, trigger: Every write was made.}
+- {name: NotApplied, trigger: A write failed; the writes before it were made.}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- state: Facts
+  signal: MilestonesRead
+  next: Apply
+  for_each:
+    items: $from(milestones).ops
+    as: op
+    dispatch:
+      field: op
+      actions:
+        milestone_create: github_create_milestone
+        milestone_update: github_update_milestone
+        file: plan_file
+        update: github_update_issue_body
+        comment: github_create_comment
+    mode: sequential
+    failure: fail_fast
+    continue_on: [GitHubCreated, GitHubWritten, ToolDone]
+    abort_on: [GitHubMissing, GitHubUnauthorized, GitHubForbidden, GitHubRejected, GitHubUnavailable, GitHubRefused, ToolFailed, CommandError]
+    join:
+      next: Apply
+      label: milestoned
+      signals: {all_success: Applied, failed: NotApplied, empty: Applied}
+- {state: Facts, signal: MilestonesRefused, next: Refused}
+- {state: Facts, signal: CommandError, next: Failed}
+- {state: Apply, signal: Applied, next: Dated, action: $param(next_action), label: $param(next_label), summary: true}
+- {state: Apply, signal: NotApplied, next: Undated}
+- {state: Apply, signal: CommandError, next: Failed}

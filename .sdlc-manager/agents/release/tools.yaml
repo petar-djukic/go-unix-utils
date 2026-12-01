@@ -1,0 +1,35 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the release machine: no model anywhere (st013).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - release_request
+  - read_control
+  - release_policy
+  - local_tags
+  - remote_tags
+  - release_latest
+  - release_commits
+  - release_recommend
+  - tree_status
+  - tree_clean
+  - gate_declared
+  - head_revision
+  - github_get_issue
+  - issue_comments
+  - github_list_reactions
+  - peer_read
+  - gate_run
+  - gate_report
+  - gate_post
+  - gate_held
+  - tag_plan
+  - create_tag
+  - tag_ref
+  - push_tag
+  - delete_tag
+  - github_create_comment
+  - tag_issue_open
+  - github_close_issue

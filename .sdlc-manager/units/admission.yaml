@@ -1,0 +1,286 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Admission's check (srd013 R1.1, srd007 R8.1; st012): one issue against the
+# label schema, the admission policy, and its link lines, as the Go words'
+# program.Lint checked it, now jq over the issue and the control files
+# control.yaml's read_control reads. The named rules are the ones the policy
+# lists, all of them when it lists none; the Cites and link-line checks always
+# apply. Every reason reads as the Go word wrote it, so an issue linted by
+# either reads the same.
+#
+# It reads the steps a machine labels subject, the issue as admission reads it
+# ({title, text, labels, milestone, author}), and control, and no corpus
+# document: a link line names a story or an epic by its folder and prefix, in
+# Markdown or in YAML alike (st006). Its verdict is one
+# message, which value predicates branch on: admitted, the reasons, the
+# labels the issue carries after it, and the admission comment a refusal
+# leaves.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-admission
+imports:
+  - admission-types.yaml
+  - predicate-types.yaml
+tools:
+  - name: admission_lint
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def holds($x): any(.[]; . == $x);
+        def uniq: reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end);
+        def trim: gsub("^\\s+|\\s+$"; "");
+        def quote: tojson;
+        def shorten: if length > 60 then .[:57] + "..." else . end;
+        def canonical_types: map(if . == "epic" then "tracking" else . end) | uniq;
+        def axis($labels; $prefix): [$labels[] | select(startswith($prefix)) | .[($prefix | length):]];
+        def listed($name; $vals; $allowed):
+          [$vals[] | . as $v | select(($allowed | length) > 0 and ($allowed | holds($v) | not)) | "\($name)::\($v) is not a listed \($name)"];
+        def lines($body): $body | split("\n")[] | trim;
+        def section($body; $name):
+          reduce lines($body) as $line ({in: false, found: false, entries: []};
+            if ($line | startswith("## ")) then
+              (($line | ltrimstr("## ") | trim) == $name) as $in | .in = $in | .found = (.found or $in)
+            elif .in and (($line | startswith("- ")) or ($line | startswith("* ")) or ($line | test("^[0-9]+\\. "))) then
+              .entries += [$line]
+            else . end);
+        def cites($body):
+          [lines($body) | select(startswith("Cites:")) | ltrimstr("Cites:") | split("|") as $p
+           | {url: ($p[0] | trim), ask: ($p[1:] | join("|") | trim)}];
+        def link_kinds: ["Blocked-by", "Blocks", "Depends-on", "Relates-to", "Duplicates", "Implements"];
+        def links($body):
+          [lines($body) as $line
+           | first(link_kinds[] | select(. as $k | $line | startswith($k + ":"))) as $k
+           | {kind: $k, target: ($line | ltrimstr($k + ":") | trim)}];
+        def base: sub("/+$"; "") | if . == "" then "." else split("/") | last end;
+        def dir: if test("/") then sub("/[^/]*$"; "") | if . == "" then "/" else . end else "." end;
+        # links.Parse: an absolute https://HOST/OWNER/REPO/blob/REF/PATH#ANCHOR.
+        def parse_ref($raw):
+          ([$raw | trim | capture("^(?<scheme>[A-Za-z][A-Za-z0-9+.-]*)://(?<host>[^/?#]*)(?<path>[^?#]*)(\\?[^#]*)?(#(?<anchor>.*))?$")] | first) as $m
+          | if $m == null or $m.host == "" then {error: "\($raw | quote) is not an absolute URL"}
+            else ($m.path | ltrimstr("/") | split("/")) as $seg
+            | if ($seg | length) < 4 or $seg[2] != "blob" then {error: "\($raw | quote) is not an OWNER/REPO/blob/ file URL"}
+              else ($seg[3:] | join("/")) as $rest
+              | ($rest | split("/docs/")) as $d
+              | (if ($d | length) > 1 and $d[0] != "" then {tag: $d[0], path: ("docs/" + ($d[1:] | join("/docs/")))}
+                 elif ($rest | test("/")) then {tag: ($rest | split("/")[0]), path: ($rest | split("/")[1:] | join("/"))}
+                 else {tag: "", path: ""} end) as $r
+              | if $r.tag == "" or $r.path == "" then {error: "\($raw | quote) names no ref and path"}
+                else {raw: $raw, project: "\($seg[0])/\($seg[1])", tag: $r.tag, path: $r.path, anchor: ($m.anchor // "")} end
+              end
+            end;
+        # links.CheckPinned, and CheckPinnedDocument when $document: the
+        # reason a reference is not pinned, or null.
+        def check_pinned($raw; $document):
+          parse_ref($raw) as $r
+          | if $r.error then $r.error
+            elif (["main", "master", "develop", "HEAD", "trunk"] | holds($r.tag)) then "\($r.raw) is pinned to branch \($r.tag | quote), not a release tag"
+            elif ($r.tag | test("^[0-9a-f]{7,40}$")) then "\($r.raw) is pinned to commit \($r.tag | quote), not a release tag"
+            elif $r.anchor == "" and ($document | not) then "\($r.raw) has no requirement or interface anchor"
+            else null end;
+        def doc_id: test("^(th|in|ep|ft|st|obj)[0-9]{3}-[a-z0-9-]+$");
+        def implements_kind($t):
+          (if ($t | test("://")) then parse_ref($t) | if .error then null else {id: (.path | base), dir: (.path | dir)} end
+           elif ($t | doc_id) then {id: $t, dir: ""}
+           else null end) as $x
+          | if $x == null then ""
+            elif ($x.id | startswith("st")) and ($x.dir == "" or $x.dir == "docs/specs/stories") then "story"
+            elif ($x.id | startswith("ep")) and ($x.dir == "" or $x.dir == "docs/specs/epics") then "epic"
+            else "" end;
+        # links.CheckTarget: why a link line's target is malformed, or null.
+        def check_target($l):
+          $l.target as $t
+          | if $t == "" then "\($l.kind) line names no target"
+            elif ($t | test("://")) then
+              check_pinned($t; $l.kind == "Implements") as $e
+              | if $e != null then $e
+                elif $l.kind == "Implements" and implements_kind($t) == "" then "Implements names \($t), not a story or an epic"
+                else null end
+            elif ($t | doc_id) then
+              if $l.kind == "Implements" and implements_kind($t) == "" then "Implements names \($t), not a story or an epic" else null end
+            elif ($t | test("^[A-Za-z0-9._/-]+#[0-9]+$")) and $l.kind != "Implements" then null
+            elif $l.kind == "Implements" then "Implements target \($t | quote) is not a story or epic id, or a pinned URL to one"
+            else "\($l.kind) target \($t | quote) is not PROJECT#IID, a document id, or a pinned URL" end;
+        $ARGS.positional[0] as $s | $ARGS.positional[1] as $c
+        | [$s.labels[]? | tostring] as $labels
+        | ($s.text // "" | tostring) as $body
+        | ($s.author // "" | tostring) as $author
+        | ($s.milestone // "" | tostring) as $milestone
+        | axis($labels; "plane::") as $planes
+        | (axis($labels; "type::") | canonical_types) as $types
+        | axis($labels; "component::") as $components
+        | axis($labels; "kind::") as $kinds
+        | axis($labels; "op::") as $ops
+        | ($planes | holds("data")) as $data
+        | ($c.components_read and ($c.components | length) == 0 and ($components | length) == 0) as $bootstrapping
+        | (($labels | holds("op::upgrade")) and ($components | length) == 0) as $upgrade
+        | cites($body) as $cites
+        | links($body) as $links
+        | (($cites | length) > 0 or any($kinds[]; . as $k | $c.require_ac | holds($k))) as $need_ac
+        | section($body; "Requirements") as $req
+        | section($body; "Acceptance Criteria") as $ac
+        | {
+            "one-plane": ((if ($planes | length) != 1 then ["needs exactly one plane:: label, has \($planes | length)"] else [] end)
+              + listed("plane"; $planes; $c.planes)),
+            "one-type": ((if ($types | length) > 1 then ["has \($types | length) type:: labels, at most one"] else [] end)
+              + listed("type"; $types; $c.types)),
+            "one-component": ((if ($types | holds("sprint") | not) and ($bootstrapping | not) and ($upgrade | not) and ($components | length) != 1
+                then ["needs exactly one component:: label, has \($components | length)"] else [] end)
+              + listed("component"; $components; $c.components)),
+            "one-op": (if ($ops | length) > 1 then ["has \($ops | length) op:: labels, at most one"] else [] end),
+            "kind-on-data": ((if $data and ($types | length) == 0 and ($kinds | length) != 1 then ["a data issue needs exactly one kind:: label, has \($kinds | length)"] else [] end)
+              + (if ($data | not) and ($kinds | length) > 0 then ["only data issues carry a kind:: label"] else [] end)
+              + listed("kind"; $kinds; $c.kinds)),
+            "data-milestone": (if $data and ($types | length) == 0 and $c.require_milestone and $milestone == "" then ["a data issue needs a sprint milestone"] else [] end),
+            "work-sections": ((if $need_ac and (($req.found | not) or ($req.entries | length) == 0) then ["needs a ## Requirements section with at least one entry"] else [] end)
+              + (if $need_ac and (($ac.found | not) or ($ac.entries | length) == 0) then ["needs a ## Acceptance Criteria section with at least one entry"] else [] end)
+              + [$ac.entries[] | select(test("\\(test:\\s*[^;)]+;\\s*environment:\\s*[^)]+\\)") | not) | "criterion \(shorten | quote) names no (test: T; environment: E)"]),
+            "management-filers": (if (($planes | holds("management")) or ($planes | holds("control")))
+                and ($c.management_filers | length) > 0 and $c.management_filers[0] != "leads" and ($c.management_filers | holds($author) | not)
+                then ["\($author) may not file a \($planes[0]) issue"] else [] end)
+          } as $checks
+        | ($c.rules // ($checks | keys_unsorted)) as $names
+        | ([$names[] | . as $n | if ($checks | has($n)) then $checks[$n][] else "admission rule \($n | quote) is not one sdlc-manager implements, so it cannot apply (config format policy)" end]
+           + [$cites[] | check_pinned(.url; false) | select(. != null) | "Cites line is not pinned: " + .]
+           + [$links[] | . as $l | check_target($l) | select(. != null) | $l.kind + " line: " + .]
+           + [("Duplicates", "Implements") as $k | ([$links[] | select(.kind == $k)] | length) as $n | select($n > 1) | "has \($n) \($k) lines, at most one"]
+          ) as $reasons
+        # The document an Implements line names, which implements_held read
+        # (srd007 R6.5, GH-278): one its repository does not hold is refused.
+        | ($reasons + [($ARGS.positional[2] // {}) | .missing // "" | select(. != "") | "Implements line: " + .]) as $reasons
+        | ($reasons | length == 0) as $admitted
+        | ($labels | holds($c.triage_label)) as $triaged
+        | {
+            admitted: $admitted,
+            reasons: $reasons,
+            notes: (if $bootstrapping then ["one-component waived: the control project's subsystem SRDs declare no component yet"]
+                    elif $upgrade then ["one-component waived: an upgrade in a repository the registry gives no component"]
+                    else [] end),
+            milestone: $milestone,
+            triaged: $triaged,
+            labels: (if $admitted then [$labels[] | select(. != $c.triage_label)]
+                     elif $triaged then $labels
+                     else $labels + [$c.triage_label] end),
+            note: (if $admitted then "" else "<!-- sdlc-manager program lint -->\nAdmission failed:\n" + ([$reasons[] | "- " + . + "\n"] | join("")) end)
+          }
+      - --jsonargs
+    argv:
+      - {field: subject, positional: true, position: 1, source: $from(subject).$}
+      - {field: control, positional: true, position: 2, source: $from(control).$}
+      - {field: held, positional: true, position: 3, source: $from(held).$, optional: true, default: "{}"}
+    visibility: internal
+    category: word
+    description: Check one issue against the label schema, the admission policy, and its link lines, the document its Implements line names among them as implements_held read it, and give the verdict, its reasons, the labels it leaves, and the comment a refusal posts (srd013 R1.1).
+    signature:
+      input: builtin.Message<sdlc-manager-admission-types.LintInput>
+      emits:
+        - {signal: Linted, message: builtin.Message<sdlc-manager-admission-types.Verdict>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Linted, parse: json}
+      - {default: CommandError}
+    output:
+      description: The verdict, which value predicates on admitted and note branch on.
+    side_effects:
+      - kind: none
+        target: command_state
+        description: Reads the subject and control steps; nothing is written.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A check changes nothing.
+    errors:
+      - signal: CommandError
+        condition: jq cannot start, or a step's output is not JSON
+        message_shape: 'admission_lint: <error>'
+        state_after_failure: nothing was written
+
+  - name: implements_held
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        # Whether the repository an issue's Implements line points into holds
+        # the document it names (srd007 R6.5, GH-278): a bare id at the issue's
+        # repository's default branch, as docs/specs/stories/ or
+        # docs/specs/epics/ ID.md or ID.yaml, and a pinned URL in its
+        # repository at its tag. It prints {"missing": reason} for one that is
+        # not there, else {"missing": ""}; a malformed line is admission_lint's
+        # to name, and an issue with no Implements line reads nothing.
+        project=$1
+        target=$(printf '%s' "$2" | jq -r '.text // "" | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(startswith("Implements:")) | ltrimstr("Implements:") | gsub("^\\s+|\\s+$"; "")' | head -1)
+        say() { jq -nc --arg m "$1" '{missing: $m}'; exit 0; }
+        # held REPO PATH QUERY: 0 when GitHub has it, 1 when it answers 404,
+        # and 2, its answer printed, when it does not answer.
+        held() {
+          if out=$(gh api "repos/$1/contents/$2$3" --silent 2>&1); then return 0; fi
+          case "$out" in *"HTTP 404"*|*"Not Found"*) return 1 ;; esac
+          printf 'the document %s names does not read in %s: %s\n' "$target" "$1" "$out" >&2
+          exit 1
+        }
+        [ -n "$target" ] || say ""
+        case "$target" in
+          *://*)
+            repo=$(printf '%s' "$target" | sed -nE 's#^[a-z]+://[^/]+/([^/]+/[^/]+)/(-/)?blob/.*$#\1#p')
+            rest=$(printf '%s' "$target" | sed -nE 's#^[a-z]+://[^/]+/[^/]+/[^/]+/(-/)?blob/([^?#]*).*$#\2#p')
+            tag=$(printf '%s' "$rest" | awk '{ i = index($0, "/docs/"); if (i > 1) print substr($0, 1, i - 1) }')
+            path=$(printf '%s' "$rest" | awk '{ i = index($0, "/docs/"); if (i > 1) print substr($0, i + 1) }')
+            [ -n "$repo" ] && [ -n "$tag" ] && [ -n "$path" ] || say ""
+            held "$repo" "$path" "?ref=$tag" || say "$target names $path, which $repo does not hold at $tag"
+            ;;
+          st[0-9][0-9][0-9]-*|ep[0-9][0-9][0-9]-*)
+            case "$target" in st*) d=docs/specs/stories ;; *) d=docs/specs/epics ;; esac
+            held "$project" "$d/$target.md" "" || held "$project" "$d/$target.yaml" "" \
+              || say "$target is no story or epic $project holds: neither $d/$target.md nor $d/$target.yaml is at its default branch"
+            ;;
+        esac
+        say ""
+      - implements_held
+    argv:
+      - {field: project, positional: true, position: 1, source: $from(request).project}
+      - {field: subject, positional: true, position: 2, source: $from(subject).$}
+    visibility: internal
+    category: word
+    description: Whether the repository an issue's Implements line points into holds the story or epic it names, a bare id at the issue's repository's default branch and a pinned URL at its tag, so admission refuses one that is not there (srd007 R6.5, GH-278).
+    signature:
+      input: builtin.Message<sdlc-manager-admission-types.HeldInput>
+      emits:
+        - {signal: HeldRead, message: builtin.Message<sdlc-manager-admission-types.Held>}
+        - {signal: HeldUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: HeldRead, parse: json}
+      - {exit: 1, signal: HeldUnread}
+      - {default: CommandError}
+    output:
+      description: missing, the reason the named document is not there, or empty.
+    side_effects:
+      - {kind: external_api, target: github.contents, state: read_only, description: Reads whether the named document is in its repository.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: HeldUnread, condition: GitHub does not answer the read, message_shape: 'the document <target> names does not read in <repository>: <gh''s output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, jq, or gh cannot start', message_shape: 'implements_held: <error>', state_after_failure: nothing was written}
+
+  - name: admission_refused
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether admission left a comment to post, as it does on every refusal.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NoteNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoteNotNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(lint).note
+      op: non_empty
+      operand_type: string
+      satisfied: NoteNeeded
+      unsatisfied: NoteNotNeeded

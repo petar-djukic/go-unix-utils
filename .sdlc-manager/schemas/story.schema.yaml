@@ -1,0 +1,54 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# A story as YAML (st006): the fields and context items tpm's
+# docs/constitutions/design.md lists for the level, in its order. A
+# document's keys, and its context's, follow the order of properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Story
+description: The unit of value in the Product Backlog, sized to fit one sprint and owned by the team's Product Owner; its parent is a feature or an epic.
+type: object
+required: [id, title, status, context, problem, goals, requirements, non_goals, acceptance_criteria]
+properties:
+  id:
+    type: string
+    pattern: '^st[0-9]{3}-[a-z0-9-]+$'
+  title: {$ref: common.schema.yaml#/$defs/name}
+  status: {$ref: common.schema.yaml#/$defs/hierarchy_status}
+  authors: {$ref: common.schema.yaml#/$defs/authors}
+  reviewer: {$ref: common.schema.yaml#/$defs/name}
+  context:
+    type: object
+    required: [owner, as_a, i_want, so_that, points]
+    properties:
+      owner: {$ref: common.schema.yaml#/$defs/name}
+      parent: {$ref: common.schema.yaml#/$defs/reference}
+      as_a: {$ref: common.schema.yaml#/$defs/name}
+      i_want: {$ref: common.schema.yaml#/$defs/name}
+      so_that: {$ref: common.schema.yaml#/$defs/name}
+      points:
+        description: A relative estimate of the story's work, never of a person (design.md D5).
+        type: integer
+        minimum: 1
+      rank:
+        description: The story's place in the team's Product Backlog, lowest first.
+        type: integer
+        minimum: 0
+      cites:
+        description: The SRD requirement items the story's criteria prove, each a URL pinned to a release tag (design.md D9).
+        type: array
+        minItems: 1
+        items: {$ref: common.schema.yaml#/$defs/reference}
+      blocked_by: {$ref: common.schema.yaml#/$defs/references}
+      depends_on: {$ref: common.schema.yaml#/$defs/references}
+      relates_to: {$ref: common.schema.yaml#/$defs/references}
+      duplicates: {$ref: common.schema.yaml#/$defs/reference}
+      architecture: {$ref: common.schema.yaml#/$defs/references}
+    additionalProperties: false
+  problem: {$ref: common.schema.yaml#/$defs/text}
+  goals: {$ref: common.schema.yaml#/$defs/goals}
+  requirements: {$ref: common.schema.yaml#/$defs/requirements}
+  non_goals: {$ref: common.schema.yaml#/$defs/non_goals}
+  acceptance_criteria: {$ref: common.schema.yaml#/$defs/evidenced_criteria}
+  issues: {$ref: common.schema.yaml#/$defs/issues}
+additionalProperties: false

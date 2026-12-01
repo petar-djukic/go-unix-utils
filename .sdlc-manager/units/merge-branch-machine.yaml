@@ -1,0 +1,83 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The merge word, merge-branch, as a machine template (st011 R1.2; srd064):
+# it starts in Needed, awaiting deliver_needed, which the gates run on
+# leaving, as their next_action. It merges the branch --no-ff into the
+# default branch of the main checkout with the message the gates wrote and
+# pushes it, or, for a branch the base already holds, takes the merge that
+# delivered it. Merged is reached on the transition after its report, which
+# runs next_action; the report, labelled deliver, names the commit and the
+# closes close-delivered takes next. It reads the label gate the gates
+# publish, and its tools are merge-branch.yaml's.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-merge-branch-machine
+purpose: |-
+  The merge word: it merges the branch --no-ff into the default branch of
+  the main checkout, with a message citing the issue and each issue it
+  closes, and pushes it, closing nothing (srd013 R5.7). A branch the base
+  already holds is not merged again; its merge is what the closes land on.
+  Its report names the merge commit and what remains to close.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Merged, the first word of what follows the merge; empty runs none.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Needed
+states:
+- {name: Needed, meaning: deliver_needed asks whether the base already holds the branch.}
+- {name: Base, meaning: 'deliver_base puts the main checkout on the default branch, level with origin''s.'}
+- {name: Merge, meaning: deliver_merge makes the --no-ff merge.}
+- {name: Push, meaning: deliver_push pushes it.}
+- {name: Found, meaning: deliver_found takes the merge the gates found.}
+- {name: Report, meaning: deliver_report says what merged and what to close.}
+- name: Merged
+  run_status: succeeded
+  meaning: |
+    Final. The base on origin holds the branch through the merge the report
+    labelled deliver names, made now or found; nothing is closed yet.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. The merge did not land, and the run's report says why: the main
+    checkout would not take the default branch, the merge did not apply and
+    was aborted, or origin refused the push, the merge then on the main
+    checkout only, which a re-run pushes.
+- {name: Failed, run_status: failed, meaning: Final. The run failed outside the merge's refusals.}
+terminal_states:
+- Merged
+- Refused
+- Failed
+signals:
+- {name: ToMerge, trigger: The base does not hold the branch yet.}
+- {name: Delivered, trigger: 'The base holds it, through the merge the gates found.'}
+- {name: BaseReady, trigger: The main checkout is on the default branch.}
+- {name: BaseRefused, trigger: It will not check it out.}
+- {name: MergeMade, trigger: The merge commit is made.}
+- {name: MergeRefused, trigger: The merge does not apply.}
+- {name: Pushed, trigger: Origin took the push.}
+- {name: PushRefused, trigger: Origin refused it.}
+- {name: Found, trigger: 'The merge the gates found is taken.'}
+- {name: DeliverReported, trigger: The report is written.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Needed, signal: ToMerge, next: Base, action: deliver_base, label: checkout, summary: true}
+- {state: Needed, signal: Delivered, next: Found, action: deliver_found, label: pushed}
+- {state: Needed, signal: CommandError, next: Failed}
+- {state: Base, signal: BaseReady, next: Merge, action: deliver_merge, label: merge_commit, summary: true}
+- {state: Base, signal: BaseRefused, next: Refused}
+- {state: Base, signal: CommandError, next: Failed}
+- {state: Merge, signal: MergeMade, next: Push, action: deliver_push, label: pushed, summary: true}
+- {state: Merge, signal: MergeRefused, next: Refused}
+- {state: Merge, signal: CommandError, next: Failed}
+- {state: Push, signal: Pushed, next: Report, action: deliver_report, label: deliver, summary: true}
+- {state: Push, signal: PushRefused, next: Refused}
+- {state: Push, signal: CommandError, next: Failed}
+- {state: Found, signal: Found, next: Report, action: deliver_report, label: deliver, summary: true}
+- {state: Found, signal: CommandError, next: Failed}
+- {state: Report, signal: DeliverReported, next: Merged, action: $param(next_action), label: $param(next_label)}
+- {state: Report, signal: CommandError, next: Failed}

@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the approve machine: no model anywhere (st008).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - github_get_user
+  - github_get_issue
+  - issue_open
+  - approve_assigned
+  - approve_not_assignee
+  - pop_branch
+  - pull_head
+  - approve_plan
+  - approved_already
+  - approve_not_yet
+  - post_approval

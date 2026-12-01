@@ -1,0 +1,184 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The labels machine's words (st012, sdlc-manager#29): the request, the
+# control files (control.yaml), the labels program.LoadLabels and
+# ComponentLabels wanted, from control/labels.yaml or the defaults and one
+# component label per component the subsystem SRDs declare, set against the
+# group's labels as program.SyncLabels set them, and the GitHub rest unit's
+# create_label and update_label, run once per write. No word is an
+# sdlc-manager binary, and no label is ever deleted or renamed.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-labels-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/control.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: labels_request
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        if type != "object" then ("the request is not a JSON object\n" | halt_error(1)) else . end
+        | (.parameters // .) as $q
+        | {group: ($q.group // "" | tostring), control: ($q.control // "" | tostring), ref: ($q.ref // "" | tostring),
+           system: ($q.system // "" | tostring), update: (if $q.update == true or $q.update == "true" then "true" else "false" end)}
+    stdin_source: $from(seed).$
+    visibility: internal
+    category: word
+    description: Read the run's request, the group and the control checkout, either of which may be empty.
+    signature:
+      input: builtin.Message<sdlc-manager-labels-declarations-types.LabelsInput>
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-labels-declarations-types.LabelsRequest>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: The request's group, control checkout, ref, and whether to update.
+    side_effects:
+      - {kind: none, target: request, description: "Reads the run's request; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: RequestRefused, condition: the request is not a JSON object, message_shape: <the reason>, state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'labels_request: <error>', state_after_failure: nothing was read or written}
+
+  - name: labels_plan
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        refuse() { echo "$*"; exit 1; }
+        arg() { if [ "$1" = "-" ]; then echo ""; else echo "$1"; fi; }
+        dir=$(arg "$1")
+        ref=$(arg "$2")
+        group=$(arg "$3")
+        update=$4
+        control=$5
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        echo null > "$work/labels.json"
+        if [ -n "$dir" ]; then
+          if [ -n "$ref" ]; then
+            if git -C "$dir" cat-file -e "$ref:control/labels.yaml" 2> /dev/null; then git -C "$dir" show "$ref:control/labels.yaml" | yq -o=json -I=0 '.' > "$work/labels.json"; fi
+          elif [ -f "$dir/control/labels.yaml" ]; then
+            yq -o=json -I=0 '.' "$dir/control/labels.yaml" > "$work/labels.json"
+          fi
+        fi
+        pp='sub("/$"; "") | sub("\\.git$"; "") | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end) elif test("^[^/:]+:.") then sub("^[^/:]+:"; "") else . end | gsub("^/+|/+$"; "")'
+        if [ -z "$group" ]; then group=$(printf '%s' "$control" | jq -r '.group // ""'); fi
+        [ -n "$group" ] || refuse "labels needs group, as control/trackers.yaml records no program group"
+        case "$group" in
+          */*/*) refuse "group $group is neither owner/name nor an owner" ;;
+          */*) repos=$group ;;
+          *)
+            # GitHub has no group labels: a group's are written into each of the
+            # program's repositories under it, the system's and the subsystem SRDs'.
+            repos=$(printf '%s' "$control" | jq -r --arg g "$group" "def pp: $pp;"'
+              [.system, (.subsystems[] | .scrum, .components[].repository)] | map(select(. != null and . != "") | pp)
+              | reduce .[] as $r ([]; if any(.[]; . == $r) then . else . + [$r] end) | map(select(startswith($g + "/"))) | join(" ")')
+            ;;
+        esac
+        [ -n "$repos" ] || refuse "no repository of $group is known to this program: name one as $group/REPO, or run from its system repository's checkout"
+        : > "$work/current.json"
+        for r in $repos; do
+          gh api --paginate "repos/$r/labels?per_page=100" --jq '.[] | {name, color, description: (.description // "")}' 2> "$work/err" > "$work/one.json" \
+            || refuse "gh cannot read $r's labels: $(cat "$work/err")"
+          jq -c --arg repo "$r" '. + {repo: $repo}' "$work/one.json" >> "$work/current.json"
+        done
+        jq -n --compact-output --slurpfile labels "$work/labels.json" --slurpfile current "$work/current.json" \
+          --argjson control "$control" --arg repos "$repos" --arg update "$update" --argjson defaults '[{"name":"plane::management","color":"#5843ad","description":"Changes intent - road-map release, system or subsystem SRD, objective document, sprint"},{"name":"plane::control","color":"#8e44ad","description":"Changes a rule - policy files, label schema, state machine"},{"name":"plane::data","color":"#1f75cb","description":"Work"},{"name":"type::tracking","color":"#6699cc","description":"Task list of member issues, or an open epic'"'"'s mirror; never popped"},{"name":"type::sprint","color":"#009966","description":"The sprint'"'"'s exit checklist"},{"name":"type::recurring","color":"#00b140","description":"Subscription to one artifact"},{"name":"kind::build","color":"#428bca","description":"Builds or changes software"},{"name":"kind::experiment","color":"#5cb85c","description":"Produces a measurement"},{"name":"kind::research","color":"#69d100","description":"Produces a written result"},{"name":"kind::spec","color":"#8e7cc3","description":"Changes requirements or design documents under docs/"},{"name":"kind::review","color":"#f0ad4e","description":"Responds to another person'"'"'s artifact"},{"name":"kind::consume","color":"#ff8c00","description":"Adapts to a released artifact"},{"name":"kind::handoff","color":"#ad8d43","description":"Decides what an arriving artifact means"},{"name":"kind::release","color":"#34495e","description":"Publishes a version"},{"name":"kind::defect","color":"#d9534f","description":"An artifact is wrong"},{"name":"kind::request","color":"#d10069","description":"An artifact lacks something"},{"name":"kind::question","color":"#a8d695","description":"Needs an answer, not a change"},{"name":"op::file","color":"#95a5a6","description":"Filed by issue file"},{"name":"op::plan","color":"#95a5a6","description":"Filed by plan push"},{"name":"op::goals","color":"#95a5a6","description":"Filed by goals push"},{"name":"op::onboard","color":"#95a5a6","description":"Filed by onboard"},{"name":"op::report","color":"#95a5a6","description":"Filed by reports aggregate --push"},{"name":"op::status","color":"#95a5a6","description":"Filed by reports status"},{"name":"op::recur","color":"#95a5a6","description":"Opened by issue recur"},{"name":"op::upgrade","color":"#95a5a6","description":"Filed by roll"},{"name":"op::reconcile","color":"#95a5a6","description":"Filed by reconcile"},{"name":"needs-triage","color":"#cc338b","description":"Failed admission; not ready"},{"name":"status::in-progress","color":"#428bca","description":"The assignee started it"},{"name":"waiting","color":"#e6e6fa","description":"A link is unsatisfied; set by track-goals"},{"name":"blocked","color":"#d9534f","description":"The assignee states a blocker"},{"name":"needs-run","color":"#ff8c00","description":"A breaking release reached this subscription"}]' '
+          def refuse($why): ($why + "\n") | halt_error(1);
+          def color: ascii_downcase | ltrimstr("#");
+          def item($r; $w): {owner: ($r | split("/")[0]), repo: ($r | split("/")[1]), name: $w.name, color: ($w.color | ltrimstr("#")), description: $w.description};
+          $labels[0] as $l
+          | (if $l == null then $defaults
+             else [("plane", "type", "kind", "op", "state") as $a | ($l.axes[$a] // null) as $x | select($x != null)
+                   | $x.values[]? | {name: (($x.prefix // "") + .name), color: (.color // ""), description: (.description // "")}] end) as $base
+          | if $l != null and ($base | length) == 0 then refuse("control/labels.yaml lists no label values") else . end
+          | ($base + (if $control.control != "" then
+               [$control.components | reduce .[] as $c ([]; if any(.[]; . == $c) then . else . + [$c] end) | .[]
+                | {name: ("component::" + .), color: "#7f8c8d", description: "A component a subsystem SRD declares"}]
+             else [] end)) as $want
+          | ($repos | split(" ") | map(select(. != ""))) as $R
+          | reduce $want[] as $w ({results: [], creates: [], updates: []};
+              [$current[] | select(.name == $w.name)] as $have
+              | if ([$have[].repo] | unique | length) < ($R | length) then
+                  .results += [{name: $w.name, action: "created"}]
+                  | .creates += [$R[] | . as $r | select($have | any(.repo == $r) | not) | item($r; $w)]
+                  | .updates += [$R[] | . as $r | select($have | any(.repo == $r)) | item($r; $w)]
+                elif ($have[0].color | color) == ($w.color | color) and $have[0].description == $w.description then
+                  .results += [{name: $w.name, action: "unchanged"}]
+                elif $update == "true" then
+                  .results += [{name: $w.name, action: "updated"}] | .updates += [$R[] | item(.; $w)]
+                else .results += [{name: $w.name, action: "differs"}] end)
+          | . + {repositories: $R}'
+      - labels-plan
+    argv:
+      - {field: control_dir, positional: true, position: 1, source: $from(control).control, optional: true, default: "-"}
+      - {field: ref, positional: true, position: 2, source: $from(control).ref, optional: true, default: "-"}
+      - {field: group, positional: true, position: 3, source: $from(request).group, optional: true, default: "-"}
+      - {field: update, positional: true, position: 4, source: $from(request).update}
+      - {field: control, positional: true, position: 5, source: $from(control).$}
+    visibility: internal
+    category: boundary
+    description: "The labels the group needs (srd013 R6): each wanted label it lacks created in every repository, and with update each that differs rewritten; the rest left as they are."
+    signature:
+      input: builtin.Message<sdlc-manager-labels-declarations-types.PlanInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-labels-declarations-types.LabelsPlan>}
+        - {signal: PlanRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {exit: 1, signal: PlanRefused}
+      - {default: CommandError}
+    output:
+      description: Each wanted label's action, and the writes that make it so.
+    side_effects:
+      - {kind: external_api, target: github.labels, state: read_only, description: "Reads control/labels.yaml and each repository's labels."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: PlanRefused, condition: "no group is named or recorded, no repository of it is known, control/labels.yaml lists no values, or gh cannot read a repository's labels", message_shape: <the reason and its fix>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, yq, gh, or jq cannot start', message_shape: 'labels_plan: <error>', state_after_failure: nothing was written}
+
+  - name: labels_report
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - $ARGS.positional[0].results
+      - --jsonargs
+    argv:
+      - {field: plan, positional: true, position: 1, source: $from(plan).$}
+    visibility: internal
+    category: word
+    description: "What labels reports: each wanted label's action, as the Go word's --json gave it."
+    signature:
+      input: builtin.Message<sdlc-manager-labels-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported}
+      - {default: CommandError}
+    output:
+      description: The labels' actions as a JSON list.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the plan; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start', message_shape: 'labels_report: <error>', state_after_failure: the labels are as the writes left them}

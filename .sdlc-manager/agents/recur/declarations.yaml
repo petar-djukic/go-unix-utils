@@ -1,0 +1,186 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The recur machine's words (st008, GH-8; srd013 R8): the request and its
+# summary, the issue from the GitHub rest unit, the next instance composed in
+# jq, gh finding one an earlier run opened, the value predicates its no-op
+# and its branch on the instance's state are, and the unit's create_comment,
+# close_issue, and create_issue. No word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-recur-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/request.yaml
+  - ../../units/issue-facts.yaml
+  - ../../units/github-words.yaml
+  - ../../units/lint-filed.yaml
+tools:
+  - name: recur_ask
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        (.due // "" | tostring) as $due
+        | if $due != "" and ($due | test("^\\d{4}-\\d{2}-\\d{2}$") | not) then refuse("due \($due | @json) is not YYYY-MM-DD")
+          else {due: $due, summary: $summary} end
+      - --rawfile
+      - summary
+    stdin_source: $from(request).$
+    argv:
+      - {field: summary_file, positional: true, source: $from(request).summary_file, optional: true, default: /dev/null}
+    visibility: internal
+    category: word
+    description: The next due date the request names and the run's summary from summary_file, refusing a date that is not YYYY-MM-DD or a file jq cannot read.
+    signature:
+      input: builtin.Message<sdlc-manager-recur-declarations-types.AskInput>
+      emits:
+        - {signal: AskRead, message: builtin.Message<sdlc-manager-recur-declarations-types.Ask>}
+        - {signal: AskRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: AskRead, parse: json}
+      - {exit: [1, 2], signal: AskRefused}
+      - {default: CommandError}
+    output:
+      description: due and summary.
+    side_effects:
+      - {kind: none, target: request, description: Reads the request and the file it names.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: AskRefused, condition: 'the due date is not YYYY-MM-DD, or jq cannot read summary_file', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'recur_ask: <error>', state_after_failure: nothing was written}
+
+  - name: recur_plan
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def trim: gsub("^\\s+|\\s+$"; "");
+        def next_week: strptime("%Y-%m-%d") | mktime + 604800 | strftime("%Y-%m-%d");
+        def split_runs:
+          split("\n") as $lines
+          | ([range(0; $lines | length) | select($lines[.] | trim == "## Previous Runs")] | first) as $n
+          | if $n == null then {base: ., runs: []}
+            else ([range($n + 1; $lines | length) | select($lines[.] | startswith("## "))] | first // ($lines | length)) as $rest
+            | {base: (($lines[:$n] + $lines[$rest:]) | join("\n")), runs: $lines[$n + 1:$rest]} end;
+        $ARGS.positional[0] as $request | $ARGS.positional[1] as $ask
+        | .body as $issue
+        | "\($request.project)#\($request.issue)" as $ref
+        | ($issue.body // "") as $old
+        | (($old | capture("(?m)^Due: (?<d>\\d{4}-\\d{2}-\\d{2})") | .d) // "") as $current
+        | (if $ask.due != "" then $ask.due
+           elif $current == "" then refuse("\($ref) has no due date; name the next one")
+           else $current | next_week end) as $due
+        | "<!-- sdlc-manager standup recurs \($ref) -->" as $marker
+        | ($issue.state == "closed") as $merged
+        | ($ask.summary | [splits("\\s+")] | map(select(. != "")) | join(" ")) as $summary
+        | (if $current == "" then "none" else $current end) as $was
+        | (if $summary == "" then
+             "- \($ref) (due \($was)): \(if $merged then "closed by its merge" else "closed by the recur skill without its work" end)."
+           else
+             ($summary | if test("[.!?]$") then . else . + "." end) as $said
+             | "- \($ref) (due \($was)): \($said) \(if $merged then "Closed by its merge." else "Closed by the recur skill." end)"
+           end) as $run
+        | ($old | gsub("\\n*<!-- sdlc-manager standup recurs \\S+ -->\\n?"; "\n") | split_runs) as $split
+        | ([$split.runs[] | trim | select(. != "" and . != "- none" and (startswith("<!--") | not))] + [$run]) as $kept
+        | (($split.base | sub("\\n+$"; "")) + "\n\n## Previous Runs\n\n" + ($kept | join("\n")) + "\n\n" + $marker + "\n") as $next
+        | (now | strftime("%Y-%m-%d")) as $today
+        | {
+            due: $due,
+            marker: $marker,
+            title: $issue.title,
+            next_body: (($next | gsub("(?m)^Due: \\d{4}-\\d{2}-\\d{2}\\n?"; "") | sub("\\n+$"; "")) + "\n\nDue: " + $due + "\n"),
+            labels: ([$issue.labels[]?.name | select(startswith("op::") | not)] + ["op::recur"]),
+            milestone_number: $issue.milestone.number,
+            note: (if ($ask.summary | trim) == "" then
+                     "Run summary: closed on \($today) without a merge; the next instance is due \($due)."
+                   else
+                     "Run summary: \($ask.summary | trim)\n\nClosed on \($today) without a merge; the next instance is due \($due)."
+                   end),
+            search: "repos/\($request.project)/issues?state=all&per_page=100",
+            search_filter: ".[] | select((.body // \"\") | contains(\($marker | @json))) | {number: (.number | tostring), url: .html_url}"
+          }
+      - --jsonargs
+    stdin_source: $from(issue).$
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: ask, positional: true, position: 2, source: $from(ask).$}
+    visibility: internal
+    category: word
+    description: The next instance (srd013 R8.1, srd001 R8.3) — same title, labels, and milestone, the next due date, and this run under Previous Runs — and the marker that finds it, refusing an issue with no due date when the request names none.
+    signature:
+      input: builtin.Message<sdlc-manager-recur-declarations-types.PlanInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-recur-declarations-types.Plan>}
+        - {signal: NoDueDate, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {exit: 1, signal: NoDueDate}
+      - {default: CommandError}
+    output:
+      description: The next instance's fields, the note, and the search that finds one already open.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the issue and the request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: NoDueDate, condition: the issue has no Due line and the request names no due date, message_shape: '<project>#<number> has no due date; name the next one', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'recur_plan: <error>', state_after_failure: nothing was written}
+
+  - name: find_next
+    type: exec
+    binary: gh
+    args: [api, --paginate]
+    argv:
+      - {field: search, positional: true, position: 1, source: $from(plan).search}
+      - {field: search_filter, flag: --jq, position: 2, source: $from(plan).search_filter}
+    visibility: internal
+    category: boundary
+    description: The issue carrying the marker, the next instance an earlier run opened, among all the repository's issues; nothing when none does.
+    signature:
+      input: builtin.Message<sdlc-manager-recur-declarations-types.SearchInput>
+      emits:
+        - {signal: Searched, message: builtin.Message<builtin.Text>}
+        - {signal: SearchFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Searched}
+      - {exit: 1, signal: SearchFailed}
+      - {default: CommandError}
+    output:
+      description: The found instance as {number, url}, or nothing.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: 'Reads the repository''s issues.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: SearchFailed, condition: 'gh cannot read the repository''s issues', message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: gh cannot start, message_shape: 'find_next: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: recur_not_found
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether no issue carries the marker yet; when one does, the next instance exists and nothing is written.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NextMissing, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NextExists, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(next).$
+      op: empty
+      operand_type: string
+      satisfied: NextMissing
+      unsatisfied: NextExists

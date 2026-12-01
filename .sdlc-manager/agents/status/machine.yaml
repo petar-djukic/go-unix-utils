@@ -1,0 +1,83 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: status
+purpose: |-
+  Gather a person's week for their status report (srd018 R8.1): the open
+  Sprint Goals of the repository they report in, and the merges they made
+  and the issues closed for them since the ISO week began. Use when a
+  status-report skill drafts the week's report.
+
+  This machine has no model state and no sdlc-manager binary (st016,
+  sdlc-manager#44): the system checkout's subsystem SRDs read with yq,
+  for a repository with no issue of its own, and one declaration over sh,
+  gh, git, and jq. The request names the repository (project), the person
+  (user; the caller when empty), a day of the week (date), and the system
+  checkout (control) and its ref.
+configuration:
+  machine: plugin/agents/status/machine.yaml
+  tools: plugin/agents/status/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+lifecycle: |-
+  1. Idle → Fields (Seed): reports_fields
+  2. Fields → Request (FieldsRead): reports_request
+  3. Request → Control (RequestRead): read_control
+  4. Control → Week (ControlRead): reports_week
+  5. Week → Done (WeekRead)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 4m
+  max_iterations: 8
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Fields, meaning: 'reports_fields reads the parameters this profile takes.'}
+- {name: Request, meaning: 'reports_request reads the run''s request.'}
+- {name: Control, meaning: 'read_control reads the system checkout''s subsystem SRDs.'}
+- {name: Week, meaning: 'reports_week reads the week.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The week is the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The request, the control checkout, or the person was refused, with its reason.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. GitHub, git, or the run failed outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: 'Loop initialization.'}
+- {name: FieldsRead, trigger: 'The parameters are read.'}
+- {name: RequestRead, trigger: 'The request is read.'}
+- {name: RequestRefused, trigger: 'A week or day in the request does not read.'}
+- {name: CommandError, trigger: 'Infrastructure-level error (not a tool failure).'}
+- {name: ControlRead, trigger: 'The subsystem SRDs are read, or none.'}
+- {name: ControlRefused, trigger: 'The control checkout is ambiguous, or Markdown.'}
+- {name: WeekRead, trigger: 'The week is read.'}
+- {name: WeekRefused, trigger: 'The request names no project, or the caller is unknown.'}
+- {name: ToolFailed, trigger: 'GitHub could not list the issues.'}
+transitions:
+- {state: Idle, signal: Seed, next: Fields, action: reports_fields, label: fields}
+- {state: Fields, signal: FieldsRead, next: Request, action: reports_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Control, signal: ControlRead, next: Week, action: reports_week, summary: true}
+- {state: Fields, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Week, signal: WeekRead, next: Done}
+- {state: Week, signal: WeekRefused, next: Refused}
+- {state: Week, signal: ToolFailed, next: Failed}
+- {state: Week, signal: CommandError, next: Failed}
+- {state: Idle, signal: CommandError, next: Failed}

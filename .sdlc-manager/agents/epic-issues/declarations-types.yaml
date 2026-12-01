@@ -1,0 +1,35 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-epic-issues-declarations-types
+types:
+  - name: EpicIssuesInput
+    schema:
+      properties:
+        commit:
+          description: Commit the epics that record an issue on the current branch.
+          type: boolean
+        dir:
+          description: A checkout of the repository holding the epics.
+          type: string
+      type: object
+  - name: EpicIssuesResult
+    schema:
+      properties:
+        project: {type: string, description: "The project the epics' issues live in."}
+        epics:
+          type: array
+          items:
+            type: object
+            required: [epic, action]
+            properties:
+              epic: {type: string}
+              issue: {type: string, description: "The epic's issue, project#iid."}
+              people: {type: array, items: {type: string}}
+              action: {type: string, enum: [filed, closed, updated, unchanged, none]}
+              note: {type: string}
+        commit: {type: string}
+      required: [project, epics]
+      type: object

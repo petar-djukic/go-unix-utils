@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# GitHub command-line declarations (srd027 R6).
+kind: tool-declaration
+schema_version: 1
+unit: exec-gh-all
+imports:
+  - ../pr-create.yaml
+  - ../pr-view.yaml
+  - ../pr-merge.yaml
+  - ../issue-view.yaml
+
+tools: []

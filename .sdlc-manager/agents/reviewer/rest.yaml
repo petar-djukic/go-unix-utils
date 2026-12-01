@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The reviewer machine's GitHub client: the unit, the body it writes the one
+# reviewer_line made.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-reviewer-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      issue_body: $from(line).new_body
+rest: {}

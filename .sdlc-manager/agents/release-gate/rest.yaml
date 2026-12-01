@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The release-gate machine's GitHub client: the unit, which reads the release
+# issue and its reactions; gh posts the evidence.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-release-gate-rest
+expand:
+  - fragment: ../../units/github.yaml
+rest: {}

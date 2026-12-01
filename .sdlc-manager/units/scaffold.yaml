@@ -1,0 +1,847 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The scaffolding words init and onboard run (st017 R1.1; srd043 R1-R3), as
+# declarations over sh, git, gh, yq, and jq on the stock agent-kernel, with
+# no sdlc-manager binary (tpm ARCHITECTURE decision 8).
+#
+# The release ships the files a repository is laid down with, under
+# templates/ (plugin/templates in a checkout): corpus/ for every level, and
+# system/ and subsystem/ for each level's own. The documents and control
+# files are YAML that passes plugin/schemas (decision 9); the orientation
+# files are Markdown with a managed block a rerun refreshes, keeping the
+# owner's text around it. scaffold_plan decides every file, and only
+# scaffold_apply writes; a file a person edited is kept.
+#
+# init seeds the tracker (tracker_seed); onboard plans its registration in
+# the system repository through gh (registration_plan) before any write,
+# and files it (registration_file) once. Every exec tool diverts stderr to
+# a log it prints only on failure (st016) and writes no dollar-brace
+# parameter, which agent-kernel would expand (st010).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-scaffold
+imports:
+  - predicate-types.yaml
+  - scaffold-types.yaml
+tools:
+  - name: scaffold_request_init
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - |-
+        $ARGS.positional as $v
+        | def field($i): ($v[$i] // "-") | if . == "-" then "" else . end;
+        {level: "system", mode: "init", tracker: field(0), tracker_branch: field(1), group: field(2), prefix: field(3)}
+      - --args
+    argv:
+      - {field: tracker, positional: true, position: 1, source: $from(seed).tracker, optional: true, default: "-"}
+      - {field: tracker_branch, positional: true, position: 2, source: $from(seed).tracker_branch, optional: true, default: "-"}
+      - {field: group, positional: true, position: 3, source: $from(seed).group, optional: true, default: "-"}
+      - {field: prefix, positional: true, position: 4, source: $from(seed).prefix, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Read init's request (srd043 R1): the tracker to seed, as gh, bd, or a tracker repository's remote; its tracker_branch; the program group whose labels it gets; and the issue prefix."
+    signature:
+      input: builtin.Message<sdlc-manager-scaffold-types.RequestInput>
+      emits:
+        - {signal: ScaffoldRequested, message: builtin.Message<sdlc-manager-scaffold-types.ScaffoldRequest>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ScaffoldRequested, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The level laid down and the request's fields, each a string."
+    side_effects:
+      - {kind: none, target: request, description: "Reads the run's request."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'scaffold_request_init: <error>'", state_after_failure: "nothing was read or written"}
+
+  - name: scaffold_request_onboard
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - |-
+        $ARGS.positional as $v
+        | def field($i): ($v[$i] // "-") | if . == "-" then "" else . end;
+        {level: "subsystem", mode: "init", system: field(0), subsystem: field(1), repository: field(2), path: field(3), role: field(4), initiative: field(5), owner: field(6), components: field(7), ref: field(8)}
+      - --args
+    argv:
+      - {field: system, positional: true, position: 1, source: $from(seed).system, optional: true, default: "-"}
+      - {field: subsystem, positional: true, position: 2, source: $from(seed).subsystem, optional: true, default: "-"}
+      - {field: repository, positional: true, position: 3, source: $from(seed).repository, optional: true, default: "-"}
+      - {field: path, positional: true, position: 4, source: $from(seed).path, optional: true, default: "-"}
+      - {field: role, positional: true, position: 5, source: $from(seed).role, optional: true, default: "-"}
+      - {field: initiative, positional: true, position: 6, source: $from(seed).initiative, optional: true, default: "-"}
+      - {field: owner, positional: true, position: 7, source: $from(seed).owner, optional: true, default: "-"}
+      - {field: components, positional: true, position: 8, source: $from(seed).components, optional: true, default: "-"}
+      - {field: ref, positional: true, position: 9, source: $from(seed).ref, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Read onboard's request (srd043 R2): the system repository as owner/name, the subsystem SRD the repository joins, the repository's URL and path, its role (component, scrum, or initiative), the initiative, the owner and components for an SRD to create, and the system's ref."
+    signature:
+      input: builtin.Message<sdlc-manager-scaffold-types.RequestInput>
+      emits:
+        - {signal: ScaffoldRequested, message: builtin.Message<sdlc-manager-scaffold-types.ScaffoldRequest>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ScaffoldRequested, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The level laid down and the request's fields, each a string."
+    side_effects:
+      - {kind: none, target: request, description: "Reads the run's request."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'scaffold_request_onboard: <error>'", state_after_failure: "nothing was read or written"}
+
+  - name: scaffold_plan
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/skills.json" || exit 1
+        level=$1 templates=$2 force=$3 mode=$4 tracker=$5 group=$6 branch=$7
+        for v in tracker group branch; do eval "[ \"\$$v\" != - ] || $v="; done
+        refuse() { jq -cn --arg r "$1" --arg level "$level" '{refusal: $r, level: $level, files: [], writes: []}'; exit 0; }
+        git rev-parse --git-dir > /dev/null 2>&1 || refuse "$(pwd) is not a git repository; init and onboard lay down a clone"
+        [ -d "$templates/corpus" ] && [ -d "$templates/$level" ] || refuse "the release ships no $level templates at $templates; install a release that does; nothing was written"
+        settings_tracker=
+        if [ -f .sdlc-manager.yaml ]; then settings_tracker=$(yq -r '.tracker // ""' .sdlc-manager.yaml) || exit 1; fi
+        if [ "$level" = system ] && [ -n "$tracker" ] && [ "$tracker" != gh ] && [ -z "$group" ]; then
+          refuse "a tracker repository needs a group, the program group whose labels it creates; nothing was written"
+        fi
+
+        # The files the release lays down at this level: the corpus every level
+        # carries, then the level's own, which wins on a path both hold.
+        mkdir "$work/want"
+        (cd "$templates/corpus" && find . -type f | sed 's|^\./||') > "$work/corpus" || exit 1
+        (cd "$templates/$level" && find . -type f | sed 's|^\./||') > "$work/level" || exit 1
+        while IFS= read -r f; do mkdir -p "$work/want/$(dirname "$f")" && cp "$templates/corpus/$f" "$work/want/$f" || exit 1; done < "$work/corpus"
+        while IFS= read -r f; do mkdir -p "$work/want/$(dirname "$f")" && cp "$templates/$level/$f" "$work/want/$f" || exit 1; done < "$work/level"
+
+        # AGENTS.md no longer lists the skills (GH-227): the agent loads each
+        # installed skill's description itself, so the list repeated it on every
+        # request. The rendered skills still arrive on stdin, read above.
+        # A template from a release before GH-227 still holds the Skills
+        # section and its {{skills}} line; it is dropped with the blank lines
+        # before it, so the block is the same over an older vendored release.
+        if [ -f "$work/want/AGENTS.md" ] && grep -qx '{{skills}}' "$work/want/AGENTS.md"; then
+          awk 'skip { if ($0 == "{{skills}}") skip = 0; next }
+            $0 == "" { held = held "\n"; next }
+            $0 == "## Skills" { skip = 1; held = ""; next }
+            { printf "%s", held; held = ""; print }
+            END { printf "%s", held }' "$work/want/AGENTS.md" > "$work/agents" || exit 1
+          mv "$work/agents" "$work/want/AGENTS.md"
+        fi
+
+        # The Getting started text the README templates hold, by the repository's
+        # visibility on its forge (st036): the private form names the installers
+        # in the program's private repositories, which gh fetches; a public
+        # repository's block names none of them, so a repository whose
+        # visibility gh cannot read takes the public form too.
+        if grep -rqF '{{getting-started}}' "$work/want"; then
+          form=public
+          slug=$(git config --get remote.origin.url | sed -nE 's#^(https://|ssh://git@|git@)github\.com[:/]##p' | sed -E 's#\.git$##; s#/+$##')
+          if [ -n "$slug" ] && command -v gh > /dev/null 2>&1; then
+            case $(gh api "repos/$slug" --jq .visibility 2> /dev/null) in private | internal) form=private ;; esac
+          fi
+          [ -f "$templates/getting-started/$form.md" ] || refuse "the release ships no getting-started/$form.md beside its README templates at $templates; install a release that does; nothing was written"
+          grep -rlF '{{getting-started}}' "$work/want" > "$work/filled-files" || exit 1
+          while IFS= read -r f; do
+            awk -v text="$templates/getting-started/$form.md" '$0 == "{{getting-started}}" { while ((getline l < text) > 0) print l; close(text); next } { print }' "$f" > "$work/filled" && mv "$work/filled" "$f" || exit 1
+          done < "$work/filled-files"
+        fi
+
+        # The system SRD declares this repository a component of the program, at its
+        # origin as git config writes it (D5, GH-93).
+        group_reason=
+        if [ "$level" = system ]; then
+          origin=$(git config --get remote.origin.url || true)
+          srd=$work/want/docs/specs/software-requirements/srd001-system
+          if [ -n "$origin" ] && [ -f "$srd.yaml" ]; then
+            name=$(printf '%s' "$origin" | sed -E 's|\.git$||; s|/+$||; s|.*[/:]||')
+            url=$origin name=$name yq -i '.implementation_targets = [{"name": strenv(name), "repository": strenv(url), "path": "/"}]' "$srd.yaml" || exit 1
+          elif [ -n "$origin" ] && [ -f "$srd.md" ]; then
+            # The Markdown template ends in its empty implementation targets
+            # section, which becomes the table of this one (tpm ep001, GH-257).
+            name=$(printf '%s' "$origin" | sed -E 's|\.git$||; s|/+$||; s|.*[/:]||')
+            awk -v name="$name" -v url="$origin" '
+              /^<!-- field: implementation_targets/ { print "<!-- field: implementation_targets -->"; print "## Implementation targets"; print ""
+                print "| name | repository | path |"; print "| --- | --- | --- |"; print "| " name " | " url " | / |"; done = 1; exit }
+              { print }
+              END { if (!done) exit 1 }' "$srd.md" > "$work/srd.md" || exit 1
+            mv "$work/srd.md" "$srd.md" || exit 1
+          fi
+          # The program's tracking system, when init knows it: the tracker it is
+          # given, else the one the settings name (srd042, srd043 R1.5).
+          known=$tracker
+          [ -n "$known" ] || known=$settings_tracker
+          if [ -n "$known" ]; then
+            jq -n --arg t "$known" --arg g "$group" --arg b "$branch" '
+              {id: "trackers", title: "Tracking systems", version: 1}
+              + (if $g != "" then {group: $g} else {} end)
+              + {default: (if $t == "gh" or $t == "bd" then {system: $t} else {system: "bd", tracker_repository: $t} end
+                  + (if $b != "" and $b != "main" and $t != "gh" then {tracker_branch: $b} else {} end))}' \
+              | yq -p=json -o=yaml . > "$work/want/control/trackers.yaml" || exit 1
+          elif [ -n "$group" ]; then
+            group_reason="no tracking system is known, so init writes no control/trackers.yaml to record the group in; rerun with a tracker"
+          fi
+        fi
+
+        # .sdlc-manager.yaml holds this host's settings - the home, the control
+        # checkout and its ref - so the repository's .gitignore keeps it out of
+        # git (GH-169), every other line kept; one the repository already tracks
+        # is never untracked silently.
+        if git ls-files --error-unmatch -- .sdlc-manager.yaml > /dev/null 2>&1; then
+          jq -cn '{path: ".gitignore", action: "refused", reason: "the repository tracks .sdlc-manager.yaml, which holds this host'"'"'s settings; run git rm --cached .sdlc-manager.yaml, commit it, and rerun"}' > "$work/ignore.json" || exit 1
+        elif [ -f .gitignore ] && grep -qxE '[[:space:]]*/?\.sdlc-manager\.yaml[[:space:]]*' .gitignore; then
+          jq -cn '{path: ".gitignore", action: "kept", reason: "unchanged; it ignores .sdlc-manager.yaml"}' > "$work/ignore.json" || exit 1
+        else
+          { if [ -f .gitignore ]; then cat .gitignore && { [ -z "$(tail -c 1 .gitignore)" ] || echo; }; fi
+            printf '%s\n%s\n' "# This host's sdlc-manager settings: its home, and the control checkout and ref" .sdlc-manager.yaml; } > "$work/gitignore" || exit 1
+          if [ -f .gitignore ]; then
+            jq -cn --rawfile c "$work/gitignore" '{path: ".gitignore", action: "appended", reason: "the .sdlc-manager.yaml line added after your lines", content: $c}' > "$work/ignore.json" || exit 1
+          else
+            jq -cn --rawfile c "$work/gitignore" '{path: ".gitignore", action: "created", content: $c}' > "$work/ignore.json" || exit 1
+          fi
+        fi
+
+        # What each file holds now and what the release lays down there.
+        (cd "$work/want" && find . -type f | sed 's|^\./||' | LC_ALL=C sort) > "$work/paths" || exit 1
+        # A document the repository holds in its other form, Markdown for a
+        # YAML template or YAML for a Markdown one, is the template's document:
+        # it is kept, never laid beside (st004, ARCHITECTURE decision 17).
+        while IFS= read -r f; do
+          other=
+          case "$f" in
+            docs/*.yaml) other=$(printf '%s' "$f" | sed 's/[.]yaml$/.md/') ;;
+            docs/*.md) other=$(printf '%s' "$f" | sed 's/[.]md$/.yaml/') ;;
+          esac
+          if [ -n "$other" ] && { [ -f "$f" ] || [ ! -f "$other" ]; }; then other=; fi
+          jq -n --arg path "$f" --rawfile want "$work/want/$f" --arg other "$other" \
+            --argjson cur "$(if [ -f "$f" ]; then jq -Rs . "$f"; else echo null; fi)" '{path: $path, want: $want, cur: $cur, other: $other}'
+        done < "$work/paths" | jq -s . > "$work/files.json" || exit 1
+        parent=$(yq -r '.pins | keys | .[0] // ""' "$work/want/docs/external-pins.yaml" 2>/dev/null || true)
+        jq -c -n --slurpfile files "$work/files.json" --slurpfile ignore "$work/ignore.json" --arg force "$force" --arg mode "$mode" --arg level "$level" \
+          --arg parent "$parent" --arg group "$group" --arg group_reason "$group_reason" '
+          def trim: sub("^[ \t\r\n]+"; "") | sub("[ \t\r\n]+$"; "");
+          def isbegin: trim | startswith("<!-- managed:begin") or startswith("<!-- tpm:begin");
+          def isend: trim | . == "<!-- managed:end -->" or . == "<!-- tpm:end -->";
+          def lines: [match("[^\n]*\n|[^\n]+$"; "g") | .string];
+          def managed: lines as $l
+            | ([range(0; $l | length) | select($l[.] | isbegin)] | first) as $b
+            | if $b == null then null else
+                ([range($b + 1; $l | length) | select($l[.] | isend)] | first) as $e
+                | if $e == null then null
+                  else {before: ($l[:$b] | join("")), block: ($l[$b:$e + 1] | join("")), after: ($l[$e + 1:] | join(""))} end end;
+          def refresh($fresh): ($fresh | managed) as $f | (. | managed) as $c
+            | if $f == null then null
+              elif $c == null then
+                {how: "appended", text: ((if . == "" then . else (if endswith("\n") then . else . + "\n" end) | (if endswith("\n\n") then . else . + "\n" end) end) + $f.block)}
+              else {how: "refreshed", text: ($c.before + $f.block + $c.after)} end;
+          def pin: [lines[] | capture("^\\s*" + ($parent | gsub("\\."; "\\.")) + ":\\s*(?<v>\\S+)\\s*$")] | first | .v // "";
+          def repin($now): [lines[] | if test("^\\s*" + ($parent | gsub("\\."; "\\.")) + ":\\s*\\S+\\s*$") then sub("(?<k>^\\s*[^:]*:\\s*)\\S+"; "\(.k)" + $now) else . end] | join("");
+          ($force == "true") as $force
+          | ("edited; " + (if $mode == "doctor" then "doctor" else "init" end) + " keeps it") as $edited
+          | ([$files[0][] | .path as $p
+             | if .other != "" then {path: $p, action: "kept", reason: ("the repository holds it as " + .other)}
+               elif .cur == null then {path: $p, action: "created", content: .want}
+               elif .cur == .want then {path: $p, action: "kept", reason: "unchanged"}
+               elif $force then {path: $p, action: "overwritten", content: .want}
+               elif $p == "docs/external-pins.yaml" and (.cur | pin) != "" and (.want | pin) != "" and (.cur | pin) != (.want | pin) then
+                 (.want | pin) as $now | (.cur | pin) as $was
+                 | {path: $p, action: "repinned", reason: "pins \($now) in place of \($was)", content: (.cur | repin($now))}
+               else (.want as $w | .cur | refresh($w)) as $m
+                 | if $m == null then {path: $p, action: "kept", reason: $edited}
+                   elif $m.text == .cur then {path: $p, action: "kept", reason: "unchanged; text outside the sdlc-manager block is yours"}
+                   elif $m.how == "appended" then {path: $p, action: "appended", reason: "sdlc-manager block added after your text", content: $m.text}
+                   else {path: $p, action: "refreshed", reason: "sdlc-manager block replaced; text outside it kept", content: $m.text} end
+               end] + $ignore) as $all
+          | {refusal: "", level: $level,
+             files: [$all[] | {path, action} + (if .reason then {reason} else {} end)],
+             writes: [$all[] | select(.content != null) | {path, content}]}
+            + (if $group != "" and $group_reason == "" and $level == "system" then {group: $group} else {} end)
+            + (if $group_reason != "" then {group_reason: $group_reason} else {} end)'
+      - scaffold_plan
+    stdin_source: $from(skills_render).$
+    argv:
+      - {field: level, positional: true, position: 1, source: $from(scaffold_request).level, optional: true, default: "-"}
+      - {field: templates, positional: true, position: 2, source: $from(source).templates, optional: true, default: "-"}
+      - {field: force, positional: true, position: 3, source: $from(install_request).force, optional: true, default: "-"}
+      - {field: mode, positional: true, position: 4, source: $from(scaffold_request).mode, optional: true, default: "-"}
+      - {field: tracker, positional: true, position: 5, source: $from(scaffold_request).tracker, optional: true, default: "-"}
+      - {field: group, positional: true, position: 6, source: $from(scaffold_request).group, optional: true, default: "-"}
+      - {field: tracker_branch, positional: true, position: 7, source: $from(scaffold_request).tracker_branch, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Plan the repository's files (srd043 R1, R2, R3.5; st017 R1.1): the release's templates for the level - the corpus documents in Markdown with marker tags and the YAML control files and road map, a document the repository holds in its other form kept as it is (tpm ep001, GH-257), the orientation files with their managed blocks, the constitution, charter, and format pin - the README's Getting started in the private or the public form by the repository's visibility on its forge (st036), the system SRD declaring this repository at its origin, control/trackers.yaml when the tracking system is known, and the .gitignore line that keeps .sdlc-manager.yaml, this host's settings, out of git (GH-169). Each file is created, kept unchanged or because a person edited it, refreshed or appended where its managed block differs, repinned, or overwritten with force; the .gitignore is refused, naming git rm --cached, where the repository tracks the settings. It writes nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-scaffold-types.PlanInput>
+      emits:
+        - {signal: ScaffoldPlanned, message: builtin.Message<sdlc-manager-scaffold-types.ScaffoldPlan>}
+        - {signal: ScaffoldUnplanned, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ScaffoldPlanned, parse: json}
+      - {exit: 1, signal: ScaffoldUnplanned}
+      - {default: CommandError}
+    output:
+      description: "Each file's action and reason, what to write, and the refusal, empty when the repository may be laid down."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Reads the templates and the checkout."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ScaffoldUnplanned, condition: "a template or a file of the checkout cannot be read", message_shape: "'<the output>'", state_after_failure: "nothing was written"}
+      - {signal: CommandError, condition: "sh, git, yq, or jq cannot start", message_shape: "'scaffold_plan: <error>'", state_after_failure: "nothing was written"}
+
+  - name: scaffold_allowed
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: "Whether the repository may be laid down: a clone, with the release's templates, and a tracker repository named with its group."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ScaffoldAllowed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: ScaffoldRefused, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(scaffold_plan).refusal
+      op: empty
+      operand_type: string
+      satisfied: ScaffoldAllowed
+      unsatisfied: ScaffoldRefused
+
+  - name: scaffold_apply
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/plan.json" || exit 1
+        dry=$1
+        if [ "$dry" != true ]; then
+          jq -r '.writes | keys[]' "$work/plan.json" > "$work/indices" || exit 1
+          while IFS= read -r i; do
+            path=$(jq -r --argjson i "$i" '.writes[$i].path' "$work/plan.json") || exit 1
+            mkdir -p "$(dirname "$path")" && jq -j --argjson i "$i" '.writes[$i].content' "$work/plan.json" > "$path" || exit 1
+          done < "$work/indices"
+        fi
+        jq -c --arg dry "$dry" '{level, dry_run: ($dry == "true"), files} + (if .group then {group} else {} end) + (if .group_reason then {group_reason} else {} end)' "$work/plan.json"
+      - scaffold_apply
+    stdin_source: $from(scaffold_plan).$
+    argv:
+      - {field: dry_run, positional: true, position: 1, source: $from(install_request).dry_run, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Write the repository's files as planned (srd043 R1, R2) - each created, refreshed, appended, repinned, or overwritten file - or, in a dry run, report the plan and write nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-scaffold-types.ApplyInput>
+      emits:
+        - {signal: Scaffolded, message: builtin.Message<sdlc-manager-scaffold-types.Scaffolded>}
+        - {signal: NotScaffolded, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Scaffolded, parse: json}
+      - {exit: 1, signal: NotScaffolded}
+      - {default: CommandError}
+    output:
+      description: "The level, each file's action, and the group recorded."
+    side_effects:
+      - {kind: filesystem_write, target: repository, description: "Writes the repository's documents, control files, and orientation files; nothing is committed."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: "The files are the checkout's, the person's to commit or discard; a rerun keeps what a person edited."}
+    errors:
+      - {signal: NotScaffolded, condition: "a file cannot be written", message_shape: "'<the output>'", state_after_failure: "the files written before the failure are in place; a rerun finishes"}
+      - {signal: CommandError, condition: "sh or jq cannot start", message_shape: "'scaffold_apply: <error>'", state_after_failure: "nothing was written"}
+
+  - name: tracker_seed
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        tracker=$1 branch=$2 group=$3 prefix=$4 dry=$5
+        for v in tracker branch group prefix; do eval "[ \"\$$v\" != - ] || $v="; done
+        report() { jq -cn --arg remote "$1" --arg branch "$2" --argjson seeded "$3" --arg prefix "$4" --arg reason "$5" \
+          '{remote: $remote, seeded: $seeded} + (if $branch != "" then {branch: $branch} else {} end)
+           + (if $prefix != "" then {prefix: $prefix} else {} end) + (if $reason != "" then {reason: $reason} else {} end)'; exit 0; }
+        settings=
+        if [ -f .sdlc-manager.yaml ]; then settings=$(yq -r '.tracker // ""' .sdlc-manager.yaml) || exit 1; fi
+        if [ -z "$tracker" ]; then
+          [ -n "$settings" ] && report "" "" false "" ""
+          report "" "" false "" "no tracker repository seeded; issues cannot be filed until one exists: rerun with tracker and group"
+        fi
+        case $tracker in
+          gh) report "" "" false "" "gh holds the issues, so there is nothing to seed; the labels profile creates the program's labels" ;;
+          bd) report "" "" false "" "bd names no tracker repository to seed; name its remote as tracker" ;;
+        esac
+        # An empty tracker repository gets its first commit: the config file with
+        # the issue prefix and the files layout (srd043 R1.5, srd042 R3.1). With a
+        # tracker branch, the commit is that branch's first, an orphan; a tracker or
+        # branch that has commits is left as it is.
+        target=$branch
+        [ -n "$target" ] || target=main
+        git clone -q "$tracker" "$work/tracker" || exit 1
+        cd "$work/tracker" || exit 1
+        if [ "$target" = main ]; then
+          if git rev-parse --verify -q HEAD > /dev/null; then report "$tracker" "$branch" false "" "the tracker repository has commits; init left it as it is"; fi
+        else
+          if git rev-parse --verify -q "refs/remotes/origin/$target" > /dev/null; then report "$tracker" "$branch" false "" "the tracker branch $target exists; init left it as it is"; fi
+        fi
+        if [ -z "$prefix" ]; then
+          prefix=$(printf '%s' "$group" | sed 's|/*$||; s|.*/||' | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9-]//g; s/^-*//; s/-*$//')
+          [ -n "$prefix" ] || prefix=sm
+        fi
+        [ "$dry" != true ] || report "$tracker" "$branch" true "$prefix" "dry run: would make the first commit"
+        if [ "$target" != main ]; then
+          git checkout -q --orphan "$target" || exit 1
+          git rm -rqf --ignore-unmatch . || exit 1
+        fi
+        mkdir -p .beads && printf 'issue-prefix: %s\nlayout: files\n' "$prefix" > .beads/config.yaml || exit 1
+        git add .beads/config.yaml || exit 1
+        git -c user.name="$(git config user.name || echo sdlc-manager)" -c user.email="$(git config user.email || echo sdlc-manager@example.invalid)" \
+          commit -q -m "sdlc-manager init: the tracker repository's first commit" || exit 1
+        git push -q origin "HEAD:$target" || exit 1
+        report "$tracker" "$branch" true "$prefix" ""
+      - tracker_seed
+    argv:
+      - {field: tracker, positional: true, position: 1, source: $from(scaffold_request).tracker, optional: true, default: "-"}
+      - {field: tracker_branch, positional: true, position: 2, source: $from(scaffold_request).tracker_branch, optional: true, default: "-"}
+      - {field: group, positional: true, position: 3, source: $from(scaffold_request).group, optional: true, default: "-"}
+      - {field: prefix, positional: true, position: 4, source: $from(scaffold_request).prefix, optional: true, default: "-"}
+      - {field: dry_run, positional: true, position: 5, source: $from(install_request).dry_run, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Seed the tracker (srd043 R1.5): an empty tracker repository's first commit, its config file with the issue prefix and the files layout, on its tracker branch as an orphan when one is named; a repository or branch with commits is left as it is, and gh holds the issues, so it has nothing to seed."
+    signature:
+      input: builtin.Message<sdlc-manager-scaffold-types.SeedInput>
+      emits:
+        - {signal: Seeded, message: builtin.Message<sdlc-manager-scaffold-types.Seed>}
+        - {signal: NotSeeded, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Seeded, parse: json}
+      - {exit: 1, signal: NotSeeded}
+      - {default: CommandError}
+    output:
+      description: "The tracker's remote and branch, whether it was seeded, its prefix, and why not."
+    side_effects:
+      - {kind: external_api_call, target: tracker repository, description: "Pushes the tracker repository's first commit."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: "The first commit is the tracker's; init never rewrites a tracker that has one."}
+    errors:
+      - {signal: NotSeeded, condition: "the tracker repository cannot be cloned or pushed", message_shape: "'<the output>'", state_after_failure: "the repository's files are written; a rerun seeds the tracker"}
+      - {signal: CommandError, condition: "sh or git cannot start", message_shape: "'tracker_seed: <error>'", state_after_failure: "nothing was pushed"}
+
+  - name: registration_plan
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        system=$1 subsystem=$2 repository=$3 path=$4 role=$5 initiative=$6 owner=$7 components=$8 ref=$9
+        shift 9
+        templates=$1 dry=$2
+        for v in system subsystem repository path role initiative owner components ref; do eval "[ \"\$$v\" != - ] || $v="; done
+        plan() { jq -cn --arg refusal "$1" '{refusal: $refusal, reason: "", needed: false}'; exit 0; }
+        [ -n "$repository" ] || repository=$(git config --get remote.origin.url || true)
+        [ -n "$path" ] || path=/
+        [ -n "$role" ] || role=component
+        if [ -z "$system" ] || [ -z "$subsystem" ] || [ -z "$repository" ]; then
+          plan "onboard needs the system repository (system, as owner/name), the subsystem SRD (subsystem), and the repository's URL (repository, else the checkout's origin); nothing was written"
+        fi
+        case $system in */*) ;; *) plan "system is $system, not the system repository as owner/name; nothing was written" ;; esac
+        case $role in
+          component | scrum) ;;
+          initiative) [ -n "$initiative" ] || plan "onboard's initiative role needs initiative, the initiative document the repository holds the epics and features of, such as in001-reliable-agents; nothing was written" ;;
+          *) plan "onboard's role is component, scrum, or initiative, not \"$role\"; nothing was written" ;;
+        esac
+        q=
+        [ -z "$ref" ] || q="?ref=$ref"
+        srds=docs/specs/software-requirements
+        # The system's subsystem SRDs, its policy, and its open issues, read
+        # through gh as the Go word read them through the tracker.
+        if ! gh api "repos/$system/contents/$srds$q" > "$work/listing" 2> "$work/gh"; then
+          plan "cannot read $system's $srds through gh: $(tr '\n' ' ' < "$work/gh"); nothing was written"
+        fi
+        jq -r '.[] | select(.type == "file") | .path' "$work/listing" > "$work/paths" || exit 1
+        : > "$work/srds.ndjson"
+        srd_tree='{"id": (.id // ""), "scrum": (.context.scrum_repository // ""), "initiative": (.context.initiative // ""), "components": [(.implementation_targets // [])[] | {"name": (.name // ""), "repository": (.repository // ""), "path": (.path // "")}]}'
+        while IFS= read -r p; do
+          case $p in
+            */srd*.yaml)
+              gh api -H "Accept: application/vnd.github.raw" "repos/$system/contents/$p$q" > "$work/srd" || exit 1
+              yq -o=json -I=0 "$srd_tree" "$work/srd" >> "$work/srds.ndjson" || true ;;
+            */srd*.md)
+              # A Markdown SRD reads through the corpus unit's view (st004).
+              mkdir -p "$work/remote/$srds"
+              gh api -H "Accept: application/vnd.github.raw" "repos/$system/contents/$p$q" > "$work/remote/$p" || exit 1 ;;
+          esac
+        done < "$work/paths"
+        ext=yaml
+        if [ -d "$work/remote/$srds" ]; then
+          ext=md
+          agents=$(printenv SDLC_MANAGER_AGENTS || true)
+          [ -n "$agents" ] || agents=$(dirname "$templates")/agents
+          [ -f "$agents/corpus-view/profile.yaml" ] && command -v agent-kernel > /dev/null || plan "$system's SRDs are Markdown, and no corpus-view profile at $agents, or no agent-kernel on PATH, reads them; nothing was written"
+          jq -n -c --arg dir "$work/remote" --arg out "$work/view" --arg agents "$agents" --arg srds "$srds" '{dir: $dir, paths: [$srds], out: $out, profiles: $agents}' > "$work/view.json" || exit 1
+          agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$(pwd)" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err" \
+            || plan "$system's SRDs do not read: $(jq -r '.refused // [] | join("; ")' "$work/view.out" 2> /dev/null); nothing was written"
+          for v in "$work/view/$srds"/srd*.yaml; do
+            [ -f "$v" ] && yq -o=json -I=0 "$srd_tree" "$v" >> "$work/srds.ndjson" || true
+          done
+        fi
+        # The check is the program's corpus gate (sdlc-manager#321), whatever
+        # the system's policy says of an audit.
+        gate="agent-kernel --profile .sdlc-manager/agents/check/profile.yaml --core-root .sdlc-manager/agent-core --directory ."
+        gh api --paginate "repos/$system/issues?state=open&per_page=100" > "$work/issues" || exit 1
+        jq -s 'add // [] | map(select(.pull_request == null) | {number, body: (.body // "")})' "$work/issues" > "$work/open.json" || exit 1
+        # A new subsystem SRD, from the subsystem template: its id, owner, scrum
+        # repository or initiative, and a row per component.
+        # A Markdown template reads through the corpus unit's view (tpm ep001,
+        # GH-257); a release that ships the YAML one reads it as it is.
+        tpl=$templates/subsystem/$srds/srd001-subsystem
+        if [ -f "$tpl.yaml" ]; then
+          yq -o=json -I=0 . "$tpl.yaml" > "$work/template.json" || exit 1
+        else
+          agents=$(printenv SDLC_MANAGER_AGENTS || true)
+          [ -n "$agents" ] || agents=$(dirname "$templates")/agents
+          [ -f "$agents/corpus-view/profile.yaml" ] && command -v agent-kernel > /dev/null || plan "the subsystem SRD template is Markdown, and no corpus-view profile at $agents, or no agent-kernel on PATH, reads it; nothing was written"
+          mkdir -p "$work/tsrc/$srds" || exit 1
+          cp "$tpl.md" "$work/tsrc/$srds/" || exit 1
+          jq -n -c --arg dir "$work/tsrc" --arg out "$work/tview" --arg agents "$agents" --arg srds "$srds" '{dir: $dir, paths: [$srds], out: $out, profiles: $agents}' > "$work/tview.json" || exit 1
+          agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$(pwd)" --request "$work/tview.json" > "$work/tview.out" 2> "$work/tview.err" \
+            || plan "the subsystem SRD template does not read: $(jq -r '.refused // [] | join("; ")' "$work/tview.out" 2> /dev/null); nothing was written"
+          # The view writes keys in order of name; the SRD's own order is the
+          # schema's, as the YAML template held it.
+          yq -o=json -I=0 . "$work/tview/$srds/srd001-subsystem.yaml" \
+            | jq -c '{id, title} + (if has("context") then {context} else {} end)
+                + {problem, goals, requirements: ((.requirements // {}) | map_values({title} + .)), non_goals,
+                   acceptance_criteria: ((.acceptance_criteria // []) | map({id, criterion} + .))} + .' > "$work/template.json" || exit 1
+        fi
+        jq -c -n --slurpfile srds "$work/srds.ndjson" --slurpfile open "$work/open.json" --slurpfile template "$work/template.json" \
+          --arg system "$system" --arg subsystem "$subsystem" --arg repository "$repository" --arg path "$path" --arg role "$role" \
+          --arg initiative "$initiative" --arg owner "$owner" --arg components "$components" --arg gate "$gate" --arg srd_dir "$srds" --arg ext "$ext" \
+          --argjson listed "$(jq -c '[.[] | .name]' "$work/listing")" '
+          def project_path:
+            sub("/$"; "") | sub("\\.git$"; "")
+            | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+              elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+              else . end
+            | gsub("^/+|/+$"; "");
+          def component_for($r): ($r | project_path) as $want
+            | ([$srds[] as $s | $s.components[] | select(.repository | project_path == $want) | {component: ., sub: $s}] | first)
+              // ([$srds[] | select(.scrum != "" and (.scrum | project_path) == $want and (.components | length) > 0)
+                   | {component: {name: .components[0].name, repository: .scrum, path: "/"}, sub: .}] | first);
+          ($repository | project_path) as $repo
+          | "<!-- sdlc-manager onboard registers \($repo) -->" as $marker
+          | (if $owner == "" then "<the team'"'"'s Product Owner>" else $owner end) as $who
+          | ($subsystem | if startswith("srd") and test("-") then sub("^[^-]*-"; "") else . end) as $short
+          | component_for($repository) as $found
+          | ([$open[0][] | select(.body | contains($marker))] | first) as $asked
+          | ($listed | index([$subsystem + ".yaml"]) == null and index([$subsystem + ".md"]) == null) as $missing
+          | (component_for($system).component.name // "") as $system_component
+          | (if $found != null then
+               if $role == "initiative" and $found.sub.initiative != $initiative then null
+               elif $found.sub.scrum != "" and ($found.sub.scrum | project_path) == $repo then "\($found.sub.id) already names \($repo) as its scrum repository"
+               elif $role == "initiative" then "\($found.sub.id) already names \($repo) as \($initiative)'"'"'s repository"
+               else "\($found.sub.id) already lists \($repo)" end
+             else null end) as $listed_reason
+          | (if $listed_reason != null then $listed_reason
+             elif $asked != null then "\($system)#\($asked.number) already asks to register \($repo)"
+             else "" end) as $reason
+          | ($components | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))
+             | if length == 0 then [$short] else . end) as $names
+          | ($template[0]
+             | .id = $subsystem
+             | .title = (($short[:1] | ascii_upcase) + $short[1:] + ": what the " + $short + " does")
+             | .context = ({owner: $who}
+                 + (if $role == "scrum" then {scrum_repository: $repository} elif $role == "initiative" then {initiative: $initiative} else {} end))
+             | .implementation_targets = [$names[] | {name: ., repository: $repository, path: $path}]) as $srd
+          | (if $missing then
+               {title: "Create \($subsystem) with \($repo)",
+                body: ("\($repo) joins the program, and its subsystem \($subsystem) has no SRD yet (design.md D7: membership is declared, not inferred).\n\n## Requirements\n\n1. Create \($srd_dir)/\($subsystem).\($ext) as below" + (if $ext == "md" then ", as Markdown with marker tags" else "" end) + ", "
+                  + (if $owner == "" then "naming its owner where it says \($who)" else "owned by \($owner)" end)
+                  + ", then write its problem, goals, requirements, and acceptance criteria.\n\n```yaml\n@@SRD@@```\n\n## Acceptance Criteria\n\n- \($subsystem) exists, "
+                  + (if $role == "scrum" then "names \($repo) as its scrum repository" elif $role == "initiative" then "names \($initiative) as its initiative, whose epics and features \($repo) holds" else "lists \($repo)" end)
+                  + ", and the check passes (test: \($gate); environment: local)")}
+             elif $role == "initiative" then
+               {title: "Register \($repo) in \($subsystem)",
+                body: "\($repo) joins the program as \($initiative)'"'"'s initiative repository: it holds the initiative'"'"'s epics and features, which the site draws under \($initiative) (design.md subsystem_srd, GH-2811).\n\n## Requirements\n\n1. In \($srd_dir)/\($subsystem).\($ext), set the context item initiative to \($initiative), and, where implementation_targets does not list it yet, add {name: <component name>, repository: \($repository), path: /}.\n\n## Acceptance Criteria\n\n- \($subsystem) names \($initiative) as its initiative and lists \($repo), and the check passes (test: \($gate); environment: local)"}
+             elif $role == "scrum" then
+               {title: "Register \($repo) in \($subsystem)",
+                body: "\($repo) joins the program as the scrum repository of \($subsystem), where the team plans and journals (design.md subsystem_srd, GH-2738).\n\n## Requirements\n\n1. In \($srd_dir)/\($subsystem).\($ext), set the context item scrum_repository to \($repository).\n\n## Acceptance Criteria\n\n- \($subsystem) names \($repo) as its scrum repository, and the check passes (test: \($gate); environment: local)"}
+             else
+               {title: "Register \($repo) in \($subsystem)",
+                body: "\($repo) joins the program and asks to be listed in \($subsystem) (design.md D7: membership is declared, not inferred).\n\n## Requirements\n\n1. In \($srd_dir)/\($subsystem).\($ext), add {name: <component name>, repository: \($repository), path: \($path)} to implementation_targets, naming the component.\n\n## Acceptance Criteria\n\n- \($subsystem) lists \($repo), and the check passes (test: \($gate); environment: local)"}
+             end) as $issue
+          | {refusal: "", reason: $reason, needed: ($reason == ""), system: $system, repository: $repo, missing: $missing, srd: $srd,
+             title: $issue.title, body: ($issue.body + "\n\n" + $marker + "\n"),
+             labels: (["plane::management"] + (if $system_component != "" then ["component::" + $system_component] else [] end) + ["op::onboard"])}' > "$work/plan.json" || exit 1
+        # The new SRD goes into the body as YAML.
+        if jq -e '.missing and .needed' "$work/plan.json" > /dev/null; then
+          jq '.srd' "$work/plan.json" | yq -p=json -o=yaml . > "$work/srd.yaml" || exit 1
+          jq -c --rawfile srd "$work/srd.yaml" '.body |= sub("@@SRD@@"; $srd)' "$work/plan.json"
+        else
+          jq -c '.' "$work/plan.json"
+        fi
+      - registration_plan
+    argv:
+      - {field: system, positional: true, position: 1, source: $from(scaffold_request).system, optional: true, default: "-"}
+      - {field: subsystem, positional: true, position: 2, source: $from(scaffold_request).subsystem, optional: true, default: "-"}
+      - {field: repository, positional: true, position: 3, source: $from(scaffold_request).repository, optional: true, default: "-"}
+      - {field: path, positional: true, position: 4, source: $from(scaffold_request).path, optional: true, default: "-"}
+      - {field: role, positional: true, position: 5, source: $from(scaffold_request).role, optional: true, default: "-"}
+      - {field: initiative, positional: true, position: 6, source: $from(scaffold_request).initiative, optional: true, default: "-"}
+      - {field: owner, positional: true, position: 7, source: $from(scaffold_request).owner, optional: true, default: "-"}
+      - {field: components, positional: true, position: 8, source: $from(scaffold_request).components, optional: true, default: "-"}
+      - {field: ref, positional: true, position: 9, source: $from(scaffold_request).ref, optional: true, default: "-"}
+      - {field: templates, positional: true, position: 10, source: $from(source).templates, optional: true, default: "-"}
+      - {field: dry_run, positional: true, position: 11, source: $from(install_request).dry_run, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Plan the joining repository's registration in the system repository (srd043 R2.2, R2.3): read the system's subsystem SRDs, policy, and open issues through gh, and decide the one issue that asks the subsystem SRD's owner to list the repository - or its scrum repository or initiative, or to create the SRD whole - or why none is needed: already listed, or already asked. It refuses a request that names no system, subsystem, or repository, and writes nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-scaffold-types.RegistrationInput>
+      emits:
+        - {signal: RegistrationPlanned, message: builtin.Message<sdlc-manager-scaffold-types.RegistrationPlan>}
+        - {signal: RegistrationUnplanned, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RegistrationPlanned, parse: json}
+      - {exit: 1, signal: RegistrationUnplanned}
+      - {default: CommandError}
+    output:
+      description: "The issue's title, body, and labels, why none is needed (reason), and the refusal."
+    side_effects:
+      - {kind: none, target: system repository, description: "Reads the system's SRDs, policy, and open issues through gh; writes nothing."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: RegistrationUnplanned, condition: "gh cannot read the system's issues, or a template cannot be read", message_shape: "'<the output>'", state_after_failure: "nothing was written"}
+      - {signal: CommandError, condition: "sh, gh, yq, or jq cannot start", message_shape: "'registration_plan: <error>'", state_after_failure: "nothing was written"}
+
+  - name: registration_allowed
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: "Whether onboard may proceed: the request names the system, the subsystem, and the repository, and the system reads."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: RegistrationAllowed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: RegistrationRefused, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(registration_plan).refusal
+      op: empty
+      operand_type: string
+      satisfied: RegistrationAllowed
+      unsatisfied: RegistrationRefused
+
+  - name: registration_needed
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: "Whether the registration is needed: the subsystem SRD does not list the repository, and no open issue asks it yet."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: RegistrationNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: RegistrationNotNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(registration_plan).reason
+      op: empty
+      operand_type: string
+      satisfied: RegistrationNeeded
+      unsatisfied: RegistrationNotNeeded
+
+  - name: registration_file
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/plan.json" || exit 1
+        dry=$1
+        system=$(jq -r '.system' "$work/plan.json") || exit 1
+        if [ "$dry" = true ]; then
+          jq -c '{filed: false, dry_run: true, system, title, labels, reason: "dry run: would file the registration"}' "$work/plan.json"
+          exit 0
+        fi
+        jq '{title, body, labels}' "$work/plan.json" > "$work/issue.json" || exit 1
+        if ! gh api -X POST "repos/$system/issues" --input "$work/issue.json" > "$work/created" 2> "$work/gh"; then
+          echo "GitHub refused the registration in $system: $(tr '\n' ' ' < "$work/gh")"
+          exit 1
+        fi
+        jq -c --arg system "$system" '{filed: true, issue: {project: $system, iid: .number, web_url: .html_url}}' "$work/created"
+      - registration_file
+    stdin_source: $from(registration_plan).$
+    argv:
+      - {field: dry_run, positional: true, position: 1, source: $from(install_request).dry_run, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "File the registration in the system repository (srd043 R2.2): one management-plane issue, never a commit there, marked so a second onboard finds it; a dry run files nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-scaffold-types.ApplyInput>
+      emits:
+        - {signal: RegistrationFiled, message: builtin.Message<sdlc-manager-scaffold-types.Registration>}
+        - {signal: RegistrationUnfiled, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RegistrationFiled, parse: json}
+      - {exit: 1, signal: RegistrationUnfiled}
+      - {default: CommandError}
+    output:
+      description: "Whether the registration was filed, and the issue."
+    side_effects:
+      - {kind: external_api_call, target: system repository, description: "Creates one issue in the system repository."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: "The issue is the system's to triage; the marker keeps a rerun from filing a second."}
+    errors:
+      - {signal: RegistrationUnfiled, condition: "GitHub refuses the issue", message_shape: "'GitHub refused the registration in <system>: <error>'", state_after_failure: "the repository's files are written; a rerun files it"}
+      - {signal: CommandError, condition: "sh, gh, or jq cannot start", message_shape: "'registration_file: <error>'", state_after_failure: "nothing was filed"}
+
+  - name: registration_skipped
+    type: exec
+    binary: jq
+    args:
+      - -c
+      - '{filed: false, reason}'
+    stdin_source: $from(registration_plan).$
+    visibility: internal
+    category: word
+    description: "Report the registration onboard did not file, and why: the subsystem SRD lists the repository, or an open issue asks it already."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: RegistrationFiled, message: builtin.Message<sdlc-manager-scaffold-types.Registration>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RegistrationFiled, parse: json}
+      - {default: CommandError}
+    output:
+      description: "That no registration was filed, and why."
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the registration plan."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'registration_skipped: <error>'", state_after_failure: "nothing was written"}
+
+  - name: init_report
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - |-
+        # The vendored files come on stdin: one per file of the release, more
+        # than the OS should be trusted to take as an argument (GH-280).
+        input as $vendored
+        | $ARGS.positional as [$scaffold, $tracker, $skills]
+        | {level: $scaffold.level, dry_run: $scaffold.dry_run, files: $scaffold.files}
+          + (if $scaffold.group then {group: $scaffold.group} else {} end)
+          + (if $scaffold.group_reason then {group_reason: $scaffold.group_reason} else {} end)
+          + {tracker: $tracker,
+             vendored: {release: $vendored.release, summary: $vendored.summary, files: $vendored.files},
+             skills: {agents: $skills.agents, exclude: $skills.exclude, results: [$skills.results[] | select(.action != "unchanged")]},
+             summary: ("laid down the \($scaffold.level) repository: "
+               + ([$scaffold.files[] | .action] | group_by(.) | map("\(length) \(.[0])") | join(", "))
+               + "; " + $vendored.summary)}
+      - --jsonargs
+    stdin_source: $from(vendored).$
+    stdin_max_bytes: 67108864
+    argv:
+      - {field: scaffold, positional: true, position: 1, source: $from(scaffold).$}
+      - {field: tracker, positional: true, position: 2, source: $from(tracker).$}
+      - {field: skills, positional: true, position: 3, source: $from(skills).$}
+    visibility: internal
+    category: word
+    description: "init's report: each file laid down, the tracker seeded or why not, the group recorded, the vendoring, and the skills that changed."
+    signature:
+      input: builtin.Message<sdlc-manager-scaffold-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-scaffold-types.Report>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: "What the run wrote, seeded or filed, vendored, and installed."
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the words' outputs."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or an output is not JSON", message_shape: "'init_report: <error>'", state_after_failure: "nothing was written"}
+
+  - name: onboard_report
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - |-
+        # The vendored files come on stdin: one per file of the release, more
+        # than the OS should be trusted to take as an argument (GH-280).
+        input as $vendored
+        | $ARGS.positional as [$scaffold, $registration, $skills]
+        | {level: $scaffold.level, dry_run: $scaffold.dry_run, files: $scaffold.files, registration: $registration,
+           vendored: {release: $vendored.release, summary: $vendored.summary, files: $vendored.files},
+           skills: {agents: $skills.agents, exclude: $skills.exclude, results: [$skills.results[] | select(.action != "unchanged")]},
+           summary: ("laid down the \($scaffold.level) repository: "
+             + ([$scaffold.files[] | .action] | group_by(.) | map("\(length) \(.[0])") | join(", "))
+             + "; " + (if $registration.filed then "filed \($registration.issue.project)#\($registration.issue.iid)" else $registration.reason end)
+             + "; " + $vendored.summary)}
+      - --jsonargs
+    stdin_source: $from(vendored).$
+    stdin_max_bytes: 67108864
+    argv:
+      - {field: scaffold, positional: true, position: 1, source: $from(scaffold).$}
+      - {field: registration, positional: true, position: 2, source: $from(registration).$}
+      - {field: skills, positional: true, position: 3, source: $from(skills).$}
+    visibility: internal
+    category: word
+    description: "onboard's report: each file laid down, the registration filed or why not, the vendoring, and the skills that changed."
+    signature:
+      input: builtin.Message<sdlc-manager-scaffold-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-scaffold-types.Report>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: "What the run wrote, seeded or filed, vendored, and installed."
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the words' outputs."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or an output is not JSON", message_shape: "'onboard_report: <error>'", state_after_failure: "nothing was written"}

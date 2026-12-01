@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# A sprint-end summary as YAML (st007): the sections tpm's
+# docs/constitutions/design.md lists for it, the period's summary in prose,
+# then the stories done, and the title a summary may head its prose with. A
+# document's keys follow the order of properties here. Its release is its
+# file name, docs/sprint-ends/RELEASE.yaml.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Sprint-end summary
+description: Closes a period; the sprint-end skill writes its summary, and the sprint-end stories word its stories done (srd038 R2.4).
+type: object
+required: [summary, stories_done]
+properties:
+  title:
+    description: The summary's heading, when its Markdown has one.
+    $ref: common.schema.yaml#/$defs/name
+  summary:
+    description: The period's summary in prose, which a document writes as a block scalar.
+    $ref: common.schema.yaml#/$defs/text
+  stories_done:
+    description: Each story the owner reports done, project#story; empty for None.
+    type: array
+    uniqueItems: true
+    items:
+      type: string
+      pattern: '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*#[a-z]+[0-9]+[a-z0-9-]*$'
+additionalProperties: false

@@ -1,0 +1,65 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-record-declarations-types
+types:
+  - name: BacklogRecordInput
+    schema:
+      properties:
+        program_control:
+          description: read_control's output, as JSON, the system checkout and the subsystem SRDs the record sweeps (GH-176).
+          type: string
+        dir:
+          description: A checkout of any of the team's repositories; with program, the system repository's or one beside it.
+          type: string
+        story:
+          description: Record one story or epic, by its id.
+          type: string
+        commit:
+          description: Commit the recorded documents on the current branch; by default true.
+          type: boolean
+        push:
+          description: Land the record on the default branch of the main checkout and push it; what stops that is a note.
+          type: boolean
+        program:
+          description: Refresh the system repository and each team's scrum repository checked out beside it, and push each (record-program).
+          type: boolean
+      type: object
+  - name: RecordRequest
+    schema:
+      description: "The run's request as record_request reads it, at the top level or under parameters (GH-176, GH-230)."
+      type: object
+      required: [control, ref, system, dir, story, commit, push, program]
+      properties:
+        control: {type: string, description: "The checkout of the program's system repository; empty finds it as read_control does."}
+        ref: {type: string, description: 'The ref read_control reads the control at; empty reads the working tree.'}
+        system: {type: string, description: "The system repository as owner/name; empty is the control checkout's origin."}
+        dir: {type: string, description: "The checkout to record; empty is the run's."}
+        story: {type: string, description: 'One story or epic to record, by its id; empty records them all.'}
+        commit: {type: string, description: '"true" commits the record, the default; empty when the request turns it off.'}
+        push: {type: string, description: '"true" lands the record on the default branch of the main checkout and pushes it; empty otherwise.'}
+        program: {type: string, description: '"true" records the program; empty otherwise.'}
+  - name: BacklogRecordResult
+    schema:
+      description: One repository's record, or with program the results of each and the notes.
+      properties:
+        scrum: {type: string, description: "The scrum repository whose stories the record holds."}
+        projects: {type: array, items: {type: string}, description: "The projects swept."}
+        stories:
+          type: array
+          items:
+            type: object
+            required: [story, path, action]
+            properties:
+              story: {type: string}
+              path: {type: string}
+              action: {type: string, enum: [recorded, unchanged]}
+              issues: {type: array, items: {type: string}}
+        commit: {type: string}
+        pushed: {type: boolean}
+        notes: {type: array, items: {type: string}}
+        dry_run: {type: boolean}
+        results: {type: array, items: {type: object}, description: "With program, each repository's record."}
+      type: object

@@ -1,0 +1,186 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The backlog-template machine's one word (st010, sdlc-manager#16): a read of
+# a template the release ships beside this profile, templates/<kind>.md in a
+# checkout whose corpus is Markdown, else templates/<kind>.yaml (st005), with
+# an epic's owner named for its repository and the authors for whoever gh is
+# signed in as, which the stock agent-kernel runs (tpm ARCHITECTURE decisions
+# 8 and 9). Each Markdown template is what mage markdown writes from its YAML
+# one, which stays the source. Its parameters come from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-template-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_template
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # backlog template: a document of kind $1, the request's kind, in the layout
+        # the gate reads, as the release ships it beside this profile (vendored
+        # under .sdlc-manager/agents, else this repository's own plugin/agents),
+        # for the checkout $2, the request's dir, which names an epic's owner
+        # (GH-2726); its authors are whoever gh is signed in as. It is Markdown
+        # with marker tags when the checkout's corpus holds a Markdown document,
+        # else YAML (ARCHITECTURE decision 17, st005 R1.2).
+        kind=
+        dir=.
+        if [ $# -ge 1 ]; then kind=$1; fi
+        if [ $# -ge 2 ] && [ -n "$2" ]; then dir=$2; fi
+        kinds="theme, initiative, epic, feature, story, vision, architecture"
+        case $kind in
+          theme | initiative | epic | feature | story | vision | architecture) ;;
+          *) echo "backlog template: no template for kind \"$kind\"; kind is one of $kinds"; exit 2 ;;
+        esac
+        here=$(pwd)
+        templates=
+        for d in .sdlc-manager/agents/backlog-template/templates plugin/agents/backlog-template/templates; do
+          if [ -d "$d" ]; then templates=$d; break; fi
+        done
+        [ -d "$dir" ] || { echo "backlog template: $dir is no directory"; exit 2; }
+        # The corpus's form: Markdown when the checkout holds a Markdown corpus
+        # document, else YAML, as a new program's corpus is laid down.
+        form=yaml
+        if (cd "$dir" && find docs -type d -name testdata -prune -o -type f -name '*.md' -print 2>/dev/null) | grep -Eq '^docs/(VISION|ARCHITECTURE|SPECIFICATIONS)[.]md$|^docs/engineering/eng[0-9]+-[^/]*[.]md$|^docs/sprint-ends/[0-9][^/]*[.]md$|^docs/specs/(software-requirements/srd|themes/th|initiatives/in|objectives/obj|epics/ep|features/ft|stories/st|use-cases/[^/]*-uc|test-suites/test-)[0-9a-z][^/]*[.]md$'; then
+          form=md
+        fi
+        if [ -z "$templates" ] || [ ! -f "$templates/$kind.$form" ]; then
+          echo "backlog template: this checkout has no release's $kind template in $form, in .sdlc-manager/agents/backlog-template/templates or plugin/agents/backlog-template/templates; vendor the release"
+          exit 2
+        fi
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        cp "$templates/$kind.$form" "$work/doc"
+        # view <dir> <out> <stem>...: the corpus unit's view of the Markdown
+        # documents under dir, each as its tree at out/<stem>.yaml (eng06). The
+        # profiles are SDLC_MANAGER_AGENTS', else the vendored release's, else
+        # this repository's own; agent-kernel is the one on PATH.
+        view() {
+          vdir=$1 vout=$2
+          shift 2
+          agents=$(printenv SDLC_MANAGER_AGENTS || true)
+          if [ -z "$agents" ]; then
+            for a in "$here/.sdlc-manager/agents" "$here/plugin/agents" "$(cd "$templates/../.." && pwd)"; do
+              if [ -f "$a/corpus-view/profile.yaml" ]; then agents=$a; break; fi
+            done
+          fi
+          if [ -z "$agents" ] || [ ! -f "$agents/corpus-view/profile.yaml" ]; then
+            echo "backlog template: $vdir holds Markdown SRDs, and no corpus-view profile is vendored here to read them; take the release that reads Markdown with the upgrade"
+            exit 2
+          fi
+          command -v agent-kernel > /dev/null || { echo "backlog template: $vdir holds Markdown SRDs, and agent-kernel is not on PATH to read them"; exit 2; }
+          printf '%s\n' "$@" | jq -Rsc --arg dir "$vdir" --arg out "$vout" --arg agents "$agents" \
+            '{dir: $dir, paths: (split("\n") | map(select(. != ""))), out: $out, profiles: $agents}' > "$vout.req"
+          if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$vdir" --request "$vout.req" > "$vout.json" 2> "$vout.err"; then
+            echo "backlog template: the SRDs in $vdir do not read: $(jq -r '.refused // [] | join("; ")' "$vout.json" 2> /dev/null || head -c 400 "$vout.json")"
+            exit 2
+          fi
+        }
+
+        # An epic's owner: the technical program manager in the system repository,
+        # where cross-team epics live; in a team's, the Product Owner its subsystem
+        # SRD in the system repository names.
+        owner=
+        if [ "$kind" = epic ]; then
+          top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || (cd "$dir" && pwd))
+          if [ -f "$top/control/trackers.md" ] || [ -f "$top/control/trackers.yaml" ]; then
+            owner="technical program manager"
+          else
+            system=
+            for t in "$top"/../*/control/trackers.md "$top"/../*/control/trackers.yaml; do
+              [ -f "$t" ] || continue
+              s=$(cd "$(dirname "$t")/.." && pwd)
+              case " $system " in *" $s "*) ;; *) system="$system $s" ;; esac
+            done
+            set -- $system
+            if [ $# -eq 1 ]; then
+              origin=$(git -C "$top" config --get remote.origin.url 2>/dev/null || true)
+              sysorigin=$(git -C "$1" config --get remote.origin.url 2>/dev/null || true)
+              [ -n "$sysorigin" ] || sysorigin=$(basename "$1")
+              # The system's SRDs, each Markdown one through the view of the
+              # system checkout.
+              (cd "$1" && for f in docs/specs/software-requirements/*.md; do if [ -f "$f" ]; then printf '%s\n' "$f"; fi; done) > "$work/sysmd"
+              if [ -s "$work/sysmd" ]; then
+                view "$(cd "$1" && pwd)" "$work/sysview" $(sed 's/[.]md$//' "$work/sysmd")
+              fi
+              for f in "$1"/docs/specs/software-requirements/*.yaml "$work"/sysview/docs/specs/software-requirements/*.yaml; do
+                [ -f "$f" ] && yq -o=json -I=0 '{"owner": (.context.owner // ""), "scrum": (.context.scrum_repository // ""), "targets": [(.implementation_targets // [])[] | .repository // ""]}' "$f" 2>/dev/null || true
+              done | jq -rs --arg origin "$origin" --arg name "$(basename "$top")" --arg system "$sysorigin" '
+                def project: sub("/$"; "") | sub("\\.git$"; "") | if test("://") then sub("^[^:]+://[^/]+/"; "") elif test("^[^/]+:.") then sub("^[^:]+:"; "") else . end | ltrimstr("/") | rtrimstr("/");
+                def base: sub(".*/"; "");
+                ($system | project) as $sys
+                | map(select(.owner != "" and (.targets | length) > 0)
+                      | select(any(.targets[]; (project == $sys) or ((project | base) == ($sys | base))) | not)
+                      | .repositories = ([.scrum, .targets[]] | map(select(. != "") | project)))
+                | (map(select($origin != "" and (.repositories | index($origin | project)))) + map(select(any(.repositories[]; base == $name)))) | .[0].owner // ""' > "$work/owner"
+              owner=$(cat "$work/owner")
+              case $owner in "" | "Product Owner"*) ;; *) owner="Product Owner, $owner" ;; esac
+            fi
+          fi
+        fi
+        # The owner is a context field: "  owner:" in YAML, "- owner:" in the
+        # Markdown's context tree.
+        if [ -n "$owner" ]; then
+          awk -v owner="$owner" '!done && ($0 == "  owner: Product Owner, po-1" || $0 == "- owner: Product Owner, po-1") { sub(/owner: Product Owner, po-1$/, ""); print $0 "owner: " owner; done = 1; next } { print }' "$work/doc" > "$work/next" && mv "$work/next" "$work/doc"
+        fi
+        # The person asking wrote it; an agent drafting it runs as them.
+        if login=$(gh api user --jq .login 2>/dev/null) && [ -n "$login" ]; then
+          awk -v login="$login" '!done && $0 == "authors: your-tracker-username" { print "authors: " login; done = 1; next } { print }' "$work/doc" > "$work/next" && mv "$work/next" "$work/doc"
+        fi
+        jq -n --arg kind "$kind" --arg form "$form" --rawfile document "$work/doc" '{kind: $kind, form: $form, document: $document}'
+      - backlog-template
+    visibility: internal
+    description: Print a document of one hierarchy level, or VISION or ARCHITECTURE, in the layout the gate reads, Markdown with marker tags in a checkout whose corpus is Markdown, else YAML, to copy and fill (srd045 R8.3, GH-20, st005).
+    category: boundary
+    signature:
+      input: builtin.Message<sdlc-manager-backlog-template-declarations-types.BacklogTemplateInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<sdlc-manager-backlog-template-declarations-types.BacklogTemplate>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone, parse: json}
+      - {default: ToolFailed}
+    output:
+      description: The kind, the document's form (md or yaml), and the document, as JSON; the templates chain theme to story, so together they pass the gate.
+    side_effects:
+      - kind: filesystem_read
+        target: the release's templates, the checkout's docs, and the system repository's subsystem SRDs beside the checkout
+        state: read_only
+        description: Reads the template in the corpus's form and, for an epic, who owns the checkout's work, a Markdown SRD through the corpus-view profile on agent-kernel; writes nothing in the checkout.
+      - kind: external_api_call
+        target: GitHub, through gh
+        state: read_only
+        description: Reads who gh is signed in as, the document's author; without gh the authors stay a placeholder.
+    reversibility:
+      classification: reversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: The word reads a template and writes nothing.
+    errors:
+      - signal: CommandError
+        condition: the shell cannot start
+        message_shape: 'backlog_template: <error>'
+        state_after_failure: nothing ran
+      - signal: ToolFailed
+        condition: the request names no kind the release has a template for, the checkout has none vendored in its corpus's form, or the system's Markdown SRDs do not read
+        message_shape: 'backlog template: <reason>'
+        state_after_failure: nothing was written
+    argv:
+      - field: kind
+        positional: true
+        position: 1
+        source: $from(seed).kind
+        optional: true
+        default: none
+      - field: dir
+        positional: true
+        position: 2
+        source: $from(seed).dir
+        optional: true
+        default: "."

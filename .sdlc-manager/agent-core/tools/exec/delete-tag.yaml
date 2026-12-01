@@ -1,0 +1,47 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-delete-tag
+imports:
+  - delete-tag-types.yaml
+tools:
+  - name: delete_tag
+    type: exec
+    binary: git
+    args:
+      - tag
+      - -d
+    description: Delete a local tag; the compensation for create_tag and for a push that failed.
+    precondition: git_repo
+    category: boundary
+    side_effects:
+      - kind: filesystem_write
+        target: git_repository
+        description: Removes a ref under refs/tags.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: A deleted local tag is recreated by create_tag from the same commit and message.
+    signature:
+      input: builtin.Message<exec-delete-tag-types.DeleteTagInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-delete-tag-types.DeleteTagOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from `git tag -d`.
+    errors:
+      - signal: CommandError
+        condition: the name cannot be resolved or the git process cannot be started
+        message_shape: 'delete_tag: <error>'
+        state_after_failure: the tag is unchanged
+      - signal: ToolFailed
+        condition: the tag does not exist or `git tag -d` exits non-zero
+        message_shape: '<captured git output>'
+        state_after_failure: the tag is unchanged
+    argv:
+      - field: name
+        positional: true

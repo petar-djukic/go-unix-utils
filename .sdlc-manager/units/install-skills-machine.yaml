@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The install-skills word as a machine template (st009 R1.2; srd064): it
+# starts in Copy, awaiting skills_copy, which the word before it runs on
+# leaving with the label skills, and reaches Installed or NotInstalled on
+# its signal. It reads the label place add-worktree publishes.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-install-skills-machine
+purpose: |-
+  The install word: it copies the checkout's installed skills into the
+  worktree (srd036 R2.3), so an agent working there can finish the issue;
+  a worktree that has them gets nothing.
+initial_state: Copy
+states:
+- {name: Copy, meaning: 'skills_copy copies the checkout''s installed skills into the worktree.'}
+- name: Installed
+  run_status: succeeded
+  meaning: |
+    Final. The worktree has the checkout's installed skills, copied now or
+    already there, or the checkout has none.
+- name: NotInstalled
+  run_status: failed
+  meaning: |
+    Final. The skills could not be copied, and the output says why.
+- {name: Failed, run_status: failed, meaning: Final. The run failed outside the word.}
+terminal_states:
+- Installed
+- NotInstalled
+- Failed
+signals:
+- {name: SkillsCopied, trigger: The skills are in the worktree.}
+- {name: SkillsUncopied, trigger: They could not be copied.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Copy, signal: SkillsCopied, next: Installed}
+- {state: Copy, signal: SkillsUncopied, next: NotInstalled}
+- {state: Copy, signal: CommandError, next: Failed}

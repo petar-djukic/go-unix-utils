@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the reports-validate machine: no model anywhere (st016).
+kind: tool-selection
+schema_version: 1
+tools:
+  - reports_fields
+  - reports_request
+  - reports_validate

@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the plan-write machine: no model anywhere (st015).
+kind: tool-selection
+schema_version: 1
+tools:
+  - plan_request
+  - read_control
+  - plan_release
+  - release_policy
+  - local_tags
+  - remote_tags
+  - release_latest
+  - plan_corpus
+  - plan_forge
+  - plan_rank
+  - plan_gaps
+  - plan_put
+  - plan_returned
+  - github_create_comment
+  - plan_written

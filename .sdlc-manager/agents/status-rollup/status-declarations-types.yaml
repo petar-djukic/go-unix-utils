@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of status-declarations.yaml's tools (srd065): every parameter
+# a child is seeded from, which the model passes, an empty string for one
+# it does not set.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-status-rollup-status-declarations-types
+types:
+  - name: ReportsCollectInput
+    schema:
+      type: object
+      required: [control, level, subsystem, project, from, to]
+      properties:
+        control: {type: string, description: 'The system checkout; empty finds it beside the worktree.'}
+        level: {type: string, description: 'team or program.'}
+        subsystem: {type: string, description: 'The team''s subsystem SRD id; empty is the one naming project.'}
+        project: {type: string, description: 'The repository the rollup is written in.'}
+        from: {type: string, description: 'The first ISO week, YYYY-Www; empty is this week.'}
+        to: {type: string, description: 'The last ISO week; empty is from.'}
+  - name: ReportsAggregateInput
+    schema:
+      type: object
+      required: [control, level, subsystem, project, from, to, push]
+      properties:
+        control: {type: string, description: 'The system checkout; empty finds it beside the worktree.'}
+        level: {type: string, description: 'team or program.'}
+        subsystem: {type: string, description: 'The team''s subsystem SRD id; empty is the one naming project.'}
+        project: {type: string, description: 'The repository the rollup is written in.'}
+        from: {type: string, description: 'The first ISO week, YYYY-Www; empty is this week.'}
+        to: {type: string, description: 'The last ISO week; empty is from.'}
+        push: {type: string, description: 'true files each actionable signal once as an issue in the system repository; empty files none.'}
+  - name: ReportsPathInput
+    schema:
+      type: object
+      required: [user, level, date, dir]
+      properties:
+        user: {type: string, description: 'The person whose report it is; empty with a level.'}
+        level: {type: string, description: 'A rollup''s level instead: program, or the team''s subsystem SRD id; empty for a report.'}
+        date: {type: string, description: 'A day of the week, YYYY-MM-DD; empty is today.'}
+        dir: {type: string, description: 'The worktree the file is written in.'}
+  - name: ReportsValidateInput
+    schema:
+      type: object
+      required: [dir, paths]
+      properties:
+        dir: {type: string, description: 'The worktree holding them.'}
+        paths: {type: string, description: 'The files to check, comma-separated, relative to dir; empty is every one under status/.'}

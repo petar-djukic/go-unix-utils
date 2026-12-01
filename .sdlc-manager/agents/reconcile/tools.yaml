@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the reconcile machine: no model anywhere (st017).
+kind: tool-selection
+schema_version: 1
+tools:
+  - install_request
+  - registry_read
+  - registry_found
+  - reconcile_plan
+  - reconcile_file

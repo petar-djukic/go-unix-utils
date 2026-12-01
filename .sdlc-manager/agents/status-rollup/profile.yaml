@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The status-rollup skill as a declarative-agents profile (srd018 R13, R15, R17; GH-2725): the workflow
+# around the writing is this machine, its words are its tools, and the model
+# acts only in the Rollup state (design.md D10). sdlc-manager install --agent renders
+# the SKILL.md agents read from this profile's machine, and mage audit
+# validates it with the pinned runtime. A run starts in the issue's
+# worktree, as implement's does: the runner pre-pops, and Pop is the claim gate.
+kind: agent-profile
+schema_version: 1
+name: status-rollup
+packages: [agent-core-tools]
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_config_dirs:
+  - agent-core-tools:builtin/filesystem
+tool_declarations:
+  - declarations.yaml
+  - status-declarations.yaml
+  - llm/default.yaml
+  - agent-core-tools:builtin/report-parse-error.yaml
+  - agent-core-tools:builtin/reset-history.yaml
+  - agent-core-tools:builtin/nudge-reread.yaml
+  - agent-core-tools:builtin/done.yaml
+  - agent-core-tools:exec/stage-all.yaml
+  - agent-core-tools:exec/commit.yaml
+# The provider library invoke_llm reads its chat dialect from.
+libraries:
+  providers: agent-core-tools:providers/ollama

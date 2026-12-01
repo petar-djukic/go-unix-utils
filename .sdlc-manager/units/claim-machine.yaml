@@ -1,0 +1,145 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The claim word as a machine template (st009 R1.1; srd064): a host composes
+# it, entering Origin with the action claim_origin and the label origin, and
+# maps its final states. Claimed is reached on the transition that names the
+# branch, which runs next_action, the first word of whatever follows the
+# claim, so a host chains the next word's template onto it. It publishes
+# the labels request, caller, issue, facts, and branch, which the words after
+# it read. Its tools are claim.yaml's, issue-facts.yaml's, and the GitHub
+# rest unit's; github_set_assignee's assignee is the caller, so a host's
+# rest definition expands github.yaml with assignee: $from(caller).mapped.login.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-claim-machine
+purpose: |-
+  The claim word: it refuses a closed issue, a tracking issue, an issue
+  assigned to anyone else, and a data issue admission has not admitted,
+  assigns the caller — the atomic transaction the word boundary protects
+  (GH-201) — and names the branch the next word opens (srd013 R7.1,
+  srd041 R9.1). It reads the issue and the caller with the GitHub rest unit.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Claimed, the first word of what follows the claim; empty runs none.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Origin
+states:
+- {name: Origin, meaning: claim_origin reads the checkout's origin.}
+- {name: Request, meaning: claim_request reads the request.}
+- {name: Caller, meaning: github_get_user reads who is claiming.}
+- {name: Named, meaning: claim_issue_named asks whether the request names an issue.}
+- {name: Choices, meaning: claim_takeable lists what the caller can take.}
+- {name: Issue, meaning: github_get_issue reads the issue.}
+- {name: Open, meaning: issue_open compares its state with open.}
+- {name: Facts, meaning: claim_facts reads what the refusals compare.}
+- {name: Tracking, meaning: claim_not_tracking refuses a tracking issue.}
+- {name: Others, meaning: claim_nobody_else refuses someone else's issue.}
+- {name: Admission, meaning: claim_admitted refuses a data issue admission has not admitted.}
+- {name: Mine, meaning: claim_mine asks whether the caller already holds it.}
+- {name: Assign, meaning: github_set_assignee assigns the caller.}
+- {name: Branch, meaning: pop_branch names the branch to open.}
+- name: Claimed
+  run_status: succeeded
+  meaning: |
+    Final. The caller holds the issue, assigned now or already, and the
+    branch to open is named; the host maps it to what follows.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. The claim was refused and nothing was assigned; the signal that
+    ended it names why: RequestRefused, NoIssueNamed with what can be taken
+    listed, GitHubMissing, IssueClosed, TrackingIssue, AssignedElsewhere,
+    or NotAdmitted, claim_facts' why saying it for a person.
+- {name: Failed, run_status: failed, meaning: Final. GitHub or the run failed outside the claim's refusals.}
+terminal_states:
+- Claimed
+- Refused
+- Failed
+signals:
+- {name: OriginRead, trigger: git read the checkout's origin.}
+- {name: NoOrigin, trigger: The run is in no checkout with an origin.}
+- {name: RequestRead, trigger: 'The request names a repository, and an issue or none.'}
+- {name: RequestRefused, trigger: 'The request names no repository, or an issue that is no number.'}
+- {name: IssueNamed, trigger: The request names an issue.}
+- {name: NoIssueNamed, trigger: The request names no issue.}
+- {name: ChoicesListed, trigger: The issues the caller could take are listed.}
+- {name: ChoicesUnread, trigger: gh could not list the issues.}
+- {name: IssueOpen, trigger: The issue is open.}
+- {name: IssueClosed, trigger: The issue is closed.}
+- {name: FactsRead, trigger: 'The claim''s facts are read.'}
+- {name: NotTracking, trigger: The issue is no tracking issue.}
+- {name: TrackingIssue, trigger: The issue is a tracking issue.}
+- {name: NobodyElse, trigger: No one but the caller is assigned.}
+- {name: AssignedElsewhere, trigger: Someone else is assigned.}
+- {name: Admitted, trigger: Admission admits the issue as pop needs it.}
+- {name: NotAdmitted, trigger: A data issue carries the triage label.}
+- {name: AlreadyMine, trigger: The caller is already assigned.}
+- {name: NotYetMine, trigger: The caller is not assigned yet.}
+- {name: BranchNamed, trigger: The branch is named.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubWritten, trigger: GitHub assigned the caller.}
+- {name: GitHubMissing, trigger: 'GitHub has no such issue, or cannot assign the caller here.'}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the change.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Origin, signal: OriginRead, next: Request, action: claim_request, label: request}
+- {state: Origin, signal: NoOrigin, next: Request, action: claim_request, label: request}
+- {state: Origin, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRead, next: Caller, action: github_get_user, label: caller}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Caller, signal: GitHubRead, next: Named, action: claim_issue_named}
+- {state: Caller, signal: GitHubUnauthorized, next: Refused}
+- {state: Caller, signal: GitHubForbidden, next: Refused}
+- {state: Caller, signal: GitHubUnavailable, next: Failed}
+- {state: Caller, signal: GitHubRefused, next: Failed}
+- {state: Caller, signal: CommandError, next: Failed}
+- {state: Named, signal: IssueNamed, next: Issue, action: github_get_issue, label: issue}
+- {state: Named, signal: NoIssueNamed, next: Choices, action: claim_takeable, label: choices, summary: true}
+- {state: Named, signal: CommandError, next: Failed}
+- {state: Choices, signal: ChoicesListed, next: Refused}
+- {state: Choices, signal: ChoicesUnread, next: Failed}
+- {state: Choices, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Open, action: issue_open}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Open, signal: IssueOpen, next: Facts, action: claim_facts, label: facts, summary: true}
+- {state: Open, signal: IssueClosed, next: Refused}
+- {state: Open, signal: CommandError, next: Failed}
+- {state: Facts, signal: FactsRead, next: Tracking, action: claim_not_tracking}
+- {state: Facts, signal: CommandError, next: Failed}
+- {state: Tracking, signal: NotTracking, next: Others, action: claim_nobody_else}
+- {state: Tracking, signal: TrackingIssue, next: Refused}
+- {state: Tracking, signal: CommandError, next: Failed}
+- {state: Others, signal: NobodyElse, next: Admission, action: claim_admitted}
+- {state: Others, signal: AssignedElsewhere, next: Refused}
+- {state: Others, signal: CommandError, next: Failed}
+- {state: Admission, signal: Admitted, next: Mine, action: claim_mine}
+- {state: Admission, signal: NotAdmitted, next: Refused}
+- {state: Admission, signal: CommandError, next: Failed}
+- {state: Mine, signal: AlreadyMine, next: Branch, action: pop_branch, label: branch, summary: true}
+- {state: Mine, signal: NotYetMine, next: Assign, action: github_set_assignee, label: claimed}
+- {state: Mine, signal: CommandError, next: Failed}
+- {state: Assign, signal: GitHubWritten, next: Branch, action: pop_branch, label: branch, summary: true}
+- {state: Assign, signal: GitHubMissing, next: Refused}
+- {state: Assign, signal: GitHubRejected, next: Refused}
+- {state: Assign, signal: GitHubUnauthorized, next: Refused}
+- {state: Assign, signal: GitHubForbidden, next: Refused}
+- {state: Assign, signal: GitHubUnavailable, next: Failed}
+- {state: Assign, signal: GitHubRefused, next: Failed}
+- {state: Assign, signal: CommandError, next: Failed}
+- {state: Branch, signal: BranchNamed, next: Claimed, action: $param(next_action), label: $param(next_label)}
+- {state: Branch, signal: CommandError, next: Failed}

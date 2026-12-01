@@ -1,0 +1,109 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The site's hierarchy word as a declaration (st018, sdlc-manager#98; srd048
+# R8; tpm ARCHITECTURE decisions 8 and 9): an exec tool over sh, git, and jq
+# that stages, from the timeline facts, a page per planning document, the
+# plan as boards, the sprint, scrum, and people pages, the epics' and
+# stories' filterable lists, the site's navigator, and the nodes' facts,
+# rendered by the site library's hierarchy.jq, for site_publish.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-site-hierarchy
+imports:
+  - site-types.yaml
+tools:
+  - name: site_hierarchy
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        export LC_ALL=C
+        dir=$1 src=$2 lib=$3
+        facts=$dir/site/timeline/facts.json
+        [ -f "$facts" ] || refuse "$dir holds no timeline facts; run the site's timeline word first"
+        top=$(cat "$src/top")
+        # The corpus pages the site holds, which a page links where they are.
+        (cd "$dir/site/corpus" 2> /dev/null && find . -type f -name '*.md' | sed 's|^\./||' | sort) | jq -R -s -c 'split("\n") | map(select(. != "") | {key: ., value: true}) | from_entries' > "$work/held.json"
+        # The program's repositories with a checkout beside the reports
+        # checkout: the system's, each sibling the program declares or the
+        # reports checkout, then the reports checkout (Repos).
+        main_of() {
+          c=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || echo "")
+          if [ -n "$c" ] && [ "$(basename "$c")" = .git ]; then dirname "$c"; else echo "$1"; fi
+        }
+        reports=$(cd "$dir" && pwd -P)
+        { echo "$top"; jq -r '.dir' "$src/siblings"; } > "$work/candidates"
+        : > "$work/repos"
+        seen_reports=false
+        while IFS= read -r d; do
+          [ -n "$d" ] || continue
+          origin=$(git -C "$d" config --get remote.origin.url 2> /dev/null || true)
+          if [ "$d" != "$top" ] && [ "$(cd "$d" && pwd -P)" != "$reports" ]; then
+            jq -e -n -L "$lib" --arg o "$origin" --arg name "$(basename "$(main_of "$d")")" --slurpfile reg "$src/registry.json" '
+              include "site";
+              ($reg[0].projects // []) as $p
+              | if ($o | project_path) != "" and ($o | startswith("/") | not) then $p | index([$o | project_path]) != null
+                else ($o | if . != "" then (sub("\\.git$"; "") | base) else $name end) as $n | any($p[]; . != "" and base == $n) end' > /dev/null || continue
+          fi
+          [ "$(cd "$d" && pwd -P)" != "$reports" ] || seen_reports=true
+          git -C "$d" rev-parse --git-dir > /dev/null 2>&1 || continue
+          jq -n -c -L "$lib" --arg o "$origin" --arg main "$(basename "$(main_of "$d")")" 'include "site";
+            {name: (($o | project_path) as $p | if $p == "" or ($o | startswith("/")) then $main else $p end), url: ($o | origin_web)}' >> "$work/repos"
+        done < "$work/candidates"
+        if [ "$seen_reports" = false ] && git -C "$reports" rev-parse --git-dir > /dev/null 2>&1; then
+          origin=$(git -C "$reports" config --get remote.origin.url 2> /dev/null || true)
+          jq -n -c -L "$lib" --arg o "$origin" --arg main "$(basename "$(main_of "$reports")")" 'include "site";
+            {name: (($o | project_path) as $p | if $p == "" or ($o | startswith("/")) then $main else $p end), url: ($o | origin_web)}' >> "$work/repos"
+        fi
+        jq -n -c -L "$lib" --slurpfile f "$facts" --slurpfile repos "$work/repos" --slurpfile held "$work/held.json" --rawfile lists "$lib/lists.html.tmpl" '
+          include "site"; include "pages"; include "hierarchy";
+          hierarchy_pages($f[0]; $repos; $held[0]; $lists) as $h
+          | {pages: ($h.pages + $h.sprints + $h.scrums + $h.people + $h.epics + $h.stories + {"site/_sidebar.md": $h.sidebar}),
+             data: {"site/data/hierarchy/hierarchy.json": $h.data}}' > "$work/pages.json"
+        stage=$(mktemp -d)
+        jq -r '.pages // {} | keys[]' "$work/pages.json" | while IFS= read -r p; do
+          mkdir -p "$stage/$(dirname "$p")"
+          jq -j --arg p "$p" '.pages[$p]' "$work/pages.json" > "$stage/$p"
+        done
+        jq -r '.data // {} | keys[]' "$work/pages.json" | while IFS= read -r p; do
+          mkdir -p "$stage/$(dirname "$p")"
+          jq --indent 2 --arg p "$p" '.data[$p]' "$work/pages.json" | sed -e 's/</\\u003c/g' -e 's/>/\\u003e/g' -e 's/&/\\u0026/g' > "$stage/$p"
+        done
+        jq -n -c --arg stage "$stage" '{stage: $stage, ops: [{tree: "hierarchy"}, {folder: "sprints"}, {tree: "scrums"}, {tree: "people"}, {folder: "epics"}, {folder: "stories"}, {write: "site/_sidebar.md"}, {folder: "data/hierarchy"}]}'
+      - site-hierarchy
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(site).dir}
+      - {field: src, positional: true, position: 2, source: $from(sources).dir}
+      - {field: lib, positional: true, position: 3, source: $from(site).lib}
+    visibility: internal
+    category: word
+    description: "Stage the hierarchy's pages (srd048 R8, GH-126, GH-127, GH-139, GH-2781, GH-2895): a page per theme, initiative, epic, feature, and story under site/hierarchy/ linking its parent, its children, the Sprint Goals and issues that serve it, its requirements, its components, and its source; the plan as boards; a page per sprint, per scrum, and per person; every epic and story on a filterable list; the navigator over them and the program's repositories; and the nodes as JSON, all drawn from the timeline facts. site_publish writes them."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: Rendered, message: builtin.Message<sdlc-manager-site-types.SiteRender>}
+        - {signal: RenderRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Rendered, parse: json}
+      - {exit: 1, signal: RenderRefused}
+      - {default: CommandError}
+    output:
+      description: "The stage the pages are rendered into and how site_publish writes them."
+    side_effects:
+      - {kind: filesystem_write, target: temporary directory, description: Stages the pages in a temporary directory site_publish removes.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The stage is removed when the pages publish.}
+    errors:
+      - {signal: RenderRefused, condition: 'the reports checkout holds no timeline facts', message_shape: '<dir> holds no timeline facts; run the site''s timeline word first', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, or jq cannot run', message_shape: 'site_hierarchy: <error>', state_after_failure: nothing was written}

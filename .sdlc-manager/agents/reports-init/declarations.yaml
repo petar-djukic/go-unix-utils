@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The reports-init machine's words are the reports unit's (plugin/units/reports.yaml); none is an
+# sdlc-manager binary (st016, sdlc-manager#44). Its own word reads the
+# request's parameters it takes, so its skill names only those.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-reports-init-declarations
+imports:
+  - ../../units/reports.yaml
+tools:
+  - name: reports_fields
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - '[$ARGS.positional[] | if . == "-" then "" else . end] as $v | {"dir": ($v[0] // ""), "system": ($v[1] // ""), "members": ($v[2] // ""), "reminder": ($v[3] // "")}'
+      - --args
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(seed).dir, optional: true, default: "-"}
+      - {field: system, positional: true, position: 2, source: $from(seed).system, optional: true, default: "-"}
+      - {field: members, positional: true, position: 3, source: $from(seed).members, optional: true, default: "-"}
+      - {field: reminder, positional: true, position: 4, source: $from(seed).reminder, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: The request's parameters this profile reads, each empty when the request names none.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.ReportsRequestInput>
+      emits:
+        - {signal: FieldsRead, message: builtin.Message<sdlc-manager-reports-types.ReportsRequestInput>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FieldsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: The parameters as one JSON object of strings.
+    side_effects:
+      - {kind: none, target: request, description: Reads the run's request; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'reports_fields: <error>', state_after_failure: nothing was read or written}

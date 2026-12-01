@@ -1,0 +1,202 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The site's history word as a declaration (st018, sdlc-manager#97; srd048
+# R6; tpm ARCHITECTURE decisions 8 and 9): an exec tool over sh, git, yq, and
+# jq that reads the corpus at each program corpus tag and the merges between
+# them from local git, and stages the history's pages and facts for
+# site_publish. The diff and the pages are the site library's history.jq.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-site-history
+imports:
+  - site-types.yaml
+tools:
+  - name: site_history
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        export LC_ALL=C
+        dir=$1 src=$2 cache=$3 lib=$4
+        if [ "$cache" = - ]; then cache=; fi
+        top=$(cat "$src/top")
+        stage=$(mktemp -d)
+        sha() { if command -v sha256sum > /dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+        : > "$work/notes"
+        note() { jq -n -c --arg n "$1" '$n' >> "$work/notes"; }
+        # at TAG: the corpus at the tag, kept by commit and textconv filters
+        # in the site cache, else in the system checkout's git directory, as
+        # the timeline word keeps it (AtTag).
+        at() {
+          commit=$(git -C "$top" rev-parse "$1^{commit}")
+          git -C "$top" config --get-regexp '^diff\..*\.textconv$' > "$work/filters" || true
+          root=$cache
+          [ -n "$root" ] || root=$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)/sdlc-manager/site
+          snap=$root/$commit-$(sha < "$work/filters" | cut -c1-12)
+          if [ ! -f "$snap/.complete" ]; then
+            tmp=$(mktemp -d)
+            git -C "$top" ls-tree -r --name-only "$1" -- docs > "$work/at-files"
+            while IFS= read -r p; do
+              mkdir -p "$tmp/$(dirname "$p")"
+              git -C "$top" cat-file --textconv "$1:$p" > "$tmp/$p"
+            done < "$work/at-files"
+            : > "$tmp/.complete"
+            if mkdir -p "$root" 2> /dev/null && [ ! -e "$snap" ] && mv "$tmp" "$snap" 2> /dev/null; then :; else snap=$tmp; fi
+          fi
+          echo "$snap"
+        }
+        # The corpus unit (st003, st010, ARCHITECTURE decision 17): a tree whose
+        # docs/ holds a Markdown corpus document reads through corpus-view's
+        # view, each document's tree at its path as .yaml, the profiles at
+        # SDLC_MANAGER_AGENTS, else the release's beside the site library, and
+        # agent-kernel from PATH. A YAML tree reads as it is, with no
+        # agent-kernel.
+        agents=$(printenv SDLC_MANAGER_AGENTS || true)
+        [ -n "$agents" ] || agents=$(cd "$lib/../.." && pwd -P)
+        here=$(pwd -P)
+        # markdown_corpus TREE: whether a corpus document under the tree's
+        # docs/ is Markdown.
+        markdown_corpus() {
+          for f in "$1"/docs/VISION.md "$1"/docs/ARCHITECTURE.md "$1"/docs/SPECIFICATIONS.md "$1"/docs/road-map.md "$1"/docs/engineering/eng[0-9]*.md \
+                   "$1"/docs/specs/software-requirements/srd[0-9]*.md "$1"/docs/specs/use-cases/*-uc[0-9]*.md "$1"/docs/specs/test-suites/test-*.md \
+                   "$1"/docs/specs/themes/th[0-9]*.md "$1"/docs/specs/initiatives/in[0-9]*.md "$1"/docs/specs/objectives/obj[0-9]*.md \
+                   "$1"/docs/specs/epics/ep[0-9]*.md "$1"/docs/specs/features/ft[0-9]*.md "$1"/docs/specs/stories/st[0-9]*.md "$1"/docs/sprint-ends/[0-9]*.md; do
+            [ -f "$f" ] && return 0
+          done
+          return 1
+        }
+        # view TREE OUT: the tree's corpus as the words read it, written at OUT:
+        # the view of its documents, OUT/.paths.json naming the document each
+        # view file holds, and its issues records (st011). It fails, the reason
+        # in $work/why, when a document is refused, the others written.
+        view() {
+          v_tree=$(cd "$1" && pwd -P)
+          v_out=$2
+          mkdir -p "$v_out"
+          echo '{}' > "$v_out/.paths.json"
+          if [ -d "$v_tree/status/issues" ]; then mkdir -p "$v_out/status" && cp -R "$v_tree/status/issues" "$v_out/status/"; fi
+          [ -f "$agents/corpus-view/profile.yaml" ] || { echo "no corpus-view profile at $agents reads its Markdown; take the release that reads Markdown with the upgrade" > "$work/why"; return 1; }
+          command -v agent-kernel > /dev/null || { echo "agent-kernel is not on PATH to read its Markdown" > "$work/why"; return 1; }
+          v_aux=$(mktemp "$work/view.XXXXXX")
+          jq -n -c --arg dir "$v_tree" --arg out "$v_out" --arg agents "$agents" '{dir: $dir, paths: ["docs"], out: $out, profiles: $agents}' > "$v_aux.json"
+          v_st=0
+          agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$here" --request "$v_aux.json" < /dev/null > "$v_aux.out" 2> "$v_aux.err" || v_st=1
+          jq -c '[.documents[]? | {key: .view, value: .path}] | from_entries' "$v_aux.out" > "$v_out/.paths.json" 2> /dev/null || echo '{}' > "$v_out/.paths.json"
+          [ "$v_st" -ne 0 ] || return 0
+          jq -r '.refused // [] | join("; ")' "$v_aux.out" > "$work/why" 2> /dev/null || head -c 400 "$v_aux.out" > "$work/why"
+          return 1
+        }
+        # snapshot SNAP OUT: every document under docs/ of the tag's corpus
+        # read from SNAP, its view where it holds Markdown, each named by its
+        # own path, and its road map, as the history's snapshot.
+        snapshot() {
+          snap=$1
+          (cd "$snap" && find docs -type f -name '*.yaml' | sort) > "$work/snap-files"
+          : > "$work/snap-docs"
+          if [ -s "$work/snap-files" ]; then
+            (cd "$snap" && xargs yq -o=json -I=0 '{"rel": filename, "data": .}' < "$work/snap-files") > "$work/snap-docs" 2> /dev/null \
+              || while IFS= read -r f; do (cd "$snap" && yq -o=json -I=0 '{"rel": filename, "data": .}' "$f" 2> /dev/null) >> "$work/snap-docs" || true; done < "$work/snap-files"
+          fi
+          if [ -f "$snap/.paths.json" ]; then
+            jq -c --slurpfile paths "$snap/.paths.json" '.rel = ($paths[0][.rel] // .rel)' "$work/snap-docs" > "$work/snap-docs.new" && mv "$work/snap-docs.new" "$work/snap-docs"
+          fi
+          echo null > "$work/snap-road"
+          [ ! -f "$snap/docs/road-map.yaml" ] || yq -o=json -I=0 '.' "$snap/docs/road-map.yaml" > "$work/snap-road" 2> /dev/null || echo null > "$work/snap-road"
+          jq -n -c -L "$lib" --slurpfile docs "$work/snap-docs" --slurpfile road "$work/snap-road" 'include "history"; snapshot($docs; $road[0])' > "$2"
+        }
+        # The committed history, whose steps between tags whose corpus does not
+        # read stand as an earlier site wrote them.
+        echo '[]' > "$work/committed.json"
+        if [ -f "$dir/site/data/history/history.json" ]; then jq -c 'if type == "array" then . else [] end' "$dir/site/data/history/history.json" > "$work/committed.json" 2> /dev/null || echo '[]' > "$work/committed.json"; fi
+        : > "$work/steps"
+        prev= prev_md=
+        n=0
+        while IFS= read -r tag; do
+          n=$((n + 1))
+          # The tag's corpus in whichever form it holds it: Markdown before the
+          # switch to YAML and after the move back, YAML between.
+          md=false
+          snap=$(at "$tag")
+          if markdown_corpus "$snap"; then
+            if view "$snap" "$work/view-$n"; then snapshot "$work/view-$n" "$work/snap-$n.json"; else md=true; fi
+          else
+            snapshot "$snap" "$work/snap-$n.json"
+          fi
+          if [ -n "$prev" ]; then
+            if [ "$md" = true ] || [ "$prev_md" = true ]; then
+              step=$(jq -c --arg from "$prev" --arg to "$tag" 'first(.[] | select(.from == $from and .to == $to)) // empty' "$work/committed.json")
+              if [ -n "$step" ]; then printf '%s\n' "$step" >> "$work/steps"
+              else note "history: $prev to $tag is not compared: the corpus at either tag does not read"; fi
+            else
+              jq -n -c -L "$lib" --arg from "$prev" --arg to "$tag" --slurpfile a "$work/snap-$((n - 1)).json" --slurpfile b "$work/snap-$n.json" \
+                'include "history"; {from: $from, to: $to, changes: diff($a[0]; $b[0])}' > "$work/step.json"
+              # Each change's merges: those on the first-parent history
+              # between the tags that changed the file it was made in.
+              echo '{}' > "$work/merges.json"
+              jq -r '.changes[] | .via // .path' "$work/step.json" | sort -u | while IFS= read -r made; do
+                # The document in either form, its YAML and its Markdown.
+                stem=$(printf '%s' "$made" | sed -E 's/\.(md|yaml)$//')
+                git -C "$top" log --first-parent --merges --format='%H%x1f%an%x1f%s%x1f%b%x1e' "$prev..$tag" -- "$stem.yaml" "$stem.md" > "$work/log-merges"
+                jq -R -s -c --arg made "$made" '
+                  split("\u001e") | map(sub("^\\s+"; "") | sub("\\s+$"; "") | split("\u001f") | select(length >= 4)
+                    | {commit: .[0][:12], subject: .[2], by: ((.[3] | capture("(?m)^Merged-by: (?<u>\\S+)$").u) // .[1])}) | {($made): .}' "$work/log-merges" > "$work/m.json"
+                jq -s -c '.[0] + .[1]' "$work/merges.json" "$work/m.json" > "$work/merges.new" && mv "$work/merges.new" "$work/merges.json"
+              done
+              jq -c -L "$lib" --slurpfile merges "$work/merges.json" 'include "history";
+                .changes |= (map(. + {merges: ($merges[0][.via // .path] // [])} | change_out) | if length == 0 then null else . end)' "$work/step.json" >> "$work/steps"
+            fi
+          fi
+          prev=$tag prev_md=$md
+        done < "$src/program-tags"
+        # A committed step the run does not recompute, one from a tag the
+        # program no longer lists, as one older than the oldest the road map
+        # names now, stands as the committed history holds it, before the
+        # steps the run writes. A step between two tags does not change after
+        # them, and the publish removes what the stage lacks (sdlc-manager#325,
+        # as #299 keeps the timeline's snapshots).
+        jq -R -s -c 'split("\n") | map(select(. != ""))' "$src/program-tags" > "$work/program-tags.json"
+        jq -c --slurpfile tags "$work/program-tags.json" '.[] | select(type == "object" and (.from | type) == "string" and (.to | type) == "string")
+          | select(.from as $f | $tags[0] | any(.[]; . == $f) | not)' "$work/committed.json" > "$work/kept"
+        cat "$work/kept" "$work/steps" | jq -s -c '.' > "$work/steps.json"
+        jq -c -L "$lib" 'include "history"; history_pages(.)' "$work/steps.json" > "$work/pages.json"
+        jq -r 'keys[]' "$work/pages.json" | while IFS= read -r p; do
+          mkdir -p "$stage/$(dirname "$p")"
+          jq -j --arg p "$p" '.[$p]' "$work/pages.json" > "$stage/$p"
+        done
+        mkdir -p "$stage/site/data/history"
+        jq --indent 2 '.' "$work/steps.json" | sed -e 's/</\\u003c/g' -e 's/>/\\u003e/g' -e 's/&/\\u0026/g' > "$stage/site/data/history/history.json"
+        jq -s -c --arg stage "$stage" '{stage: $stage, ops: [{folder: "history"}, {folder: "history/docs"}, {folder: "data/history"}], notes: .}' "$work/notes"
+      - site-history
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(site).dir}
+      - {field: src, positional: true, position: 2, source: $from(sources).dir}
+      - {field: cache, positional: true, position: 3, source: $from(site).cache, optional: true, default: "-"}
+      - {field: lib, positional: true, position: 4, source: $from(site).lib}
+    visibility: internal
+    category: word
+    description: "List what changed between consecutive program corpus tags (srd048 R6.1): each requirement item and acceptance criterion added, reworded, retired, removed, or moved, carried, placed, or taken off a release, with the merges that changed its document, from local git, each tag's corpus in the form it holds, a Markdown one through the corpus unit's view (st010); a step between tags whose corpus does not read, and one from a tag the program no longer lists, stands as the reports checkout's history holds it (sdlc-manager#325). site_publish writes the pages under site/history/ and the facts under site/data/history/."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: Rendered, message: builtin.Message<sdlc-manager-site-types.SiteRender>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Rendered, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The stage the pages are rendered into, how site_publish writes them, and what the word could not compare."
+    side_effects:
+      - {kind: filesystem_write, target: cache, description: 'Keeps each tag''s corpus in the site cache or the system checkout''s git directory, and stages the pages in a temporary directory.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The cache is a copy of what each tag holds; the stage is removed when the pages publish.}
+    errors:
+      - {signal: CommandError, condition: 'sh, git, yq, or jq cannot run', message_shape: 'site_history: <error>', state_after_failure: nothing was written}

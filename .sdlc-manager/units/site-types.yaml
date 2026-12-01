@@ -1,0 +1,91 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of the site units' tools (st018; srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-site-types
+types:
+  - name: SiteFields
+    schema:
+      description: The site's request as a skill writes it, each field a top-level string, empty when the request names none.
+      type: object
+      properties:
+        dir: {type: string, description: 'The reports repository''s checkout; empty is the settings'' reports, else the run''s checkout.'}
+        today: {type: string, description: 'The day the site is drawn on, YYYY-MM-DD; empty is today.'}
+        version: {type: string, description: 'The version the stamps name; empty is the vendored release''s, else dev.'}
+        web_base: {type: string, description: 'The forge''s web root links are written against; empty is the settings'', else the origin''s.'}
+        decrypted: {type: string, description: 'true copies a corpus the system repository encrypts into a site that does not.'}
+        cache: {type: string, description: 'Where each tag''s corpus is kept between the words; empty is the settings'', else the system checkout''s git directory.'}
+        dry_run: {type: string, description: 'true writes nothing.'}
+        control: {type: string, description: 'The system repository''s checkout; empty is the settings'' control, else the checkout search (GH-284).'}
+        ref: {type: string, description: 'The ref control is read at, which its checkout must have checked out; empty is the settings'' control_ref, else its working tree.'}
+  - name: SiteRequest
+    schema:
+      description: The site's request resolved, each field a string.
+      type: object
+      required: [dir, system, today, version, lib]
+      properties:
+        dir: {type: string, description: 'The reports checkout, absolute.'}
+        system: {type: string, description: 'The system repository''s checkout beside it.'}
+        today: {type: string, description: 'The day the site is drawn on.'}
+        version: {type: string, description: 'The version the stamps name.'}
+        web_base: {type: string, description: 'The forge''s web root, or empty.'}
+        decrypted: {type: string, description: 'true or false.'}
+        cache: {type: string, description: 'The site cache, or empty.'}
+        dry_run: {type: string, description: 'true or false.'}
+        lib: {type: string, description: 'The release''s site library.'}
+        ref: {type: string, description: 'The ref the system checkout is read at, or empty (GH-284).'}
+  - name: SiteSources
+    schema:
+      description: Where site_sources read the site's sources.
+      type: object
+      required: [dir]
+      properties:
+        dir: {type: string, description: 'The directory holding the sources.'}
+  - name: SitePeriod
+    schema:
+      description: The weekly reports' request for the sprint the status pages report on.
+      type: object
+      required: [from, to]
+      properties:
+        project: {type: string, description: 'The system repository, owner/name.'}
+        artifact: {type: string, description: 'The artifact the period serves, corpus.'}
+        from: {type: string, description: 'The sprint''s first ISO week.'}
+        to: {type: string, description: 'The sprint''s last ISO week.'}
+        date: {type: string, description: 'The day the site is drawn on.'}
+        control: {type: string, description: 'The system checkout site_request resolved, which read_control reads (GH-284).'}
+        ref: {type: string, description: 'The ref it is read at, or empty.'}
+  - name: SiteRender
+    schema:
+      description: A site word's rendered pages, for site_publish.
+      type: object
+      required: [ops]
+      properties:
+        stage: {type: string, description: 'The directory the pages are rendered into.'}
+        ops:
+          type: array
+          description: How site_publish writes them, in order, each a page, write, folder, or tree.
+          items: {type: object}
+        notes:
+          type: array
+          description: What the word could not read.
+          items: {type: string}
+  - name: SiteInput
+    schema:
+      description: 'What a site word reads from the labels the machine holds, its argv fields; each untyped, since the step before hands each word a message of its own.'
+      type: object
+      properties:
+        dir: {description: 'The reports checkout, or a sources directory.'}
+        system: {description: The system checkout.}
+        control: {description: 'The request''s system checkout (GH-284).'}
+        ref: {description: 'The ref the system checkout is read at.'}
+        src: {description: The sources directory.}
+        today: {description: The day the site is drawn on.}
+        version: {description: The version the stamps name.}
+        web_base: {description: The forge's web root.}
+        decrypted: {description: 'true or false.'}
+        cache: {description: The site cache.}
+        dry_run: {description: 'true or false.'}
+        lib: {description: The release's site library.}
+        aggregation: {description: The weekly reports' aggregate.}
+        goals: {description: The Sprint Goals with their ledgers.}

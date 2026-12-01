@@ -1,0 +1,30 @@
+id: th001-dependable-agents
+title: Dependable agents
+status: to_be_agreed
+authors: your-tracker-username
+context:
+  owner: technical program manager
+  horizon: 2026-W43..2027-W26
+  architecture:
+    - grader
+problem: |-
+  Teams cannot show that an agent works before it is deployed.
+goals:
+  - G1: Every deployed agent has passed an evaluation a team can read.
+requirements:
+  R1:
+    title: Agents teams can rely on
+    items:
+      - R1.1: |-
+          Agents are evaluated before they are deployed.
+non_goals:
+  - Choosing which agents teams deploy.
+acceptance_criteria:
+  - id: AC1
+    criterion: |-
+      Every deployed agent has an evaluation.
+    traces:
+      - R1.1
+    tests:
+      - theme_evaluations
+    applicability: dev

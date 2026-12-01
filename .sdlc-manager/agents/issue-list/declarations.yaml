@@ -1,0 +1,224 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The issue-list machine's words (st012, sdlc-manager#29): the request, the
+# control files (control.yaml), and the list the Go words'
+# program.ListImplementing and ListAssigned made: the open issues
+# implementing a story, or an epic and every story under it in the hierarchy
+# yq reads, each Markdown document through the corpus unit's view (st006,
+# ARCHITECTURE decision 17, eng06), in the stories' rank order then by number,
+# or the caller's own, each with the open issues its Blocked-by lines name. gh
+# reads GitHub. No word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-list-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/control.yaml
+tools:
+  - name: list_request
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def str($k): (.[$k] // "") | tostring;
+        def yes($k): .[$k] == true or .[$k] == "true";
+        if type != "object" then refuse("the request is not a JSON object") else . end
+        | (.parameters // .) as $q
+        | {project: ($q | str("project")), implements: ($q | str("implements")), epic: ($q | str("epic")),
+           dir: (($q | str("dir")) | if . == "" then "." else . end), control: ($q | str("control")), ref: ($q | str("ref")), system: ($q | str("system")),
+           mine: ($q | yes("mine")), reviewing: ($q | yes("reviewing"))} as $r
+        | if $r.reviewing then
+            refuse("list reviewing is not a declaration yet: who signs off on an issue is control/people's, which no ported word reads; list mine, implements, or epic")
+          elif $r.mine and ($r.implements != "" or $r.epic != "") then refuse("list takes one of mine, reviewing, implements, or epic")
+          elif ($r.mine | not) and ($r.project == "" or (($r.implements == "") == ($r.epic == ""))) then refuse("list needs project and one of implements or epic, or mine")
+          elif $r.project != "" and ($r.project | test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") | not) then refuse("the request names no repository as owner/name: project is \($r.project | @json)")
+          else $r + {mode: (if $r.mine then "mine" elif $r.epic != "" then "epic" else "implements" end)} end
+    stdin_source: $from(seed).$
+    visibility: internal
+    category: word
+    description: Read the run's request, refusing one that names none or several of mine, implements, and epic, and reviewing, which no declaration serves yet.
+    signature:
+      input: builtin.Message<sdlc-manager-issue-list-declarations-types.IssueListInput>
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-issue-list-declarations-types.ListRequest>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: The request's fields and which list it asks for.
+    side_effects:
+      - {kind: none, target: request, description: "Reads the run's request; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: RequestRefused, condition: "the request names none or several of mine, implements, and epic, reviewing, or no project as owner/name", message_shape: <the reason>, state_after_failure: nothing was read}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'list_request: <error>', state_after_failure: nothing was read}
+
+  - name: issue_list
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        refuse() { echo "$*"; exit 1; }
+        request=$1
+        control=$2
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        q() { printf '%s' "$request" | jq -r "$1"; }
+        mode=$(q .mode)
+        project=$(q .project)
+        story=$(q .implements)
+        epic=$(q .epic)
+        dir=$(q .dir)
+        pp='sub("/$"; "") | sub("\\.git$"; "") | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end) elif test("^[^/:]+:.") then sub("^[^/:]+:"; "") else . end | gsub("^/+|/+$"; "")'
+        # The planning documents, for an epic: each one's id, kind, parent, and
+        # rank. A document is X.md, Markdown with marker tags read as its tree
+        # through the corpus unit's view, else X.yaml; one held in both forms, or
+        # whose Markdown does not parse, is refused (ARCHITECTURE decision 17).
+        # The view's profiles are SDLC_MANAGER_AGENTS', else the vendored
+        # release's, else this repository's own; agent-kernel is the one on PATH.
+        # A YAML hierarchy needs neither.
+        : > "$work/docs.json"
+        if [ "$mode" = epic ]; then
+          (cd "$dir" 2> /dev/null && for f in docs/specs/themes/*.md docs/specs/initiatives/*.md docs/specs/objectives/*.md \
+                   docs/specs/epics/*.md docs/specs/features/*.md docs/specs/stories/*.md; do
+            if [ -f "$f" ]; then printf '%s\n' "$f"; fi
+          done) > "$work/markdown" || true
+          if [ -s "$work/markdown" ]; then
+            here=$(pwd)
+            top=$(git -C "$dir" rev-parse --show-toplevel 2> /dev/null || (cd "$dir" && pwd))
+            agents=$(printenv SDLC_MANAGER_AGENTS || true)
+            if [ -z "$agents" ]; then
+              for a in "$here/.sdlc-manager/agents" "$here/plugin/agents" "$top/.sdlc-manager/agents" "$top/plugin/agents"; do
+                if [ -f "$a/corpus-view/profile.yaml" ]; then agents=$a; break; fi
+              done
+            fi
+            [ -n "$agents" ] && [ -f "$agents/corpus-view/profile.yaml" ] || refuse "the hierarchy in $dir is Markdown, and no corpus-view profile is vendored here to read it; take the release that reads Markdown with the upgrade"
+            command -v agent-kernel > /dev/null || refuse "the hierarchy in $dir is Markdown, and agent-kernel is not on PATH to read it"
+            sed 's/[.]md$//' "$work/markdown" | jq -Rsc --arg dir "$(cd "$dir" && pwd)" --arg out "$work/view" --arg agents "$agents" \
+              '{dir: $dir, paths: (split("\n") | map(select(. != ""))), out: $out, profiles: $agents}' > "$work/view.json"
+            if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$(cd "$dir" && pwd)" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err"; then
+              refuse "the hierarchy in $dir does not read: $(jq -r '.refused // [] | join("; ")' "$work/view.out" 2> /dev/null || head -c 400 "$work/view.out")"
+            fi
+          fi
+          for f in "$dir"/docs/specs/themes/*.yaml "$dir"/docs/specs/initiatives/*.yaml "$dir"/docs/specs/objectives/*.yaml \
+                   "$dir"/docs/specs/epics/*.yaml "$dir"/docs/specs/features/*.yaml "$dir"/docs/specs/stories/*.yaml \
+                   "$work"/view/docs/specs/themes/*.yaml "$work"/view/docs/specs/initiatives/*.yaml "$work"/view/docs/specs/objectives/*.yaml \
+                   "$work"/view/docs/specs/epics/*.yaml "$work"/view/docs/specs/features/*.yaml "$work"/view/docs/specs/stories/*.yaml; do
+            [ -f "$f" ] || continue
+            kind=$(basename "$(dirname "$f")")
+            yq -o=json -I=0 '{"id": (.id // ""), "parent": (.context.parent // ""), "rank": (.context.rank // "")}' "$f" 2> /dev/null \
+              | jq -c --arg kind "$kind" '. + {kind: $kind}' >> "$work/docs.json" || true
+          done
+        fi
+        # The repositories to list: the request's, or for mine every one of the
+        # program, the system's and the subsystem SRDs'.
+        if [ -n "$project" ]; then
+          projects=$project
+        else
+          projects=$(printf '%s' "$control" | jq -r "def pp: $pp;"'
+            [.system, (.subsystems[] | .scrum, .components[].repository)] | map(select(. != null and . != "") | pp)
+            | reduce .[] as $r ([]; if any(.[]; . == $r) then . else . + [$r] end) | join(" ")')
+          [ -n "$projects" ] || refuse "list mine needs project or control, or a system repository's checkout beside the run's"
+        fi
+        caller=
+        if [ "$mode" = mine ]; then caller=$(gh api user --jq .login 2> "$work/err") || refuse "gh cannot read the caller: $(cat "$work/err")"; fi
+        : > "$work/issues.json"
+        for p in $projects; do
+          gh api --paginate "repos/$p/issues?state=open&per_page=100" \
+            --jq '.[] | select(.pull_request == null) | {number, title, body: (.body // ""), assignees: [.assignees[].login], labels: [.labels[].name]}' \
+            > "$work/one.json" 2> "$work/err" || refuse "gh cannot read $p's issues: $(cat "$work/err")"
+          jq -c --arg p "$p" '. + {project: $p}' "$work/one.json" >> "$work/issues.json"
+        done
+        # The open state of each Blocked-by target another repository holds.
+        jq -r -s '.[] | .project as $p | .body | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(startswith("Blocked-by:"))
+          | ltrimstr("Blocked-by:") | gsub("^\\s+|\\s+$"; "") | select(test("^[^:]*#[0-9]+$")) | (if startswith("#") then $p + . else . end)' \
+          "$work/issues.json" | sort -u > "$work/refs"
+        : > "$work/states.json"
+        jq -r -s '.[] | "\(.project)#\(.number)"' "$work/issues.json" > "$work/open"
+        while IFS= read -r ref; do
+          repo=$(echo "$ref" | sed 's/#.*//')
+          n=$(echo "$ref" | sed 's/.*#//')
+          # An open issue of a listed repository is among the issues read; one that
+          # is not is closed.
+          if grep -qxF "$ref" "$work/open" || echo " $projects " | grep -qF " $repo "; then continue; fi
+          s=$(gh api "repos/$repo/issues/$n" --jq .state 2> /dev/null || echo closed)
+          jq -n -c --arg ref "$ref" --arg s "$s" '{ref: $ref, open: ($s != "closed")}' >> "$work/states.json"
+        done < "$work/refs"
+        jq -n --compact-output --argjson q "$request" --arg caller "$caller" --arg projects "$projects" \
+          --slurpfile docs "$work/docs.json" --slurpfile issues "$work/issues.json" --slurpfile states "$work/states.json" '
+          def refuse($why): ($why + "\n") | halt_error(1);
+          def trim: gsub("^\\s+|\\s+$"; "");
+          # A document with no parent, a theme at the top, names no id.
+          def doc_id: (split("#")[0] // "") | trim | (split("/") | last // "") | sub("\\.(md|yaml)$"; "");
+          def rank_value: (tostring | trim) as $r | if ($r | test("^-?[0-9]+$")) then ($r | tonumber) else 9223372036854775807 end;
+          def links($kind): [.body | split("\n")[] | trim | select(startswith($kind + ":")) | ltrimstr($kind + ":") | trim];
+          def implements_of: (links("Implements") | last // "") | if . == "" then "" else doc_id end;
+          ($projects | split(" ") | map(select(. != ""))) as $P
+          | ([$issues[] | {key: "\(.project)#\(.number)", value: true}] | from_entries) as $open
+          | ([$states[] | {key: .ref, value: .open}] | from_entries) as $foreign
+          | def listing:
+              .project as $p
+              | {ref: "\($p)#\(.number)", iid: .number, title, state: "opened"}
+                + (if (.assignees | length) > 0 then {assignees} else {} end)
+                + {story: implements_of}
+                + ([links("Blocked-by")[] | . as $t | select(test("^[^:]*#[0-9]+$"))
+                    | (if startswith("#") then $p + . else . end) as $ref
+                    | select($open[$ref] // $foreign[$ref] // false) | $t] as $b
+                   | if ($b | length) > 0 then {blocked_by: $b} else {} end);
+            def split_blocked: {issues: [.[] | select(.blocked_by == null)], blocked: [.[] | select(.blocked_by != null)]};
+          if $q.mode == "mine" then
+            {project: (if ($P | length) == 1 then $P[0] else "" end), stories: []}
+            + ([$P[] as $p | [$issues[] | select(.project == $p and (.assignees | index([$caller])) and (.labels | index(["type::tracking"]) | not))]
+                | sort_by(.number)[] | listing] | split_blocked)
+          else
+            (if $q.mode == "epic" then
+               ([$docs[] | {key: .id, value: .}] | from_entries) as $by
+               # Every parent up the chain, as hierarchy names them, held here or not.
+               | def under: [limit($docs | length + 1; recurse($by[.parent | doc_id] // empty)) | .parent | doc_id] | any(.[]; . == $q.epic);
+               [$docs[] | select(.kind == "stories" and under)] | sort_by([(.rank | rank_value), .id]) | map(.id) as $s
+               | if ($s | length) == 0 and ([$docs[] | select(.id == $q.epic)] | length) == 0 then
+                   refuse("\($q.dir) holds no epic \($q.epic) and no story has it among its ancestors")
+                 else $s end
+             else [$q.implements] end) as $stories
+            | def rank($t): ($stories | index([$t])) // ($stories | length);
+            {project: $q.project, stories: $stories}
+            + ([$issues[] | select(implements_of as $t | ($stories | index([$t])) or ($q.mode == "epic" and $t == $q.epic)) | listing]
+               | sort_by([rank(.story), .iid]) | split_blocked)
+          end'
+      - issue-list
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: control, positional: true, position: 2, source: $from(control).$}
+    visibility: internal
+    category: boundary
+    description: "The open issues implementing a story, or an epic and every story under it, in the order implement works them, or the caller's own; each issue an open blocker holds back listed apart (srd007 R6.5, srd036)."
+    signature:
+      input: builtin.Message<sdlc-manager-issue-list-declarations-types.ListInput>
+      emits:
+        - {signal: Listed, message: builtin.Message<sdlc-manager-issue-list-declarations-types.ListResult>}
+        - {signal: ListRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Listed, parse: json}
+      - {exit: 1, signal: ListRefused}
+      - {default: CommandError}
+    output:
+      description: The stories read and the issues, workable and blocked.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: "Reads the repositories' open issues and the blockers they name."}
+      - {kind: filesystem_read, target: the hierarchy documents, state: read_only, description: "For an epic, reads the hierarchy, each Markdown document through the corpus-view profile on agent-kernel, whose cache is under the git directory."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ListRefused, condition: "the checkout holds no such epic, its hierarchy holds a document in both forms, or in Markdown that does not parse or that no corpus-view profile or agent-kernel reads, no repository is known for mine, or gh cannot read the issues", message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, yq, gh, or jq cannot start', message_shape: 'issue_list: <error>', state_after_failure: nothing was written}

@@ -1,0 +1,69 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# corpus-audit's first word (st013; tpm ep001 R6): whether the run's
+# directory holds what the specification critic reads, a Markdown corpus
+# document under docs/ and the charter docs/corpus-charter.yaml naming the
+# checks it gates on. Without both the critic has nothing to check: a YAML
+# corpus is read by backlog-check and doctor, not by the critic, whose
+# load_corpus reads Markdown alone.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-audit-declarations
+tools:
+  - name: corpus_audit_probe
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # The run's directory is the checkout load_corpus reads. The script
+        # writes no brace parameter expansion: agent-kernel expands each
+        # dollar-brace reference in a declaration before the shell reads it.
+        if [ ! -f docs/corpus-charter.yaml ]; then
+          echo "corpus audit skipped: no docs/corpus-charter.yaml names the checks the specification critic gates on"
+          exit 1
+        fi
+        # The Markdown corpus documents, at the locations of the kinds the
+        # corpus moves between YAML and Markdown (eng06): the foundation
+        # documents, engineering documents, SRDs, and the hierarchy's
+        # levels. Use cases and test suites, which no conversion touched,
+        # stay Markdown in a YAML corpus, so they alone make none: the
+        # critic over YAML SRDs would read no SRD and find every touchpoint
+        # dangling.
+        n=$(find docs -type d -name testdata -prune -o -type f -name '*.md' -print |
+          grep -c -E \
+            -e '^docs/(VISION|ARCHITECTURE|SPECIFICATIONS|road-map)\.md$' \
+            -e '^docs/engineering/eng[0-9]+-[a-z0-9-]+\.md$' \
+            -e '^docs/specs/software-requirements/srd[0-9]+-[a-z0-9-]+\.md$' \
+            -e '^docs/specs/(themes/th|initiatives/in|objectives/obj|epics/ep|features/ft|stories/st)[0-9]{3}-[a-z0-9-]+\.md$' \
+          || true)
+        if [ "$n" -eq 0 ]; then
+          echo "corpus audit skipped: docs/ holds no Markdown corpus document for the specification critic to read"
+          exit 1
+        fi
+        echo "corpus audit: the specification critic reads $n Markdown corpus documents and the checks docs/corpus-charter.yaml names"
+      - corpus-audit-probe
+    visibility: internal
+    category: word
+    description: Whether the run's directory holds a Markdown corpus document under docs/ and docs/corpus-charter.yaml, so the specification critic has something to check (st013).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Audit, message: builtin.Message<builtin.Text>}
+        - {signal: Skip, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Audit}
+      - {exit: 1, signal: Skip}
+      - {default: ToolFailed}
+    output:
+      description: One line naming how many Markdown corpus documents the critic reads, or why the audit is skipped.
+    side_effects:
+      - {kind: filesystem_read, target: the checkout's docs, state: read_only, description: Lists the Markdown documents under docs/ and looks for the charter.}
+    reversibility: {classification: reversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The probe writes nothing to reverse.}
+    errors:
+      - {signal: ToolFailed, condition: 'sh, find, or grep fails outside the probe''s own answer', message_shape: '<the failing command''s output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: the shell cannot start, message_shape: 'corpus_audit_probe: <error>', state_after_failure: nothing ran}

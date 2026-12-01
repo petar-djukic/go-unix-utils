@@ -1,0 +1,66 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# A people word as a machine template (st014; srd064): it starts in
+# Request, awaiting people_request, which the host runs on Seed with the
+# label request. read_control finds the system repository's checkout,
+# people_found refuses a run with none, and the word the host names runs
+# over its control/people.yaml. Its tools are people.yaml's and
+# control.yaml's.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-people-machine
+purpose: |-
+  A people word over the system repository's control/people.yaml: the
+  request, the system checkout, and the word.
+params:
+  - name: word
+    type: string
+    description: The people tool to run, people_allocate, people_release, people_review, people_unreview, or people_list.
+initial_state: Request
+states:
+- {name: Request, meaning: people_request reads the request.}
+- {name: Control, meaning: read_control finds the system repository's checkout.}
+- {name: Found, meaning: people_found refuses a run with none.}
+- {name: Word, meaning: The word reads or changes control/people.yaml.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Final. The word ran: control/people.yaml is as the change leaves it,
+    unchanged when it already was, or the list is the run's output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. Nothing was written: the request names no person, one that is no
+    username, or nothing to change; no system checkout is at or beside the
+    run's (NoSystem); its control files are Markdown; control/people.yaml
+    does not parse, names a person twice, or a scrum with two reviewers; or
+    a scrum another person reviews is not forced. The reason is the run's
+    last output.
+- {name: Failed, run_status: failed, meaning: Final. A tool could not run.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: RequestRead, trigger: The request is read.}
+- {name: RequestRefused, trigger: 'The request is not an object, or a field is not of its type.'}
+- {name: ControlRead, trigger: 'The control checkout is found, or none is.'}
+- {name: ControlRefused, trigger: 'The control checkout is no directory, is ambiguous, or holds Markdown control files.'}
+- {name: SystemFound, trigger: The system checkout is found.}
+- {name: NoSystem, trigger: No system checkout is at or beside the run's.}
+- {name: PeopleDone, trigger: The word ran.}
+- {name: PeopleRefused, trigger: The word refused.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Found, action: people_found}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Found, signal: SystemFound, next: Word, action: $param(word), label: people, summary: true}
+- {state: Found, signal: NoSystem, next: Refused}
+- {state: Found, signal: CommandError, next: Failed}
+- {state: Word, signal: PeopleDone, next: Done}
+- {state: Word, signal: PeopleRefused, next: Refused}
+- {state: Word, signal: CommandError, next: Failed}

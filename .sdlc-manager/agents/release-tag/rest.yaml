@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The release-tag machine's GitHub client: the unit, its one comment the tag
+# plan's note.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-release-tag-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      comment_body: $from(plan).note
+rest: {}

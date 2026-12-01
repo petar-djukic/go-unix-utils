@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The admit machine's GitHub client: the unit, the milestone's number from
+# the plan step.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-admit-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      milestone_number: $from(plan).milestone_number
+      milestone_title: $from(plan).milestone
+      milestone_description: $from(plan).milestone_description
+      milestone_due_on: $from(plan).due_on
+rest: {}

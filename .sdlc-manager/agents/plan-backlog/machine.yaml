@@ -1,0 +1,135 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: plan-backlog
+purpose: |-
+  Write the stories chosen at Sprint Planning onto the team's Sprint Goal
+  and post a planned event naming them (srd031 R6.6, srd034 R3.5). Use when
+  a Product Owner's Sprint Planning has chosen the sprint's stories.
+
+  This machine has no model state and no sdlc-manager binary (st015, tpm
+  ARCHITECTURE decision 8): backlog_facts reads the chosen stories from the
+  team's checkout, in Markdown through the corpus unit's view or in YAML
+  with yq, and the team's Sprint Goal for the release and its
+  comments with gh, and names the writes — the Sprint Backlog section with
+  each story and its points, and the planned event unless an equal one is
+  there — which the GitHub rest unit makes. A second run with the same
+  stories writes nothing. The run starts in the team repository's checkout,
+  holding its stories; each request field is a string. The project
+  parameter names the team's repository, owner/name, where tasks filed its
+  Sprint Goal; the release parameter the release it counts toward; the
+  stories parameter the chosen stories' ids, comma-separated.
+configuration:
+  machine: plugin/agents/plan-backlog/machine.yaml
+  tools: plugin/agents/plan-backlog/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it, before anything is written
+- A second run with the same stories writes nothing
+lifecycle: |-
+  1. Idle → Request (Seed): plan_request reads the request
+  2. Request → Control (RequestRead): read_control finds the control checkout
+  3. Control → Corpus (ControlRead): plan_corpus reads the team's stories
+  4. Corpus → Facts (CorpusRead): backlog_facts reads the Sprint Goal and names the writes
+  5. Facts → Apply (BacklogRead): the writes run in order
+  6. Apply → Report (Applied): backlog_report reports the Sprint Goal
+  7. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 30
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: plan_request reads the request.}
+- {name: Control, meaning: read_control finds the control checkout.}
+- {name: Corpus, meaning: plan_corpus reads the team's stories.}
+- {name: Facts, meaning: backlog_facts reads the Sprint Goal and names the writes.}
+- {name: Apply, meaning: The writes ran in order.}
+- {name: Report, meaning: backlog_report reports the Sprint Goal.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The Sprint Goal's Sprint Backlog lists the chosen stories with
+    their points and its planned event names them; the run's report is what
+    the Go word printed.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. Nothing was written, and the signal that ended the run names
+    why.
+- name: Unwritten
+  run_status: failed
+  meaning: Terminal. GitHub refused a write; the writes before it were made, and a re-run finishes them.
+- {name: Failed, run_status: failed, meaning: Terminal. An infrastructure error outside the words' refusals.}
+terminal_states:
+- Done
+- Refused
+- Unwritten
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request is read.}
+- {name: RequestRefused, trigger: 'The request names a malformed velocity, day, end date, or artifact.'}
+- {name: ControlRead, trigger: The control files are read.}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or still in Markdown.'}
+- {name: CorpusRead, trigger: The corpus is read.}
+- {name: CorpusRefused, trigger: 'The road map is Markdown, or a document is held in both forms or does not parse.'}
+- {name: BacklogRead, trigger: The Sprint Goal is read and the writes named.}
+- {name: BacklogRefused, trigger: 'The request, a story, or the Sprint Goal is not one the backlog can write.'}
+- {name: GitHubCreated, trigger: GitHub posted the comment.}
+- {name: GitHubWritten, trigger: GitHub updated the issue.}
+- {name: GitHubMissing, trigger: GitHub has no such repository or issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not write here, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the write's content.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The write''s target is outside the client''s allowlist.'}
+- {name: ToolDone, trigger: issue-file filed the issue.}
+- {name: ToolFailed, trigger: issue-file refused or failed the issue.}
+- {name: Applied, trigger: Every write was made.}
+- {name: NotApplied, trigger: A write failed; the writes before it were made.}
+- {name: Reported, trigger: The Sprint Goal is reported.}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: plan_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Corpus, action: plan_corpus, label: corpus}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Corpus, signal: CorpusRead, next: Facts, action: backlog_facts, label: backlog}
+- {state: Corpus, signal: CorpusRefused, next: Refused}
+- {state: Corpus, signal: CommandError, next: Failed}
+- state: Facts
+  signal: BacklogRead
+  next: Apply
+  for_each:
+    items: $from(backlog).ops
+    as: op
+    dispatch:
+      field: op
+      actions:
+        milestone_create: github_create_milestone
+        milestone_update: github_update_milestone
+        file: plan_file
+        update: github_update_issue_body
+        comment: github_create_comment
+    mode: sequential
+    failure: fail_fast
+    continue_on: [GitHubCreated, GitHubWritten, ToolDone]
+    abort_on: [GitHubMissing, GitHubUnauthorized, GitHubForbidden, GitHubRejected, GitHubUnavailable, GitHubRefused, ToolFailed, CommandError]
+    join:
+      next: Apply
+      label: applied
+      signals: {all_success: Applied, failed: NotApplied, empty: Applied}
+- {state: Facts, signal: BacklogRefused, next: Refused}
+- {state: Facts, signal: CommandError, next: Failed}
+- {state: Apply, signal: Applied, next: Report, action: backlog_report, label: report, summary: true}
+- {state: Apply, signal: NotApplied, next: Unwritten}
+- {state: Apply, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

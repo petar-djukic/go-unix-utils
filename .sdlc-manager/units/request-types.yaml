@@ -1,0 +1,119 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of request.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-request-types
+types:
+  - name: IssueRequest
+    schema:
+      description: |-
+        An issue word's request as read_request publishes it: the issue and
+        its repository, which every word needs, and each field one of the
+        words, or the GitHub rest unit's operations, read from it when the
+        request carries it.
+      type: object
+      required: [project, owner, name, issue, branch_project]
+      properties:
+        project:
+          description: The issue's repository, owner/name.
+          type: string
+        owner:
+          description: The issue's repository's owner.
+          type: string
+        name:
+          description: The issue's repository's name.
+          type: string
+        issue:
+          description: The issue's number, as text.
+          type: string
+        branch_project:
+          description: The repository whose checkout holds the issue's branch, owner/name.
+          type: string
+        issue_project:
+          description: The issue's repository, when project holds only its branch.
+          type: string
+        named:
+          description: Whether the request names an issue, true or false, as claim_request reads it; a pop that names none lists what can be taken.
+          type: string
+        body:
+          description: A comment's or an issue's text.
+          type: string
+        body_file:
+          description: A file holding a comment's text.
+          type: string
+        person:
+          description: A GitHub login, the one to assign or to name as the reviewer.
+          type: string
+        clear:
+          description: Drop the issue's Reviewer line instead of naming someone.
+          type: boolean
+        force:
+          description: Replace the reviewer the issue already names.
+          type: boolean
+        branch:
+          description: The branch to approve; empty is the issue's pop branch.
+          type: string
+        due:
+          description: A recurring issue's next due date, YYYY-MM-DD; empty follows the cadence.
+          type: string
+        summary_file:
+          description: A file holding a recurring run's summary.
+          type: string
+        commit:
+          description: The merge commit that delivered the issue.
+          type: string
+        closes:
+          description: The other issues the merge closes, project#number, as a list or comma-separated.
+        title:
+          description: A new issue's title.
+          type: string
+        labels:
+          description: Label names.
+          type: array
+          items: {type: string}
+        milestone_number:
+          description: A milestone's number.
+          type: integer
+        label:
+          description: A label's name.
+          type: string
+        color:
+          description: A label's color, six hex digits.
+          type: string
+        description:
+          description: A label's description.
+          type: string
+        milestone:
+          description: A milestone's number, as text, for get_milestone; or its title, for admit.
+          type: string
+        milestone_title:
+          description: A new milestone's title.
+          type: string
+        milestone_description:
+          description: A new milestone's description.
+          type: string
+        due_on:
+          description: A new milestone's due date, an ISO 8601 timestamp.
+          type: string
+        reaction:
+          description: A reaction's content, such as +1 or rocket.
+          type: string
+        control:
+          description: The checkout of the program's system repository holding control/, which read_control reads; empty finds it in or beside the run's checkout.
+          type: string
+        ref:
+          description: The ref the control files are read at; empty reads the control checkout's working tree.
+          type: string
+        system:
+          description: The system repository as owner/name; empty is the control checkout's origin.
+          type: string
+        story:
+          description: The story an issue implements, by same-repository id or pinned URL.
+          type: string
+        epic:
+          description: The epic an issue implements, by same-repository id or pinned URL.
+          type: string
+        tag:
+          description: The tag to pin a document of the team's scrum repository at, empty being the newest tag holding it; or, for close-released, the tag the release was cut at.
+          type: string

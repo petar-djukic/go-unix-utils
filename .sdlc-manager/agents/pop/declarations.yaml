@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The pop machine's words (GH-204, srd013 R7.5; st009): the claim, the
+# branch, the worktree, and the skills install, each a declaration over the
+# GitHub rest unit, gh, and git whose tools are in plugin/units' claim.yaml,
+# open-branch.yaml, add-worktree.yaml, and install-skills.yaml, with st008's
+# issue facts. The branch and the paths flow from each word's output into
+# the next word's arguments through $from selectors, so nothing is retyped
+# between steps. No tool here names an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-pop-declarations
+imports:
+  - ../../units/predicate-types.yaml
+  - ../../units/request-types.yaml
+  - ../../units/issue-facts.yaml
+  - ../../units/github-words.yaml
+  - ../../units/claim.yaml
+  - ../../units/open-branch.yaml
+  - ../../units/add-worktree.yaml
+  - ../../units/install-skills.yaml
+tools: []

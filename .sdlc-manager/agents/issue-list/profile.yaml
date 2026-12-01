@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The issue-list workflow as a declarative-agents profile (st012, design.md
+# D14): a model-free machine of yq, gh, and jq, which a skill runs with
+# agent-kernel.
+kind: agent-profile
+schema_version: 1
+name: issue-list
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

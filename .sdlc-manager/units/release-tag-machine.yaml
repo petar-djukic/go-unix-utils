@@ -1,0 +1,163 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# release tag as a machine template (st013 R1.3; srd015 R2; srd064): it
+# starts in Tree, awaiting agent-core's tree_status, which the word before
+# it runs on leaving with the label tree. It refuses a dirty checkout, reads
+# HEAD, the tags again, the release issue, its comments and reactions, and
+# the peer read, and plans the tag, refusing a version not above the latest
+# tag or one whose latest gate run did not pass at HEAD. agent-core's
+# create_tag tags HEAD and push_tag pushes it to origin, delete_tag deleting
+# the local tag when the push fails; the GitHub rest unit then comments the
+# tag on the release issue and closes it if it is open. It reads the labels
+# release, policy, and candidate; the host's rest definition expands
+# github.yaml with comment_body: $from(plan).note.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-release-tag-machine
+purpose: |-
+  release tag: tag and push the candidate at HEAD once the latest gate run
+  for it passed every declared check there, comment the tag and its class
+  on the release issue, and close it.
+initial_state: Tree
+states:
+- {name: Tree, meaning: tree_status reads whether the checkout is clean.}
+- {name: Clean, meaning: tree_clean refuses a dirty checkout.}
+- {name: Head, meaning: head_revision reads HEAD.}
+- {name: Local, meaning: local_tags reads the checkout's tags.}
+- {name: Remote, meaning: remote_tags reads origin's.}
+- {name: Latest, meaning: release_latest names the latest version.}
+- {name: Issue, meaning: github_get_issue reads the release issue.}
+- {name: Comments, meaning: issue_comments reads its comments.}
+- {name: Reactions, meaning: github_list_reactions reads its reactions.}
+- {name: Peer, meaning: peer_read reads whether someone else read it.}
+- {name: Plan, meaning: tag_plan holds the tag to the gate's latest run.}
+- {name: Create, meaning: create_tag tags HEAD.}
+- {name: Name, meaning: tag_ref names the tag to push.}
+- {name: Push, meaning: push_tag pushes it to origin.}
+- {name: Unpushed, meaning: tag_ref names the tag the push left local.}
+- {name: Drop, meaning: delete_tag deletes it.}
+- {name: Note, meaning: github_create_comment comments the tag on the release issue.}
+- {name: Open, meaning: tag_issue_open asks whether the release issue is still open.}
+- {name: Close, meaning: github_close_issue closes it.}
+- name: Tagged
+  run_status: succeeded
+  meaning: |
+    Final. The tag is on origin, the release issue says so with its class,
+    and the issue is closed, now or already.
+- name: NotTagged
+  run_status: failed
+  meaning: |
+    Final. Nothing was tagged: the checkout is dirty, the version is not
+    above the latest tag, no gate ran for it, the latest ran at another
+    revision or did not pass, the tag exists already, or origin refused the
+    push, after which the local tag is deleted. The signal that ended it
+    names why, and the plan's refusal is the run's last output.
+- name: Unclosed
+  run_status: failed
+  meaning: |
+    Final. The tag is on origin, but GitHub did not take the comment or
+    the close; a person finishes them on the release issue.
+- {name: Failed, run_status: failed, meaning: Final. GitHub or a tool failed outside the tag's refusals.}
+terminal_states:
+- Tagged
+- NotTagged
+- Unclosed
+- Failed
+signals:
+- {name: ToolDone, trigger: A git word ran.}
+- {name: ToolFailed, trigger: 'A git word failed: no checkout, an existing tag, or a refused push.'}
+- {name: TreeClean, trigger: The checkout is clean.}
+- {name: TreeDirty, trigger: The checkout has changes.}
+- {name: HeadRead, trigger: HEAD is read.}
+- {name: TagsRead, trigger: The checkout's tags are read.}
+- {name: LatestRead, trigger: The latest version is named.}
+- {name: CommentsRead, trigger: 'The release issue''s comments are read.'}
+- {name: CommentsUnread, trigger: 'gh could not read the release issue''s comments.'}
+- {name: PeerRead, trigger: The peer read is read.}
+- {name: Planned, trigger: The tag is planned.}
+- {name: TagRefused, trigger: 'The gate did not earn the tag, or the version is not above the latest.'}
+- {name: TagNamed, trigger: The tag to push or delete is named.}
+- {name: IssueOpen, trigger: The release issue is open.}
+- {name: IssueClosed, trigger: The release issue is closed.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubCreated, trigger: GitHub took the comment.}
+- {name: GitHubWritten, trigger: GitHub closed the issue.}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the change.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Tree, signal: ToolDone, next: Clean, action: tree_clean}
+- {state: Tree, signal: ToolFailed, next: NotTagged}
+- {state: Tree, signal: CommandError, next: Failed}
+- {state: Clean, signal: TreeClean, next: Head, action: head_revision, label: head}
+- {state: Clean, signal: TreeDirty, next: NotTagged}
+- {state: Clean, signal: CommandError, next: Failed}
+- {state: Head, signal: HeadRead, next: Local, action: local_tags, label: local}
+- {state: Head, signal: ToolFailed, next: NotTagged}
+- {state: Head, signal: CommandError, next: Failed}
+- {state: Local, signal: TagsRead, next: Remote, action: remote_tags, label: remote}
+- {state: Local, signal: ToolFailed, next: NotTagged}
+- {state: Local, signal: CommandError, next: Failed}
+- {state: Remote, signal: ToolDone, next: Latest, action: release_latest, label: latest}
+- {state: Remote, signal: ToolFailed, next: Failed}
+- {state: Remote, signal: CommandError, next: Failed}
+- {state: Latest, signal: LatestRead, next: Issue, action: github_get_issue, label: issue}
+- {state: Latest, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Comments, action: issue_comments, label: comments}
+- {state: Issue, signal: GitHubMissing, next: NotTagged}
+- {state: Issue, signal: GitHubUnauthorized, next: NotTagged}
+- {state: Issue, signal: GitHubForbidden, next: NotTagged}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Comments, signal: CommentsRead, next: Reactions, action: github_list_reactions, label: reactions}
+- {state: Comments, signal: CommentsUnread, next: Failed}
+- {state: Comments, signal: CommandError, next: Failed}
+- {state: Reactions, signal: GitHubRead, next: Peer, action: peer_read, label: peer}
+- {state: Reactions, signal: GitHubMissing, next: NotTagged}
+- {state: Reactions, signal: GitHubUnauthorized, next: NotTagged}
+- {state: Reactions, signal: GitHubForbidden, next: NotTagged}
+- {state: Reactions, signal: GitHubUnavailable, next: Failed}
+- {state: Reactions, signal: GitHubRefused, next: Failed}
+- {state: Reactions, signal: CommandError, next: Failed}
+- {state: Peer, signal: PeerRead, next: Plan, action: tag_plan, label: plan, summary: true}
+- {state: Peer, signal: CommandError, next: Failed}
+- {state: Plan, signal: Planned, next: Create, action: create_tag, label: created}
+- {state: Plan, signal: TagRefused, next: NotTagged}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Create, signal: ToolDone, next: Name, action: tag_ref, label: ref}
+- {state: Create, signal: ToolFailed, next: NotTagged}
+- {state: Create, signal: CommandError, next: Failed}
+- {state: Name, signal: TagNamed, next: Push, action: push_tag, label: pushed, summary: true}
+- {state: Name, signal: CommandError, next: Failed}
+- {state: Push, signal: ToolDone, next: Note, action: github_create_comment, label: noted}
+- {state: Push, signal: ToolFailed, next: Unpushed, action: tag_ref, label: ref}
+- {state: Push, signal: CommandError, next: Unpushed, action: tag_ref, label: ref}
+- {state: Unpushed, signal: TagNamed, next: Drop, action: delete_tag, label: dropped}
+- {state: Unpushed, signal: CommandError, next: Failed}
+- {state: Drop, signal: ToolDone, next: NotTagged}
+- {state: Drop, signal: ToolFailed, next: NotTagged}
+- {state: Drop, signal: CommandError, next: Failed}
+- {state: Note, signal: GitHubCreated, next: Open, action: tag_issue_open}
+- {state: Note, signal: GitHubMissing, next: Unclosed}
+- {state: Note, signal: GitHubRejected, next: Unclosed}
+- {state: Note, signal: GitHubUnauthorized, next: Unclosed}
+- {state: Note, signal: GitHubForbidden, next: Unclosed}
+- {state: Note, signal: GitHubUnavailable, next: Unclosed}
+- {state: Note, signal: GitHubRefused, next: Unclosed}
+- {state: Note, signal: CommandError, next: Unclosed}
+- {state: Open, signal: IssueOpen, next: Close, action: github_close_issue, label: closed}
+- {state: Open, signal: IssueClosed, next: Tagged}
+- {state: Open, signal: CommandError, next: Failed}
+- {state: Close, signal: GitHubWritten, next: Tagged}
+- {state: Close, signal: GitHubMissing, next: Unclosed}
+- {state: Close, signal: GitHubRejected, next: Unclosed}
+- {state: Close, signal: GitHubUnauthorized, next: Unclosed}
+- {state: Close, signal: GitHubForbidden, next: Unclosed}
+- {state: Close, signal: GitHubUnavailable, next: Unclosed}
+- {state: Close, signal: GitHubRefused, next: Unclosed}
+- {state: Close, signal: CommandError, next: Unclosed}

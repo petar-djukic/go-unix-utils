@@ -1,0 +1,152 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The people words' tools (st014; srd045 R2.5, srd013 R11.2; tpm
+# ARCHITECTURE decisions 8 and 9): who is on which scrum and epic, and who
+# signs off on which scrum, as yq edits and queries of the system
+# repository's control/people.yaml, kept valid against st007's people
+# schema. They replace internal/people's Parse, Apply, and Run; no tool is
+# an sdlc-manager binary.
+#
+# people_request reads the request; read_control (control.yaml) finds the
+# system checkout, the request's control or the checkout holding
+# control/trackers at or beside the run's; people_found refuses a run with
+# none; and each word runs one script, its word fixed: allocate and release
+# add and remove a person on scrums and epics, review and unreview name and
+# remove who signs off on a scrum, and list reads the document, each an
+# expansion of people-word.yaml's script with its word fixed.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-people
+imports:
+  - people-types.yaml
+  - predicate-types.yaml
+expand:
+  - fragment: people-word.yaml
+    args:
+      name: people_allocate
+      word: allocate
+      description: 'people allocate (srd045 R2.5): name the person on the scrums and epics in control/people.yaml; it assigns no issue.'
+      result: PeopleResult
+      effect: filesystem_write
+      effect_description: 'Writes control/people.yaml when the change changes it, and commits it on the current branch when the request asks.'
+      classification: irreversible
+      undo: people release takes them off again; a commit is reverted with git.
+      refusal: 'the request names no person, one that is no username, or nothing to change; control/people.yaml is Markdown, does not parse, names a person twice or a scrum with two reviewers; or a scrum another person reviews is not forced'
+  - fragment: people-word.yaml
+    args:
+      name: people_release
+      word: release
+      description: 'people release (srd045 R2.5): take the person off the scrums and epics in control/people.yaml; it changes no issue''s assignee.'
+      result: PeopleResult
+      effect: filesystem_write
+      effect_description: 'Writes control/people.yaml when the change changes it, and commits it on the current branch when the request asks.'
+      classification: irreversible
+      undo: people allocate names them again; a commit is reverted with git.
+      refusal: 'the request names no person, one that is no username, or nothing to change; control/people.yaml is Markdown, does not parse, names a person twice or a scrum with two reviewers; or a scrum another person reviews is not forced'
+  - fragment: people-word.yaml
+    args:
+      name: people_review
+      word: review
+      description: 'people review (srd013 R11.2): name the person as who signs off on the scrums in control/people.yaml, refusing a scrum another person reviews unless the request forces it; only a person runs it.'
+      result: PeopleResult
+      effect: filesystem_write
+      effect_description: 'Writes control/people.yaml when the change changes it, and commits it on the current branch when the request asks.'
+      classification: irreversible
+      undo: people unreview takes them off; a forced move is undone by reviewing the scrum again as its earlier reviewer.
+      refusal: 'the request names no person, one that is no username, or nothing to change; control/people.yaml is Markdown, does not parse, names a person twice or a scrum with two reviewers; or a scrum another person reviews is not forced'
+  - fragment: people-word.yaml
+    args:
+      name: people_unreview
+      word: unreview
+      description: 'people unreview (srd013 R11.2): take the person off signing off on the scrums in control/people.yaml; only a person runs it.'
+      result: PeopleResult
+      effect: filesystem_write
+      effect_description: 'Writes control/people.yaml when the change changes it, and commits it on the current branch when the request asks.'
+      classification: irreversible
+      undo: people review names them again; a commit is reverted with git.
+      refusal: 'the request names no person, one that is no username, or nothing to change; control/people.yaml is Markdown, does not parse, names a person twice or a scrum with two reviewers; or a scrum another person reviews is not forced'
+  - fragment: people-word.yaml
+    args:
+      name: people_list
+      word: list
+      description: 'people list (srd045 R2.5): who control/people.yaml names on which scrums and epics, and who signs off on which scrum, as a yq query of the document.'
+      result: PeopleList
+      effect: none
+      effect_description: Reads control/people.yaml; nothing is written.
+      classification: reversible
+      undo: A read changes nothing.
+      refusal: 'control/people.yaml is Markdown, does not parse, or names a person twice or a scrum with two reviewers'
+tools:
+  - name: people_request
+    type: exec
+    binary: jq
+    args:
+      - --null-input
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def names($field):
+          (.[$field] // [])
+          | if type == "string" then split(",")
+            elif type == "array" then map(tostring)
+            else refuse("\($field) must be a name or a list of names, not \(tojson)") end
+          | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""));
+        def flag($field):
+          (.[$field] // false)
+          | if type == "boolean" then . elif type == "string" then ascii_downcase == "true"
+            else refuse("\($field) must be true or false, not \(tojson)") end;
+        ($ARGS.positional[0] | fromjson | .parameters // .) as $r
+        | if ($r | type) != "object" then refuse("the request is not an object")
+          else {
+            person: ($r.person // "" | tostring | gsub("^\\s+|\\s+$"; "")),
+            scrums: (($r | names("scrum")) + ($r | names("scrums"))),
+            epics: (($r | names("epic")) + ($r | names("epics"))),
+            commit: ($r | flag("commit")),
+            force: ($r | flag("force")),
+            control: ($r.control // "" | tostring)
+          } end
+      - --args
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(seed).$, optional: true, default: "{}"}
+    visibility: internal
+    category: word
+    description: Read the person, the scrums and epics (each a name, a list, or comma-separated), commit, force, and the control checkout from the request.
+    signature:
+      input: builtin.Message<sdlc-manager-people-types.RequestInput>
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-people-types.PeopleRequest>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: person, scrums, epics, commit, force, and control.
+    side_effects:
+      - {kind: none, target: request, description: Reads the run's request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: RequestRefused, condition: 'the request is not an object, or a field is not of its type', message_shape: <the reason>, state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'people_request: <error>', state_after_failure: nothing was read or written}
+
+  - name: people_found
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether read_control found the system repository's checkout, at or beside the run's checkout or as the request names it.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: SystemFound, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoSystem, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(control).control
+      op: non_empty
+      operand_type: string
+      satisfied: SystemFound
+      unsatisfied: NoSystem

@@ -1,0 +1,11 @@
+id: reports
+title: Reports configuration
+team:
+reminder_weekday: wednesday
+status_issue_title: 'Recurring: weekly status {week}'
+system:
+team_rollup_title: 'Recurring: team rollup {subsystem} {week}'
+program_rollup_title: 'Recurring: program rollup {week}'
+report_due_days: 1
+team_rollup_due_days: 1
+program_rollup_due_days: 1

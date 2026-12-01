@@ -1,0 +1,46 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of all.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: dolt-all-types
+types:
+  - name: DoltQueryOutput
+    schema:
+      properties:
+        columns:
+          items:
+            properties:
+              database_type:
+                type: string
+              name:
+                type: string
+              nullable:
+                type: boolean
+            required:
+              - name
+            type: object
+          type: array
+        database:
+          type: string
+        elapsed:
+          type: string
+        operation:
+          type: string
+        row_count:
+          type: integer
+        rows:
+          items:
+            type: object
+          type: array
+        truncated:
+          type: boolean
+      required:
+        - operation
+        - database
+        - columns
+        - rows
+        - row_count
+        - truncated
+        - elapsed
+      type: object

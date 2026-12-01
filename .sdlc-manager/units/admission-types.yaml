@@ -1,0 +1,87 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of admission.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-admission-types
+types:
+  - name: LintInput
+    schema:
+      description: The steps admission reads, each as its whole JSON output.
+      type: object
+      required: [subject, control]
+      properties:
+        subject:
+          description: The issue as admission reads it, a Subject.
+          type: string
+        control:
+          description: The control files as read_control read them.
+          type: string
+        held:
+          description: implements_held's output, as JSON.
+          type: string
+  - name: Subject
+    schema:
+      description: An issue as admission reads it, filed or about to be.
+      type: object
+      required: [title, text, labels, milestone, author]
+      properties:
+        title: {type: string}
+        text:
+          description: The issue's description.
+          type: string
+        labels: {type: array, items: {type: string}}
+        milestone:
+          description: The milestone's title; empty for none.
+          type: string
+        author:
+          description: The login that filed the issue, or is filing it.
+          type: string
+  - name: Verdict
+    schema:
+      description: Admission's verdict on one issue (srd013 R1.1) and the labels and comment it leaves.
+      type: object
+      required: [admitted, reasons, notes, milestone, triaged, labels, note]
+      properties:
+        admitted:
+          description: Whether the issue passes every admission check.
+          type: boolean
+        reasons:
+          description: Why it does not, one entry per failed check.
+          type: array
+          items: {type: string}
+        notes:
+          description: What admission waived, such as the one-component rule before the program declares a component.
+          type: array
+          items: {type: string}
+        milestone:
+          description: The milestone the issue carries, which admission reads for a data issue.
+          type: string
+        triaged:
+          description: Whether the issue carried the triage label before this verdict.
+          type: boolean
+        labels:
+          description: The issue's labels after the verdict, the triage label added on a refusal and dropped on an admission.
+          type: array
+          items: {type: string}
+        note:
+          description: The admission comment a refusal leaves, headed by the lint marker; empty when admitted.
+          type: string
+  - name: HeldInput
+    schema:
+      type: object
+      properties:
+        project:
+          description: The issue's repository, owner/name.
+          type: string
+        subject:
+          description: The issue as admission reads it, as JSON.
+          type: string
+  - name: Held
+    schema:
+      type: object
+      required: [missing]
+      properties:
+        missing:
+          description: Why the document the Implements line names is not there, or empty.
+          type: string

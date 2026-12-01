@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-close-unplanned-declarations-types
+types:
+  - name: Note
+    schema:
+      type: object
+      required: [reason, text]
+      properties:
+        reason:
+          description: Why the issue is not planned, as the request gives it, trimmed.
+          type: string
+        text:
+          description: The comment that closes the issue, naming the reason.
+          type: string
+  - name: CiteInput
+    schema:
+      type: object
+      properties:
+        cite:
+          description: The issue as a merge cites it, owner/name#number.
+          type: string
+  - name: ReportInput
+    schema:
+      type: object
+      properties:
+        request:
+          description: read_request's output, as JSON.
+          type: string
+  - name: Report
+    schema:
+      type: object
+      required: [project, iid, state, state_reason, changed]
+      properties:
+        project: {type: string}
+        iid: {type: integer}
+        state:
+          description: The issue's state on GitHub once the run is done.
+          type: string
+        state_reason:
+          description: Why GitHub holds it closed, not_planned once this word closes it.
+          type: string
+        changed:
+          description: Whether this run closed it; false when it was already closed.
+          type: boolean

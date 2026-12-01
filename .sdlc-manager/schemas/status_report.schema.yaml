@@ -1,0 +1,74 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# A weekly status report as YAML (st007): its front matter, then its
+# sections, each a field config format report names, in its order. A Work
+# or Blockers entry's key: value pairs are a mapping; a section that holds
+# only "none" is an empty list. A report written in place, under
+# status/reports/, holds Impact and Next too; a central reports
+# repository's may omit them (GH-2778), and the conversion, which knows the
+# report's path, refuses one written in place without them.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Weekly status report
+description: One person's status for one week, in a fixed, checkable shape (srd018 R2, R3); its front matter is an index derived from its body.
+type: object
+required: [author, sprint, components, blocked-on, work, blockers]
+properties:
+  author:
+    description: The tracker username of the person the report is about; it matches the file name.
+    $ref: common.schema.yaml#/$defs/name
+  sprint:
+    description: The ISO week the report covers; it matches the file name.
+    $ref: common.schema.yaml#/$defs/week
+  components:
+    description: Every component an entry of Work or Blockers names, sorted, without repeats.
+    type: array
+    uniqueItems: true
+    items: {$ref: common.schema.yaml#/$defs/name}
+  blocked-on:
+    description: Every waiting-on value of Blockers, sorted, without repeats; empty when nothing blocks.
+    type: array
+    uniqueItems: true
+    items: {$ref: common.schema.yaml#/$defs/name}
+  work:
+    description: One entry per open Sprint Goal issue in the person's repository.
+    type: array
+    items:
+      type: object
+      required: [sprint_goal, component, status, complete, problems]
+      properties:
+        sprint_goal: {$ref: common.schema.yaml#/$defs/issue_reference}
+        component: {$ref: common.schema.yaml#/$defs/name}
+        status: {enum: [on-track, at-risk, blocked, done]}
+        complete: {enum: ['yes', 'no']}
+        problems:
+          description: Free text, none when there are none.
+          $ref: common.schema.yaml#/$defs/name
+      additionalProperties: false
+  blockers:
+    description: One entry per blocker; empty when nothing blocks.
+    type: array
+    items:
+      type: object
+      required: [blocker, component, since, waiting-on]
+      properties:
+        blocker: {$ref: common.schema.yaml#/$defs/name}
+        component:
+          description: The component blocked.
+          $ref: common.schema.yaml#/$defs/name
+        since:
+          description: The day the blocker began.
+          $ref: common.schema.yaml#/$defs/date
+        waiting-on:
+          description: The component or issue reference it waits on.
+          $ref: common.schema.yaml#/$defs/name
+      additionalProperties: false
+  impact:
+    description: Why the week's work mattered, in the author's words, one item each (srd018 R12.1).
+    type: array
+    items: {$ref: common.schema.yaml#/$defs/text}
+  next:
+    description: What the author commits to for the coming week, one item each, which next week's report answers (srd018 R14.1).
+    type: array
+    items: {$ref: common.schema.yaml#/$defs/text}
+additionalProperties: false

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The install machine's words (st017): the declarations in plugin/units'
+# install.yaml. No tool here names an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-install-declarations
+imports:
+  - ../../units/install.yaml
+tools: []

@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The message a word's value predicate emits (agent-core value_predicate,
+# srd041): what it compared, so a refusal's output shows the values.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-predicate-types
+types:
+  - name: Comparison
+    schema:
+      type: object
+      properties:
+        left:
+          description: The left operand as it resolved.
+        op:
+          description: The comparison.
+          type: string
+        right:
+          description: The right operand as it resolved; absent for empty and non_empty.
+        operand_type:
+          description: string or number.
+          type: string
+        held:
+          description: Whether the comparison held.
+          type: boolean

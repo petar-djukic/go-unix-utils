@@ -1,0 +1,60 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# control/reports, and reports.md at the root of a central reports
+# repository, as YAML (st007): a config document's id and title (design.md
+# config_document), then the settings config format reports-config names, in
+# its order, as design.md D11 reads them from the Markdown. Every setting has
+# a default, so a roster holds only what the program sets.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Reports configuration
+description: Who reports, and when and under which titles the status and rollup issues are filed and due (srd018).
+type: object
+required: [id, title]
+properties:
+  id: {const: reports}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  team:
+    description: The people who report, each with the repository they work in; None when no one does.
+    type: [array, 'null']
+    items:
+      type: object
+      required: [username, project]
+      properties:
+        username: {$ref: common.schema.yaml#/$defs/name}
+        project:
+          description: The repository whose Sprint Goals they report on, where their status issue is filed and their report merged (srd018 R12.1).
+          $ref: common.schema.yaml#/$defs/name
+      additionalProperties: false
+  reminder_weekday:
+    description: The weekday the status issue's reminder arrives; it is due report_due_days after.
+    enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+  status_issue_title:
+    description: The status issue's title, {week} the ISO week.
+    type: string
+    pattern: '\{week\}'
+  system:
+    description: The system repository's project path; None when the roster is read from the system repository's control/.
+    $ref: common.schema.yaml#/$defs/setting
+  team_rollup_title:
+    description: A team rollup issue's title, {subsystem} the subsystem SRD's id and {week} the ISO week (srd018 R16.1).
+    type: string
+    pattern: '\{week\}'
+  program_rollup_title:
+    description: The program rollup issue's title, {week} the ISO week.
+    type: string
+    pattern: '\{week\}'
+  program_lead:
+    description: The username the program rollup issue is for; None is the person running status-issues.
+    $ref: common.schema.yaml#/$defs/setting
+  report_due_days: {$ref: common.schema.yaml#/$defs/count}
+  team_rollup_due_days: {$ref: common.schema.yaml#/$defs/count}
+  program_rollup_due_days: {$ref: common.schema.yaml#/$defs/count}
+  reports:
+    description: A central reports repository's project path whose reports collect and previous still read (srd018 R12.2); None reads none.
+    $ref: common.schema.yaml#/$defs/setting
+  slide_limit:
+    description: The most slides reports deck renders from a summary (srd018 R4.1).
+    type: integer
+    minimum: 1
+additionalProperties: false

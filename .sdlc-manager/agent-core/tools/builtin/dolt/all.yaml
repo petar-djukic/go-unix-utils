@@ -1,0 +1,62 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# General-purpose Dolt boundary word declaration: the configured read-only
+# query. Profiles opt in explicitly and replace trusted operation config for
+# each selected declaration.
+kind: tool-declaration
+schema_version: 1
+unit: dolt-all
+imports:
+  - all-types.yaml
+tools:
+  - name: dolt_query
+    type: builtin
+    init: dolt_query
+    category: boundary
+    description: Execute one configured read-only Dolt query.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: DoltRowsRead, message: builtin.Message<dolt-all-types.DoltQueryOutput>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Bounded structured rows from one configured Dolt read operation.
+    side_effects:
+      - kind: external_api
+        target: configured_dolt_database
+        state: read_only
+        description: Reads bounded rows without staging or committing database changes.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: The query only observes configured database state and returns an empty receipt.
+    errors:
+      - signal: CommandError
+        condition: Trusted config, connection resolution, or runtime parameter validation fails.
+        message_shape: "dolt_query: config_validation|connection_resolution|parameter_validation: <redacted diagnostic>"
+        state_after_failure: No query is executed when validation or connection resolution fails.
+      - signal: CommandError
+        condition: Statement execution or bounded result scanning fails.
+        message_shape: "dolt_query: statement_execute|result_scan: <redacted diagnostic>"
+        state_after_failure: No database state is changed and no partial result is reported as successful.
+      - signal: CommandError
+        condition: The operation times out or is cancelled.
+        message_shape: "dolt_query: timeout|cancellation: <redacted diagnostic>"
+        state_after_failure: The in-flight read is cancelled and database state remains unchanged.
+    config:
+      connection_ref: ""
+      database: ""
+      operation: ""
+      kind: query
+      statement: ""
+      schema_statements: []
+      parameter_schema:
+        type: object
+        properties: {}
+        additionalProperties: false
+      max_rows: 100
+      max_bytes: 65536
+      timeout: 30s
+      commit_message: ""
+      commit_on_no_change: false

@@ -1,0 +1,35 @@
+id: ep001-agent-evaluation
+title: Agent evaluation
+status: to_be_agreed
+authors: your-tracker-username
+context:
+  owner: Product Owner, po-1
+  horizon: 2026-W43..2026-W51
+  parent: in001-reliable-agents
+  depends_on:
+    - https://github.example.com/program/platform/blob/v1.0.0/docs/specs/epics/ep002-run-records.md#R1
+    - https://github.example.com/program/platform/blob/v1.0.0/docs/specs/epics/ep003-model-serving.md#R1
+  architecture:
+    - grader
+    - https://github.example.com/program/platform/blob/v1.0.0/docs/ARCHITECTURE.md#run_store
+problem: |-
+  Teams cannot show that an agent works before it is deployed.
+goals:
+  - G1: Every deployed agent has passed an evaluation a team can read.
+requirements:
+  R1:
+    title: Grading
+    items:
+      - R1.1: |-
+          Trajectories are graded against a rubric.
+non_goals:
+  - Choosing which agents teams deploy.
+acceptance_criteria:
+  - id: AC1
+    criterion: |-
+      A trajectory is graded.
+    traces:
+      - R1.1
+    tests:
+      - grader_grades_trajectory
+    applicability: dev

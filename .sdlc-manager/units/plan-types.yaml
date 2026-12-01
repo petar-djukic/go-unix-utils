@@ -1,0 +1,360 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of plan.yaml's tools (srd065): the planning request, the corpus
+# as plan reads it, the forge's facts, and the ranked candidates.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-plan-types
+types:
+  - name: PlanRequestInput
+    schema:
+      description: The planning words' request, each field a string at the top level of the request; every field is optional, and the word that needs one refuses its absence.
+      type: object
+      properties:
+        aggregate:
+          description: A file holding the period's reports aggregate as JSON, for slipped Sprint Goals; empty reads the latest program rollup.
+          type: string
+        artifact:
+          description: The artifact the system repository releases its plan as; empty is corpus.
+          type: string
+        control:
+          description: The checkout of the program's system repository holding control/; empty finds it in or beside the run's checkout.
+          type: string
+        end:
+          description: The period's end date, YYYY-MM-DD.
+          type: string
+        group:
+          description: The program group the milestone is dated in; empty is control/trackers.yaml's group, else the system's owner.
+          type: string
+        issue:
+          description: The planning issue, project#number, that plan write comments on for the items it holds back.
+          type: string
+        items:
+          description: The chosen initiative items, inNNN-short-name#Rn.m, comma-separated.
+          type: string
+        milestone:
+          description: The release's milestone; empty is the version.
+          type: string
+        plan:
+          description: A file holding the confirmed goals plan as JSON.
+          type: string
+        project:
+          description: The team's repository, owner/name.
+          type: string
+        ref:
+          description: The ref the control files are read at; empty reads the control checkout's working tree.
+          type: string
+        release:
+          description: The release a Sprint Goal counts toward.
+          type: string
+        rollup:
+          description: The period's program rollup, a YAML file; empty is the latest under status/rollups.
+          type: string
+        stories:
+          description: The stories chosen at Sprint Planning, comma-separated ids.
+          type: string
+        system:
+          description: The system repository as owner/name; empty is the control checkout's origin.
+          type: string
+        tag:
+          description: The tag that publishes the plan.
+          type: string
+        today:
+          description: The day the plan is made, YYYY-MM-DD; empty is today.
+          type: string
+        velocity:
+          description: The team's assumed velocity in story points, when no sprint-end summary records a story done.
+          type: string
+        version:
+          description: The road-map release, such as 01.2.
+          type: string
+        web_base:
+          description: The web root Cites lines pin documents under, such as https://github.com; empty is the checkout's origin's.
+          type: string
+  - name: PlanRequest
+    schema:
+      description: The request as plan_request reads it, every field a string, empty when the request does not set it.
+      type: object
+      required: [artifact, system, control, ref, rollup, aggregate, velocity, today]
+      properties:
+        artifact: {type: string}
+        system: {type: string}
+        control: {type: string}
+        ref: {type: string}
+        rollup: {type: string}
+        aggregate: {type: string}
+        velocity: {type: string}
+        today: {type: string}
+        version: {type: string}
+        milestone: {type: string}
+        tag: {type: string}
+        items: {type: string}
+        issue: {type: string}
+        end: {type: string}
+        group: {type: string}
+        project: {type: string}
+        release: {type: string}
+        stories: {type: string}
+        plan: {type: string}
+        web_base: {type: string}
+  - name: PlanRelease
+    schema:
+      description: The artifact the release units read the policy for.
+      type: object
+      required: [artifact]
+      properties:
+        artifact: {type: string}
+  - name: CorpusInput
+    schema:
+      type: object
+      properties:
+        control:
+          description: The control checkout read_control found.
+          type: string
+        rollup:
+          description: The request's rollup file.
+          type: string
+        aggregate:
+          description: The request's aggregate file.
+          type: string
+  - name: Corpus
+    schema:
+      description: The run's checkout as plan reads it, each document as its tree, a Markdown one as the corpus unit's view reads it and a YAML one as yq reads it.
+      type: object
+      required: [root, road_map, hierarchy, architecture, team, sprint_ends, rollup, aggregate, system_road_map]
+      properties:
+        root: {type: string}
+        form:
+          description: The form the checkout's corpus holds, md when any of its documents is Markdown, else yaml (st007).
+          type: string
+        road_map:
+          description: docs/road-map.yaml, or null when the checkout has none.
+        hierarchy:
+          description: The hierarchy documents in level order and then by path, each {path, kind, data}, path its Markdown or YAML file.
+          type: array
+        architecture:
+          description: docs/ARCHITECTURE's components, or null when it has none.
+        team:
+          description: Whether the checkout is a team's repository, by the subsystem SRD onboard writes there.
+          type: boolean
+        sprint_ends:
+          description: The sprint-end summaries, each {release, stories_done}.
+          type: array
+        rollup:
+          description: The program rollup read, or null.
+        aggregate:
+          description: The aggregate read, or null.
+        system_road_map:
+          description: The control checkout's road map, when it is another checkout than this one, or null.
+  - name: ForgeInput
+    schema:
+      type: object
+      properties:
+        corpus:
+          description: The corpus as plan_corpus read it.
+          type: string
+        control:
+          description: The control files as read_control read them.
+          type: string
+  - name: Forge
+    schema:
+      description: What the forge says of the plan.
+      type: object
+      required: [slipped, milestone_due]
+      properties:
+        slipped:
+          description: The initiative outcomes and items whose Sprint Goal slipped.
+          type: array
+          items: {type: string}
+        milestone_due:
+          description: The due date of the latest release's milestone in the system's repository, or empty.
+          type: string
+  - name: RankInput
+    schema:
+      type: object
+      properties:
+        request: {description: The request as plan_request read it., type: string}
+        latest: {description: The artifact's latest version and candidates., type: string}
+        forge: {description: The forge's facts., type: string}
+  - name: Ranked
+    schema:
+      description: The candidates, as the Go word's --json printed them, and the agreed items plan write may place.
+      type: object
+      required: [candidates, agreed]
+      properties:
+        candidates:
+          description: latest_release, recommended_version, recommended_end_date, recommended_tag, items, without_evidence, and backlog.
+          type: object
+        agreed:
+          description: Every item of an agreed initiative.
+          type: array
+          items: {type: string}
+  - name: GapsInput
+    schema:
+      type: object
+      properties:
+        request: {description: The request as plan_request read it., type: string}
+  - name: Gaps
+    schema:
+      description: The baseline release tag the architecture is compared with, and each component moved since it with whether an agreed document plans it.
+      type: object
+      required: [baseline, moves]
+      properties:
+        baseline: {type: string}
+        moves: {type: object}
+  - name: PutInput
+    schema:
+      type: object
+      properties:
+        request: {description: The request as plan_request read it., type: string}
+        ranked: {description: The candidates as plan_rank ranked them., type: string}
+  - name: Written
+    schema:
+      description: What plan write reports, as the Go word's --json did, and the note for the planning issue.
+      type: object
+      required: [path, release, action, note, owner, repo, number]
+      properties:
+        path: {type: string}
+        release:
+          description: The version, the items placed, the milestone, and the tag.
+          type: object
+        action:
+          description: added or replaced.
+          type: string
+        returned:
+          description: Each item held back and what its criteria lack.
+          type: array
+        note:
+          description: The comment for the planning issue naming the items returned; empty when there is none to post.
+          type: string
+        owner: {type: string}
+        repo: {type: string}
+        number: {type: string}
+  - name: PushPlanInput
+    schema:
+      type: object
+      properties:
+        request: {description: The request as plan_request read it., type: string}
+        control: {description: The control files as read_control read them., type: string}
+  - name: PushPlan
+    schema:
+      description: The push's plan, as every push word reads it from the road map, the initiatives, and the subsystem SRDs.
+      type: object
+      required: [version, items, milestone, tag, end, start, system, group, groups, repos, ends, skipped, milestone_spec, milestone_targets, web_base, control, ref]
+      properties:
+        version: {type: string}
+        items: {type: array, items: {type: string}}
+        milestone: {type: string}
+        tag: {type: string}
+        end: {type: string}
+        start: {type: string}
+        system: {type: string}
+        group: {type: string}
+        groups:
+          description: Each outcome the release serves, with its title, its initiative's path, its environment, and the items it places.
+          type: array
+        repos: {type: array, items: {type: string}}
+        ends: {type: array, items: {type: string}}
+        skipped: {type: array, items: {type: string}}
+        milestone_spec: {type: object}
+        milestone_targets: {type: array}
+        web_base: {type: string}
+        control: {type: string}
+        ref: {type: string}
+        summary:
+          description: Where the sprint-end issue asks the summary to be committed, in the form the corpus holds (st007).
+          type: string
+  - name: PushOp
+    schema:
+      description: One write a push or backlog word names, dispatched on op.
+      type: object
+      properties:
+        op:
+          type: string
+          enum: [milestone_create, milestone_update, file, update, comment]
+        owner: {type: string}
+        repo: {type: string}
+        issue: {type: string}
+        issue_body: {type: string}
+        comment_body: {type: string}
+        milestone: {type: string}
+        milestone_title: {type: string}
+        milestone_description: {type: string}
+        due_on: {type: string}
+        project: {type: string}
+        title: {type: string}
+        text:
+          description: The new issue's body; a selector's segment body names a step's whole output, so the field is text.
+          type: string
+        labels: {type: array, items: {type: string}}
+        due: {type: string}
+        control: {type: string}
+        ref: {type: string}
+        system: {type: string}
+  - name: PushWrites
+    schema:
+      description: A push or backlog word's facts and the writes they name, in order.
+      type: object
+      required: [ops]
+      properties:
+        status: {type: string}
+        groups: {type: array}
+        actions: {type: array}
+        planned: {}
+        issue: {type: string}
+        stories: {type: array}
+        action: {type: string}
+        ops:
+          type: array
+          items:
+            type: object
+            properties:
+              op:
+                type: string
+                enum: [milestone_create, milestone_update, file, update, comment]
+              owner: {type: string}
+              repo: {type: string}
+              issue: {type: string}
+              issue_body: {type: string}
+              comment_body: {type: string}
+              milestone: {type: string}
+              milestone_title: {type: string}
+              milestone_description: {type: string}
+              due_on: {type: string}
+              project: {type: string}
+              title: {type: string}
+              text: {type: string}
+              labels: {type: array, items: {type: string}}
+              due: {type: string}
+              control: {type: string}
+              ref: {type: string}
+              system: {type: string}
+  - name: EndsInput
+    schema:
+      type: object
+      properties:
+        control: {description: The control files as read_control read them., type: string}
+  - name: PushReportInput
+    schema:
+      type: object
+      properties:
+        push: {type: string}
+        milestones: {type: string}
+        sprint: {type: string}
+        ends: {type: string}
+        events: {type: string}
+        sprinted: {type: string}
+        ended: {type: string}
+  - name: GoalsForgeInput
+    schema:
+      type: object
+      properties:
+        plan: {description: The file holding the confirmed plan; empty for goals plan., type: string}
+  - name: GoalsInput
+    schema:
+      type: object
+      properties:
+        forge: {description: The forge's facts as goals_forge read them., type: string}
+        goals: {description: goals_push's output., type: string}
+        filed: {description: The join of the Sprint Goals' writes., type: string}
+        events: {description: goals_events's output., type: string}

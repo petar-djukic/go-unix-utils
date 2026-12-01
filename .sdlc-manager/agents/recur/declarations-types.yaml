@@ -1,0 +1,77 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-recur-declarations-types
+types:
+  - name: AskInput
+    schema:
+      type: object
+      properties:
+        summary_file:
+          description: A file holding the run's summary, read from the run's directory.
+          type: string
+  - name: Ask
+    schema:
+      type: object
+      required: [due, summary]
+      properties:
+        due:
+          description: The next instance's due date the request names, or empty to follow the cadence.
+          type: string
+        summary:
+          description: The run's summary, empty when the request names no summary_file.
+          type: string
+  - name: PlanInput
+    schema:
+      type: object
+      properties:
+        request:
+          description: read_request's output, as JSON.
+          type: string
+        ask:
+          description: recur_ask's output, as JSON.
+          type: string
+  - name: Plan
+    schema:
+      type: object
+      required: [due, marker, title, next_body, labels, note, search, search_filter]
+      properties:
+        due:
+          description: The next instance's due date.
+          type: string
+        marker:
+          description: The marker the next instance's body carries, naming this one (srd013 R8.2).
+          type: string
+        title:
+          description: The next instance's title.
+          type: string
+        next_body:
+          description: The next instance's body, with this run under Previous Runs, the marker, and the Due line.
+          type: string
+        labels:
+          description: The next instance's labels, this one's but op::, with op::recur.
+          type: array
+          items: {type: string}
+        milestone_number:
+          description: This instance's milestone's number, or null.
+        note:
+          description: The run summary posted on this instance when recur closes it.
+          type: string
+        search:
+          description: The gh api path that lists the repository's issues.
+          type: string
+        search_filter:
+          description: The gh --jq filter that finds an issue carrying the marker.
+          type: string
+  - name: SearchInput
+    schema:
+      type: object
+      properties:
+        search:
+          description: The gh api path.
+          type: string
+        search_filter:
+          description: The gh --jq filter.
+          type: string

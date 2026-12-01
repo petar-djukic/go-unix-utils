@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The issue-link machine's GitHub client: the unit, the issue's new body from
+# the body step.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-issue-link-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      issue_body: $from(body).text
+rest: {}

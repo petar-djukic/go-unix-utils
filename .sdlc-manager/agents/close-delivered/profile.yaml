@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The close-delivered workflow as a declarative-agents profile (st008,
+# design.md D14): a model-free machine that runs the close word once an issue
+# the merge closes, as agent-kernel's child, GH_TOKEN holding gh's credential.
+kind: agent-profile
+schema_version: 1
+name: close-delivered
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

@@ -1,0 +1,286 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The backlog-list machine's one word (st010, sdlc-manager#16): a yq and jq
+# query of the hierarchy's documents, each Markdown one read through the
+# corpus unit's view (st005, ARCHITECTURE decision 17, eng06), after a
+# fast-forward of the checkout, with each story's and epic's issues swept
+# from GitHub through gh as the record word sweeps them, which the stock
+# agent-kernel runs (tpm ARCHITECTURE decisions 8 and 9). Its parameters come
+# from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-list-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_list
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # backlog list: the checkout's hierarchy documents, pulled first (srd045
+        # R8.1), one kind or all, each story's and epic's issues from the tracker
+        # where gh reads them and the document's own record where not. $1 is the
+        # checkout, the request's dir; $2 the kind, the request's kind.
+        dir=.
+        kind=
+        if [ $# -ge 1 ] && [ -n "$1" ]; then dir=$1; fi
+        if [ $# -ge 2 ]; then kind=$2; fi
+        case $kind in
+          "" | theme | initiative | epic | feature | story) ;;
+          *) echo "backlog list: kind is one of theme, initiative, epic, feature, story"; exit 2 ;;
+        esac
+        here=$(pwd)
+        cd "$dir" 2>/dev/null || { echo "backlog list: $dir is no directory"; exit 2; }
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        : > "$work/notes"
+        note() { printf '%s\n' "$1" >> "$work/notes"; }
+        # view <dir> <out> <stem>...: the corpus unit's view of the documents
+        # under dir, each Markdown one as its tree at out/<stem>.yaml (st005,
+        # ARCHITECTURE decision 17, eng06). The profiles are SDLC_MANAGER_AGENTS',
+        # else the vendored release's, else this repository's own; agent-kernel
+        # is the one on PATH. It runs only when a Markdown document is there to
+        # read, so a YAML corpus needs neither.
+        view() {
+          vdir=$1 vout=$2
+          shift 2
+          agents=$(printenv SDLC_MANAGER_AGENTS || true)
+          if [ -z "$agents" ]; then
+            vtop=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null || echo "$here")
+            for a in "$here/.sdlc-manager/agents" "$here/plugin/agents" "$vtop/.sdlc-manager/agents" "$vtop/plugin/agents"; do
+              if [ -f "$a/corpus-view/profile.yaml" ]; then agents=$a; break; fi
+            done
+          fi
+          if [ -z "$agents" ] || [ ! -f "$agents/corpus-view/profile.yaml" ]; then
+            echo "backlog list: $vdir holds Markdown corpus documents, and no corpus-view profile is vendored here to read them; take the release that reads Markdown with the upgrade"
+            exit 2
+          fi
+          command -v agent-kernel > /dev/null || { echo "backlog list: $vdir holds Markdown corpus documents, and agent-kernel is not on PATH to read them"; exit 2; }
+          printf '%s\n' "$@" | jq -Rsc --arg dir "$vdir" --arg out "$vout" --arg agents "$agents" \
+            '{dir: $dir, paths: (split("\n") | map(select(. != ""))), out: $out, profiles: $agents}' > "$vout.req"
+          if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$vdir" --request "$vout.req" > "$vout.json" 2> "$vout.err"; then
+            echo "backlog list: the documents in $vdir do not read: $(jq -r '.refused // [] | join("; ")' "$vout.json" 2> /dev/null || head -c 400 "$vout.json")"
+            exit 2
+          fi
+        }
+
+        # Pull first, when this is the top of a checkout with an origin: a
+        # fast-forward of a clean default branch; a listing of what a person has
+        # locally is still worth printing when it cannot.
+        top=$(git rev-parse --show-toplevel 2>/dev/null || true)
+        attop=no
+        if [ -n "$top" ] && [ "$(cd "$top" && pwd -P)" = "$(pwd -P)" ]; then attop=yes; fi
+        origin=$(git config --get remote.origin.url 2>/dev/null || true)
+        if [ "$attop" = yes ] && [ -n "$origin" ]; then
+          branch=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)
+          [ -n "$branch" ] || branch=main
+          current=$(git branch --show-current 2>/dev/null || true)
+          if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+            note "not pulled, so this is the checkout as it stands: its checkout holds changes"
+          elif [ "$current" != "$branch" ]; then
+            note "not pulled, so this is the checkout as it stands: its checkout is on $current, not $branch"
+          elif ! out=$(git fetch -q origin "$branch" 2>&1); then
+            note "not pulled, so this is the checkout as it stands: fetch: $out"
+          elif ! out=$(git merge -q --ff-only FETCH_HEAD 2>&1); then
+            note "not pulled, so this is the checkout as it stands: fast-forward: $out"
+          fi
+        fi
+
+        # The hierarchy documents, as JSON, in level order and then by name: each
+        # Markdown one, X.md, as the view reads it, else X.yaml; one held in both
+        # forms is refused.
+        : > "$work/docs.ndjson"
+        : > "$work/paths"
+        for d in docs/specs/themes/th docs/specs/initiatives/in docs/specs/objectives/obj docs/specs/epics/ep docs/specs/features/ft docs/specs/stories/st; do
+          for f in "$d"[0-9]*; do
+            case $f in *.yaml | *.md) ;; *) continue ;; esac
+            if [ -f "$f" ]; then printf '%s\n' "$f" >> "$work/paths"; fi
+          done
+        done
+        if grep -q '[.]md$' "$work/paths"; then
+          view "$(pwd)" "$work/view" $(sed -n 's/[.]md$//p' "$work/paths")
+        fi
+        while IFS= read -r f; do
+          case $f in
+            *.md)
+              jq -c --arg p "$f" '{path: $p, data: .}' "$work/view/$(printf '%s' "$f" | sed 's/[.]md$/.yaml/')" >> "$work/docs.ndjson" ;;
+            *)
+              if ! yq -o=json -I=0 '{"path": filename, "data": .}' "$f" >> "$work/docs.ndjson" 2> "$work/err"; then
+                echo "backlog list: $f does not read as YAML: $(tr '\n' ' ' < "$work/err")"
+                exit 2
+              fi ;;
+          esac
+        done < "$work/paths"
+        # Each story's and epic's issues record, status/issues/<id>.yaml, which
+        # holds the issues its document does not (st011, eng06).
+        : > "$work/records.ndjson"
+        for f in status/issues/*.yaml; do
+          [ -f "$f" ] || continue
+          yq -o=json -I=0 '{"id": (.id // ""), "issues": (.issues // {})}' "$f" >> "$work/records.ndjson" 2> /dev/null || true
+        done
+
+        # The tracker's issues, swept as the record word sweeps them (srd045 R4.4):
+        # every issue of the projects this repository's stories gather, by the
+        # Implements line naming a story or an epic, Sprint Goals aside.
+        echo '{}' > "$work/swept"
+        : > "$work/issues.ndjson"
+        if [ "$attop" = yes ] && jq -se 'any(.[]; .path | test("/(stories|epics)/"))' "$work/docs.ndjson" >/dev/null; then
+          own=$(printf '%s' "$origin" | jq -Rr 'sub("/$"; "") | sub("\\.git$"; "") | if test("://") then sub("^[^:]+://[^/]+/"; "") elif test("^[^/]+:.") then sub("^[^:]+:"; "") else "" end')
+          scrum=$own
+          projects=$own
+          if [ -z "$own" ]; then
+            note "the issues shown are what the documents record: $(pwd) has no origin naming its project, so its issues cannot be found"
+          else
+            # The registry: this repository's own subsystem SRDs when it is the
+            # system repository, else the system checkout's beside it.
+            system=
+            if [ -f control/trackers.md ] || [ -f control/trackers.yaml ]; then
+              system=.
+            else
+              for t in "$top"/../*/control/trackers.md "$top"/../*/control/trackers.yaml; do
+                [ -f "$t" ] || continue
+                s=$(cd "$(dirname "$t")/.." && pwd)
+                case " $system " in *" $s "*) ;; *) system="$system $s" ;; esac
+              done
+            fi
+            set -- $system
+            if [ $# -eq 1 ]; then
+              # The system's SRDs, each Markdown one through the view of the
+              # system checkout.
+              (cd "$1" && for f in docs/specs/software-requirements/*.md; do if [ -f "$f" ]; then printf '%s\n' "$f"; fi; done) > "$work/sysmd"
+              if [ -s "$work/sysmd" ]; then
+                view "$(cd "$1" && pwd)" "$work/sysview" $(sed 's/[.]md$//' "$work/sysmd")
+              fi
+              for f in "$1"/docs/specs/software-requirements/*.yaml "$work"/sysview/docs/specs/software-requirements/*.yaml; do
+                [ -f "$f" ] && yq -o=json -I=0 '{"owner": (.context.owner // ""), "scrum": (.context.scrum_repository // ""), "targets": [(.implementation_targets // [])[] | .repository // ""]}' "$f" 2>/dev/null || true
+              done | jq -sc --arg own "$own" --arg system "$1" '
+                def project: sub("/$"; "") | sub("\\.git$"; "") | if test("://") then sub("^[^:]+://[^/]+/"; "") elif test("^[^/]+:.") then sub("^[^:]+:"; "") else . end | ltrimstr("/") | rtrimstr("/");
+                map(select(.owner != "" and (.targets | length) > 0)
+                    | .scrum_project = (if .scrum != "" then .scrum | project else .targets[0] | project end)
+                    | .repositories = ([.scrum, .targets[]] | map(select(. != "") | project) | reduce .[] as $r ([]; if index($r) then . else . + [$r] end)))
+                | if $system == "." then {scrum: $own, projects: ([$own] + map(.repositories[]) | reduce .[] as $r ([]; if index($r) then . else . + [$r] end))}
+                  else (map(select(.scrum_project == $own or (.repositories | index($own)))) | .[0]) as $sub
+                  | if $sub == null then {scrum: $own, projects: [$own], note: "no subsystem SRD names \($own) among its repositories, so only its own issues are recorded"}
+                    else {scrum: $sub.scrum_project, projects: (if $sub.repositories | index($own) then $sub.repositories else [$own] + $sub.repositories end)} end
+                  end' > "$work/scope"
+              scrum=$(jq -r .scrum "$work/scope")
+              projects=$(jq -r '.projects[]' "$work/scope")
+              n=$(jq -r '.note // ""' "$work/scope")
+              [ -z "$n" ] || note "$n"
+            elif [ $# -eq 0 ]; then
+              note "no checkout beside this one holds the trackers document, so only this repository's own issues are recorded"
+            fi
+            for p in $projects; do
+              if out=$(gh issue list -R "$p" --state all --limit 1000 --json number,title,url,state,assignees,author,createdAt,closedAt,body 2> "$work/err"); then
+                printf '%s' "$out" | jq -c --arg p "$p" '.[] | . + {project: $p}' >> "$work/issues.ndjson"
+                jq --arg p "$p" '.[$p] = true' "$work/swept" > "$work/next" && mv "$work/next" "$work/swept"
+              else
+                note "$p is not read, so its issues stay as the documents record them: $(tr '\n' ' ' < "$work/err")"
+              fi
+            done
+          fi
+          printf '%s' "$scrum" > "$work/scrum"
+        else
+          : > "$work/scrum"
+        fi
+
+        jq -n --slurpfile docs "$work/docs.ndjson" --slurpfile issues "$work/issues.ndjson" --slurpfile swept "$work/swept" \
+          --slurpfile records "$work/records.ndjson" \
+          --rawfile notes "$work/notes" --rawfile scrum "$work/scrum" --arg kind "$kind" -f /dev/stdin <<'JQ'
+        def list: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
+        def kind_of: if test("/themes/") then "theme" elif test("/(initiatives|objectives)/") then "initiative"
+          elif test("/epics/") then "epic" elif test("/features/") then "feature" else "story" end;
+        def day: if . == null then "" else .[:10] end;
+        def project_of: capture("^[A-Za-z][A-Za-z0-9+.-]*://[^/]+/(?<o>[^/]+)/(?<r>[^/]+)/blob/") // null | if . then .o + "/" + .r else null end;
+        # An issue's record (EntryFor): who works on it, its assignees, or its
+        # author for a closed one with none; days, not instants.
+        def entry:
+          (if (.closedAt // "") != "" then "closed" else "open" end) as $state
+          | ([.assignees[]?.login]) as $who
+          | {ref: "\(.project)#\(.number)", url: .url, title: .title,
+             who: (if ($who | length) == 0 and $state == "closed" and .author.login then [.author.login] else $who end),
+             reviewer: ([(.body // "") | split("\n")[] | ltrimstr(" ") | select(startswith("Reviewer:")) | ltrimstr("Reviewer:") | gsub("^\\s+|\\s+$"; "")] | .[0] // ""),
+             opened: (.createdAt | day), closed: (.closedAt | day), state: $state}
+          | with_entries(select(.value != "" and .value != []));
+        def recorded($record): ((.issues // {}) + ($record // {})) | to_entries | map({ref: .key} + (.value // {} | with_entries(.value |= tostring))
+          | if .who then .who = (.who | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) else . end);
+        ($scrum | rtrimstr("\n")) as $scrum
+        | ($records | map(select(.id != "") | {key: .id, value: .issues}) | from_entries) as $records
+        | ($notes | split("\n") | map(select(. != ""))) as $notes
+        | $swept[0] as $swept
+        | (reduce ($issues[] | select((.body // "") | test("<!-- (sdlc-manager|scrum-master) goals (sprint-goal |objective=)") | not)) as $i ({};
+            reduce ([($i.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(startswith("Implements:")) | ltrimstr("Implements:") | gsub("^\\s+"; "")][]) as $t (.;
+              ($t | split("#")[0] | sub(".*/"; "") | sub("\\.(md|yaml)$"; "")) as $id
+              | ($t | project_of) as $p
+              | if ($p == null and $i.project == $scrum) or ($p != null and $p == $scrum) then .[$id] += [$i | entry] else . end))) as $read
+        | [$docs[] | .path as $path | .data as $x | ($path | kind_of) as $k
+           | select($kind == "" or $k == $kind)
+           | ($x.context // {}) as $c
+           | {id: $x.id, kind: $k, title: $x.title, status: $x.status, parent: $c.parent, path: $path,
+              points: (if $k == "story" and $c.points != null then $c.points | tostring else null end),
+              rank: (if $k == "story" and $c.rank != null then $c.rank | tostring else null end),
+              blocked_by: ($c.blocked_by | list), depends_on: ($c.depends_on | list), relates_to: ($c.relates_to | list),
+              duplicates: ($c.duplicates | list), architecture: ($c.architecture | list)}
+             + (if $k == "story" or $k == "epic" then
+                  {issues: (($read[$x.id] // []) + [$x | recorded($records[$x.id // ""])[] | select((.ref | split("#")[0]) as $p | $swept | has($p) | not)] | sort_by(.ref)),
+                   issue_notes: $notes}
+                else {} end)
+           | with_entries(select(.value != null and .value != "" and .value != []))]
+        JQ
+      - backlog-list
+    visibility: internal
+    description: Pull the checkout, then list the hierarchy documents, one kind or all, with points, rank, and each story's and epic's issues from the tracker (srd045 R8.1).
+    category: boundary
+    signature:
+      input: builtin.Message<sdlc-manager-backlog-list-declarations-types.BacklogListInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<sdlc-manager-backlog-list-declarations-types.BacklogList>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone, parse: json}
+      - {default: ToolFailed}
+    output:
+      description: The documents as JSON, in level order and then by name, each story and epic with its issues and what the listing could not do.
+    side_effects:
+      - kind: child_process
+        target: git
+        description: Fast-forwards a clean checkout of the default branch from origin before it reads; a checkout it cannot fast-forward is read as it stands.
+      - kind: external_api_call
+        target: GitHub, through gh
+        state: read_only
+        description: Lists the issues of the projects the stories gather; a project it cannot read keeps what the documents record.
+      - kind: filesystem_read
+        target: the hierarchy documents and their issues records
+        state: read_only
+        description: Reads the theme, initiative, epic, feature, and story documents, each Markdown one through the corpus-view profile on agent-kernel, whose cache is under the git directory, and each story's and epic's record under status/issues.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: The fast-forward is the checkout catching up with origin, which nobody reverses; the rest is a read.
+    errors:
+      - signal: CommandError
+        condition: the shell cannot start
+        message_shape: 'backlog_list: <error>'
+        state_after_failure: nothing ran
+      - signal: ToolFailed
+        condition: the request names no kind of the hierarchy, the checkout is no directory, a document does not read, is held both as Markdown and as YAML, or is Markdown with no corpus-view profile or agent-kernel to read it
+        message_shape: 'backlog list: <reason>'
+        state_after_failure: the checkout is as the pull left it
+    argv:
+      - field: dir
+        positional: true
+        position: 1
+        source: $from(seed).dir
+        optional: true
+        default: "."
+      - field: kind
+        positional: true
+        position: 2
+        source: $from(seed).kind
+        optional: true

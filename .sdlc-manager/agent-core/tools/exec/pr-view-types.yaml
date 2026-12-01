@@ -1,0 +1,46 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of pr-view.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-pr-view-types
+types:
+  - name: PrViewInput
+    schema:
+      properties:
+        pr:
+          description: The pull request number, URL, or head branch.
+          type: string
+        repo:
+          description: OWNER/REPO; the current repository when omitted.
+          type: string
+      required:
+        - pr
+      type: object
+  - name: PrViewOutput
+    schema:
+      properties:
+        number:
+          type: integer
+        url:
+          type: string
+        state:
+          type: string
+        isDraft:
+          type: boolean
+        headRefName:
+          type: string
+        baseRefName:
+          type: string
+        headRefOid:
+          type: string
+        mergeable:
+          type: string
+      required:
+        - number
+        - url
+        - state
+        - headRefName
+        - baseRefName
+        - headRefOid
+      type: object

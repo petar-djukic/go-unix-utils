@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the issue-link machine: no model anywhere (st012).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - read_control
+  - link_target
+  - link_resolve
+  - github_get_issue
+  - link_body
+  - link_changes
+  - github_update_issue_body
+  - lint_again
+  - lint_result
+  - link_report

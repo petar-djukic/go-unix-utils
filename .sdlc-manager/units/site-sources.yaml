@@ -1,0 +1,525 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The site's sources word as a declaration (st018, sdlc-manager#97; srd048;
+# tpm ARCHITECTURE decisions 8 and 9): an exec tool over sh, git, gh, yq,
+# and jq that reads, once for the run, what the site's words draw from, the
+# system checkout's YAML documents and control files, the registry, the
+# team repositories GitHub holds and the checkouts beside, the issues, the
+# sign-offs merges carry, and the architecture's baseline, into a directory
+# the words after it read. The site machine labels its step sources.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-site-sources
+imports:
+  - site-types.yaml
+tools:
+  - name: site_sources
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        export LC_ALL=C
+        system=$1 lib=$2
+        src=$(mktemp -d)
+        sha() { if command -v sha256sum > /dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+        tl() { jq -L "$lib" "$@"; }
+        : > "$work/notes"
+        note() { jq -n -c --arg n "$1" '$n' >> "$work/notes"; }
+        # The corpus unit (st003, st010, ARCHITECTURE decision 17): a tree whose
+        # docs/ holds a Markdown corpus document reads through corpus-view's
+        # view, each document's tree at its path as .yaml, the profiles at
+        # SDLC_MANAGER_AGENTS, else the release's beside the site library, and
+        # agent-kernel from PATH. A YAML tree reads as it is, with no
+        # agent-kernel.
+        agents=$(printenv SDLC_MANAGER_AGENTS || true)
+        [ -n "$agents" ] || agents=$(cd "$lib/../.." && pwd -P)
+        here=$(pwd -P)
+        # markdown_corpus TREE: whether a corpus document under the tree's
+        # docs/ is Markdown.
+        markdown_corpus() {
+          for f in "$1"/docs/VISION.md "$1"/docs/ARCHITECTURE.md "$1"/docs/SPECIFICATIONS.md "$1"/docs/road-map.md "$1"/docs/engineering/eng[0-9]*.md \
+                   "$1"/docs/specs/software-requirements/srd[0-9]*.md "$1"/docs/specs/use-cases/*-uc[0-9]*.md "$1"/docs/specs/test-suites/test-*.md \
+                   "$1"/docs/specs/themes/th[0-9]*.md "$1"/docs/specs/initiatives/in[0-9]*.md "$1"/docs/specs/objectives/obj[0-9]*.md \
+                   "$1"/docs/specs/epics/ep[0-9]*.md "$1"/docs/specs/features/ft[0-9]*.md "$1"/docs/specs/stories/st[0-9]*.md "$1"/docs/sprint-ends/[0-9]*.md; do
+            [ -f "$f" ] && return 0
+          done
+          return 1
+        }
+        # view TREE OUT: the tree's corpus as the words read it, written at OUT:
+        # the view of its documents, OUT/.paths.json naming the document each
+        # view file holds, and its issues records (st011). It fails, the reason
+        # in $work/why, when a document is refused, the others written.
+        view() {
+          v_tree=$(cd "$1" && pwd -P)
+          v_out=$2
+          mkdir -p "$v_out"
+          echo '{}' > "$v_out/.paths.json"
+          if [ -d "$v_tree/status/issues" ]; then mkdir -p "$v_out/status" && cp -R "$v_tree/status/issues" "$v_out/status/"; fi
+          [ -f "$agents/corpus-view/profile.yaml" ] || { echo "no corpus-view profile at $agents reads its Markdown; take the release that reads Markdown with the upgrade" > "$work/why"; return 1; }
+          command -v agent-kernel > /dev/null || { echo "agent-kernel is not on PATH to read its Markdown" > "$work/why"; return 1; }
+          v_aux=$(mktemp "$work/view.XXXXXX")
+          jq -n -c --arg dir "$v_tree" --arg out "$v_out" --arg agents "$agents" '{dir: $dir, paths: ["docs"], out: $out, profiles: $agents}' > "$v_aux.json"
+          v_st=0
+          agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$here" --request "$v_aux.json" < /dev/null > "$v_aux.out" 2> "$v_aux.err" || v_st=1
+          jq -c '[.documents[]? | {key: .view, value: .path}] | from_entries' "$v_aux.out" > "$v_out/.paths.json" 2> /dev/null || echo '{}' > "$v_out/.paths.json"
+          [ "$v_st" -ne 0 ] || return 0
+          jq -r '.refused // [] | join("; ")' "$v_aux.out" > "$work/why" 2> /dev/null || head -c 400 "$v_aux.out" > "$work/why"
+          return 1
+        }
+        # hierarchy ROOT TEAM TOP OUT [BASE]: the hierarchy's documents of the
+        # tree at ROOT, read from BASE, its view where it holds Markdown, level
+        # by level and then by path, objectives read as initiatives, each a JSON
+        # line naming its own path, its team, and its checkout's root TOP, empty
+        # for a tree outside one (hierarchy.Load). A story's or an epic's issues
+        # and mirror are its record's, status/issues/<id>.yaml, where it has one
+        # (st011).
+        hierarchy() {
+          h_root=$1 h_team=$2 h_top=$3 h_out=$4 h_base=$1
+          [ $# -lt 5 ] || h_base=$5
+          h_origin=
+          [ -z "$h_top" ] || h_origin=$(git -C "$h_top" config --get remote.origin.url || true)
+          : > "$work/hfiles"
+          for spec in themes/th initiatives/in objectives/obj epics/ep features/ft stories/st; do
+            for f in "$h_base"/docs/specs/$spec[0-9]*.yaml; do [ -f "$f" ] && echo "$f" | sed "s|^$h_base/||" >> "$work/hfiles"; done
+          done
+          [ -s "$work/hfiles" ] || return 0
+          (cd "$h_base" && xargs yq -o=json -I=0 '{"rel": filename, "data": .}' < "$work/hfiles") > "$work/hdocs" || refuse "a document under $h_root/docs/specs does not parse as YAML"
+          if [ -f "$h_base/.paths.json" ]; then cp "$h_base/.paths.json" "$work/hpaths.json"; else echo '{}' > "$work/hpaths.json"; fi
+          for r in "$h_base"/status/issues/*.yaml; do [ ! -f "$r" ] || yq -o=json -I=0 '.' "$r" 2> /dev/null || true; done \
+            | jq -s -c 'map(select(type == "object" and (.id // "") != "") | {key: (.id | tostring), value: .}) | from_entries' > "$work/hrecords.json"
+          jq -c --arg root "$h_root" --arg team "$h_team" --arg top "$h_top" --arg origin "$h_origin" \
+            --slurpfile paths "$work/hpaths.json" --slurpfile records "$work/hrecords.json" '
+            .rel = ($paths[0][.rel] // .rel)
+            | ($records[0][.data.id // "" | tostring] // null) as $r
+            | (if $r == null then .
+               else (if $r.issues != null then .data.issues = $r.issues else . end)
+                 | (if ($r.issue // "") != "" then .data.context.issue = $r.issue | .data.context.issue_url = ($r.issue_url // .data.context.issue_url) else . end) end)
+            | . + {path: ($root + "/" + .rel), team: $team, root: $top, origin: $origin}' "$work/hdocs" >> "$h_out"
+        }
+        top=$(cd "$system" && pwd -P)
+        # The system's corpus as the words read it: the checkout, or with a
+        # Markdown document its view, kept with the sources as corpus/ for the
+        # words after this one.
+        base=$top
+        if markdown_corpus "$top"; then
+          view "$top" "$src/corpus" || refuse "the system repository's corpus does not read: $(cat "$work/why")"
+          base=$src/corpus
+        fi
+        origin=$(git -C "$top" config --get remote.origin.url || true)
+        # The system's sprint-end summaries: the stories each records done,
+        # and the day it first merged, as Markdown or as YAML.
+        : > "$work/ends"
+        for f in "$base"/docs/sprint-ends/*.yaml; do
+          [ -f "$f" ] || continue
+          v=$(basename "$f" .yaml)
+          landed=$(git -C "$top" log --diff-filter=A --format=%cs -- "docs/sprint-ends/$v.yaml" "docs/sprint-ends/$v.md" | tail -n 1)
+          yq -o=json -I=0 '.' "$f" | jq -c --arg release "$v" --arg landed "$landed" '{release: $release, landed: $landed, stories_done: (.stories_done // [])}' >> "$work/ends" \
+            || refuse "$f does not parse as YAML"
+        done
+        # srds_of ROOT: the SRDs of the tree at ROOT, the subsystems among them
+        # the program's registry when ROOT is the system's.
+        srds_of() {
+          s_paths='{}'
+          [ ! -f "$1/.paths.json" ] || s_paths=$(cat "$1/.paths.json")
+          for f in "$1"/docs/specs/software-requirements/*.yaml; do
+            [ -f "$f" ] || continue
+            yq -o=json -I=0 '{"rel": ("docs/specs/software-requirements/" + (filename | split("/") | .[-1])), "id": (.id // ""), "owner": (.context.owner // ""), "scrum": (.context.scrum_repository // ""), "initiative": (.context.initiative // ""), "component": (.context.component // ""), "reviewer": (.reviewer // ""), "authors": (.authors // []), "components": [(.implementation_targets // [])[] | {"name": (.name // ""), "repository": (.repository // ""), "path": (.path // "")}]}' "$f" 2> /dev/null \
+              | jq -c --argjson paths "$s_paths" '.rel = ($paths[.rel] // .rel)' || true
+          done
+        }
+        srds_of "$base" > "$work/srds"
+        for f in people policy; do
+          echo null > "$work/$f.json"
+          if [ -f "$top/control/$f.yaml" ]; then yq -o=json -I=0 '.' "$top/control/$f.yaml" > "$work/$f.json" || refuse "control/$f.yaml does not parse as YAML"; fi
+        done
+        jq -n -c --arg origin "$origin" --arg top "$top" -L "$lib" --slurpfile srds "$work/srds" '
+          include "site";
+          ($origin | project_path) as $system
+          | [$srds[] | select(.owner != "" and (.components | length) > 0)] as $subs
+          | ($system | if . == "" then ($top | base) else . end) as $control
+          | {system: $system,
+             group: (if $system == "" then "" else ($system | dir) end),
+             subs: $subs,
+             teams: [$subs[] | select(any(.components[]; (.repository | project_path) as $p | $p == ($control | project_path) or ($p | sub("\\.git$"; "") | base) == ($control | project_path | base)) | not)],
+             projects: ([$system] + [$subs[] | (.scrum | select(. != "") | project_path), (.components[].repository | project_path)] | map(select(. != "")) | if $system == "" then [""] + . else . end | uniq)}' > "$work/registry.json"
+        group=$(jq -r '.group' "$work/registry.json")
+        # The team repositories whose documents roll up to the system's: those
+        # the registry names, read from GitHub where they were merged, else
+        # the checkouts beside the system's (backlog.Sources).
+        : > "$work/teams"
+        : > "$work/team-docs"
+        if [ "$(jq '.teams | length' "$work/registry.json")" -gt 0 ]; then
+          jq -c '[.teams[] | (if .scrum != "" then [{repo: (.scrum), url: .scrum}] else [.components[] | {repo: .repository, url: .repository}] end)[] + {initiative}] | .[]' "$work/registry.json" \
+            | jq -c -L "$lib" 'include "site"; .repo |= project_path' | jq -s -c 'reduce .[] as $r ([]; if any(.[]; .repo == $r.repo) or $r.repo == "" then . else . + [$r] end) | .[]' > "$work/team-repos"
+          n=0
+          while IFS= read -r t; do
+            n=$((n + 1))
+            repo=$(printf '%s' "$t" | jq -r '.repo')
+            name=$(printf '%s' "$t" | jq -r --arg g "$group" -L "$lib" 'include "site"; .repo | repository_name($g)')
+            copy=$work/team-$n
+            mkdir -p "$copy"
+            git init -q "$copy" && git -C "$copy" remote add origin "$(printf '%s' "$t" | jq -r '.url')"
+            reason=
+            if branch=$(gh api "repos/$repo" --jq '.default_branch' 2> "$work/gh.err"); then
+              if gh api "repos/$repo/git/trees/$branch?recursive=1" > "$work/tree.json" 2> "$work/gh.err"; then
+                jq -r '.tree[] | select(.type == "blob") | .path | select(test("^docs/(specs/.*\\.yaml|ARCHITECTURE\\.yaml|VISION\\.yaml|sprint-ends/.*\\.yaml)$")
+                  or test("^docs/(specs/[a-z-]+/(th|in|obj|ep|ft|st|srd)[0-9][^/]*|ARCHITECTURE|VISION|sprint-ends/[0-9][^/]*)\\.md$") or test("^status/issues/[^/]*\\.yaml$"))' "$work/tree.json" > "$work/team-files"
+                while IFS= read -r p; do
+                  mkdir -p "$copy/$(dirname "$p")"
+                  gh api -H 'Accept: application/vnd.github.raw' "repos/$repo/contents/$p" > "$copy/$p" 2> "$work/gh.err" || { reason="$p: $(cat "$work/gh.err")"; break; }
+                done < "$work/team-files"
+              elif ! grep -q 'Not Found\|404' "$work/gh.err"; then reason=$(cat "$work/gh.err"); fi
+            elif ! grep -q 'Not Found\|404' "$work/gh.err"; then reason=$(cat "$work/gh.err"); fi
+            if [ -n "$reason" ]; then
+              note "$repo: not read, so its stories are left out: $reason"
+              continue
+            fi
+            jq -n -c --arg name "$name" --arg repo "$repo" --arg dir "$copy" --arg initiative "$(printf '%s' "$t" | jq -r '.initiative')" \
+              '{name: $name, repository: $repo, dir: $dir, source: "host", initiative: $initiative}' >> "$work/teams"
+          done < "$work/team-repos"
+        else
+          own=$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)
+          : > "$work/found"
+          for g in "$top"/../*/.git; do
+            [ -e "$g" ] || continue
+            d=$(cd "$(dirname "$g")" && pwd -P)
+            common=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || echo "$d/.git")
+            [ "$common" != "$own" ] || continue
+            main=1
+            [ -d "$d/.git" ] || main=2
+            printf '%s\t%s\t%s\n' "$common" "$main" "$d" >> "$work/found"
+          done
+          sort -t "$(printf '\t')" -k1,1 -k2,2n "$work/found" | awk -F '\t' '!seen[$1]++ {print $3}' | sort > "$work/siblings"
+          while IFS= read -r d; do
+            jq -n -c --arg name "$(basename "$d")" --arg dir "$d" '{name: $name, dir: $dir, source: "sibling"}' >> "$work/teams"
+          done < "$work/siblings"
+        fi
+        # corpus_of TREE NAME: where the tree's documents are read, the tree or
+        # its view; a document that does not read is a note, and the others
+        # are read.
+        n_view=0
+        corpus_of() {
+          if ! markdown_corpus "$1"; then printf '%s\n' "$1"; return 0; fi
+          n_view=$((n_view + 1))
+          c_view=$work/view-$n_view
+          view "$1" "$c_view" || note "$2: a document does not read, so it is left out: $(cat "$work/why")"
+          printf '%s\n' "$c_view"
+        }
+        while IFS= read -r t; do
+          d=$(printf '%s' "$t" | jq -r '.dir')
+          name=$(printf '%s' "$t" | jq -r '.name')
+          corpus_of "$d" "$name" > "$work/at"
+          tb=$(cat "$work/at")
+          dtop=$(git -C "$d" rev-parse --show-toplevel 2> /dev/null || true)
+          [ -z "$dtop" ] || dtop=$(cd "$dtop" && pwd -P)
+          hierarchy "$d" "$name" "$dtop" "$work/team-docs" "$tb"
+          vision=false
+          [ ! -f "$tb/docs/VISION.yaml" ] || vision=true
+          # The form the team holds, so its pages link its own files (GH-251);
+          # only a Markdown team carries it, and a YAML team's facts stay as they were.
+          form=yaml
+          ! markdown_corpus "$d" || form=md
+          srds_of "$tb" > "$work/team-srds"
+          printf '%s' "$t" | jq -c --argjson vision "$vision" --arg form "$form" --slurpfile srds "$work/team-srds" \
+            '. + {vision: $vision} + (if $form == "md" then {form: $form} else {} end) + {srds: $srds}' >> "$work/teams.read"
+          for f in "$tb"/docs/sprint-ends/*.yaml; do
+            [ -f "$f" ] || continue
+            yq -o=json -I=0 '.' "$f" | jq -c --arg team "$name" --arg release "$(basename "$f" .yaml)" '{team: $team, release: $release, stories_done: (.stories_done // [])}' >> "$work/team-ends" 2> /dev/null || true
+          done
+        done < "$work/teams"
+        [ -f "$work/team-ends" ] || : > "$work/team-ends"
+        [ -f "$work/teams.read" ] || : > "$work/teams.read"
+        mv "$work/teams.read" "$work/teams"
+        # Each component repository's SRDs, where its contract is: a team
+        # source's copy, else the repository's SRDs read from GitHub
+        # (architectureFacts' contractDir).
+        echo '{}' > "$work/contracts.json"
+        jq -r '.teams[].components[].repository' "$work/registry.json" > "$work/component-repos"
+        while IFS= read -r url; do
+          repo=$(printf '%s' "$url" | jq -R -r -L "$lib" 'include "site"; project_path')
+          [ -n "$repo" ] || continue
+          [ "$(jq --arg r "$repo" 'has($r)' "$work/contracts.json")" = false ] || continue
+          entry=$(jq -s -c -L "$lib" --arg repo "$repo" 'include "site"; first(.[] | select((.repository // "" | project_path) == $repo or .name == ($repo | base))) // empty | {read: true, team: .name, srds}' "$work/teams")
+          if [ -z "$entry" ]; then
+            copy=$(mktemp -d)
+            entry=$(jq -n -c --arg team "$(printf '%s' "$repo" | jq -R -r --arg g "$group" -L "$lib" 'include "site"; repository_name($g)')" '{read: true, team: $team, srds: []}')
+            if branch=$(gh api "repos/$repo" --jq '.default_branch' 2> "$work/gh.err") && gh api "repos/$repo/git/trees/$branch?recursive=1" > "$work/tree.json" 2> "$work/gh.err"; then
+              jq -r '.tree[] | select(.type == "blob") | .path | select(test("^docs/specs/software-requirements/[^/]*\\.yaml$") or test("^docs/specs/software-requirements/srd[0-9][^/]*\\.md$"))' "$work/tree.json" > "$work/srd-files"
+              while IFS= read -r p; do
+                mkdir -p "$copy/$(dirname "$p")"
+                gh api -H 'Accept: application/vnd.github.raw' "repos/$repo/contents/$p" > "$copy/$p" 2> "$work/gh.err" || true
+              done < "$work/srd-files"
+              corpus_of "$copy" "$repo" > "$work/at"
+              srds_of "$(cat "$work/at")" > "$work/extra-srds"
+              entry=$(printf '%s' "$entry" | jq -c --slurpfile srds "$work/extra-srds" '.srds = $srds')
+            elif ! grep -q 'Not Found\|404' "$work/gh.err"; then
+              entry=$(jq -n -c --arg note "$repo: its SRDs are not read, so its contracts are unknown: $(tr '\n' ' ' < "$work/gh.err" | sed 's/ *$//')" '{read: false, note: $note}')
+            fi
+            rm -rf "$copy"
+          fi
+          jq -c --arg r "$repo" --argjson e "$entry" '.[$r] = $e' "$work/contracts.json" > "$work/contracts.new" && mv "$work/contracts.new" "$work/contracts.json"
+        done < "$work/component-repos"
+        # The registry's repositories with no checkout here or beside, whose
+        # documents may be missing (checkout.Locate).
+        located() {
+          l_repo=$1
+          [ "$(git -C "$top" config --get remote.origin.url 2> /dev/null | jq -R -r -L "$lib" 'include "site"; project_path')" = "$l_repo" ] && return 0
+          home=$(cd "$HOME" 2> /dev/null && pwd -P || echo /)
+          level=$(dirname "$top")
+          while :; do
+            tail=$l_repo
+            while [ -n "$tail" ]; do
+              c=$level/$tail
+              if [ "$c" != "$top" ] && [ -e "$c/.git" ]; then
+                o=$(git -C "$c" config --get remote.origin.url 2> /dev/null || true)
+                case $o in
+                  ""|/*|.*) [ "$(basename "$c")" = "$(basename "$l_repo")" ] && return 0 ;;
+                  *) [ "$(printf '%s' "$o" | jq -R -r -L "$lib" 'include "site"; project_path')" = "$l_repo" ] && return 0 ;;
+                esac
+              fi
+              case $tail in */*) tail=$(printf '%s' "$tail" | cut -d/ -f2-) ;; *) tail= ;; esac
+            done
+            case $level in "$home"|"$home"/*) ;; *) break ;; esac
+            next=$(dirname "$level")
+            [ "$next" != "$level" ] && [ "$next" != "$home" ] || break
+            level=$next
+          done
+          return 1
+        }
+        jq -r -L "$lib" 'include "site"; [.teams[] | (.scrum | select(. != "") | project_path), (.components[].repository | project_path)] | .[]' "$work/registry.json" > "$work/scrum-repos"
+        : > "$work/unread"
+        while IFS= read -r repo; do
+          [ -n "$repo" ] || continue
+          grep -qxF "$repo" "$work/unread" && continue
+          located "$repo" || echo "$repo" >> "$work/unread"
+        done < "$work/scrum-repos"
+        jq -R -s -c 'split("\n") | map(select(. != ""))' "$work/unread" > "$work/unread.json"
+        # The tracker: every program repository's issues, the system's first.
+        jq -c '.projects | to_entries[] | {index: .key, project: .value}' "$work/registry.json" > "$work/projects"
+        : > "$work/issues"
+        while IFS= read -r p; do
+          project=$(printf '%s' "$p" | jq -r '.project')
+          [ -n "$project" ] || continue
+          page=1 error=
+          echo '[]' > "$work/all.json"
+          while :; do
+            path="repos/$project/issues?state=all&per_page=100&page=$page"
+            if ! gh api --method GET "$path" > "$work/page.json" 2> "$work/gh.err"; then
+              if grep -q 'Not Found\|404' "$work/gh.err"; then error="$path: not found"; else error="gh api --method GET $path: $(tr '\n' ' ' < "$work/gh.err" | sed 's/ *$//')"; fi
+              break
+            fi
+            jq -s -c '.[0] + .[1]' "$work/all.json" "$work/page.json" > "$work/all.new" && mv "$work/all.new" "$work/all.json"
+            [ "$(jq 'length' "$work/page.json")" -ge 100 ] || break
+            page=$((page + 1))
+          done
+          jq -n -c --argjson p "$p" --arg error "$error" --slurpfile issues "$work/all.json" '$p + {error: $error, issues: $issues[0]}' >> "$work/issues"
+        done < "$work/projects"
+        # agreed REV FILE: what a person agreed on in the document at FILE, of
+        # the checkout at TOP, at REV: everything but its issues record, its
+        # epic's issue items, and who wrote it and signs off (AgreedText), its
+        # form first, so the merge that converted it to YAML is no change.
+        agreed() {
+          a_rel=$(printf '%s' "$2" | sed -E 's/\.(md|yaml)$//').yaml
+          a_md=$(printf '%s' "$2" | sed -E 's/\.(md|yaml)$//').md
+          if git -C "$3" cat-file -e "$1:$a_rel" 2> /dev/null; then
+            printf 'yaml '
+            git -C "$3" cat-file --textconv "$1:$a_rel" | yq -o=json -I=0 'del(.issues) | del(.context.issue) | del(.context.issue_url) | del(.authors) | del(.reviewer)' 2> /dev/null || echo unreadable
+          elif git -C "$3" cat-file -e "$1:$a_md" 2> /dev/null; then
+            printf 'md '
+            git -C "$3" cat-file --textconv "$1:$a_md" | awk '
+              NR == 1 && $0 == "---" { front = 1; print; next }
+              front && $0 == "---" { front = 0; print; next }
+              front && (/^authors:/ || /^reviewer:/) { next }
+              /^<!-- / { context = ($0 ~ /^<!-- field: context/); issues = ($0 ~ /^<!-- field: issues/) }
+              issues { next }
+              context && (/^- issue:/ || /^- issue_url:/) { next }
+              { print }'
+          else
+            echo none
+          fi
+        }
+        # signoff TOP REL: who signed off on the document, the Approved-by
+        # trailers of the latest first-parent merge that changed what was
+        # agreed, and that merge (signoffOf).
+        signoff() {
+          s_stem=$(printf '%s' "$2" | sed -E 's/\.(md|yaml)$//')
+          git -C "$1" log --first-parent --merges --format=%H -- "$s_stem.yaml" "$s_stem.md" 2> /dev/null > "$work/merges" || return 0
+          while IFS= read -r m; do
+            agreed "$m^1" "$2" "$1" > "$work/before"
+            agreed "$m" "$2" "$1" > "$work/after"
+            cmp -s "$work/before" "$work/after" && continue
+            b=$(cut -d' ' -f1 "$work/before" | head -n 1) a=$(cut -d' ' -f1 "$work/after" | head -n 1)
+            # A merge that only converted it, to YAML or back to Markdown, is
+            # no change.
+            case "$b $a" in "md yaml" | "yaml md") continue ;; esac
+            git -C "$1" log -1 --format=%b "$m" | grep -E '^Approved-by: [^[:space:]]+$' | sed 's/^Approved-by: //' | jq -R -s -c --arg at "$(printf '%s' "$m" | cut -c1-12)" '{by: (split("\n") | map(select(. != ""))), at: $at}'
+            return 0
+          done < "$work/merges"
+        }
+        : > "$work/signoffs"
+        : > "$work/docs"
+        hierarchy "$top" "" "$top" "$work/docs" "$base"
+        cat "$work/team-docs" "$work/docs" > "$work/all-docs"
+        while IFS= read -r d; do
+          d_top=$(printf '%s' "$d" | jq -r '.root')
+          [ -n "$d_top" ] || continue
+          d_id=$(printf '%s' "$d" | jq -r 'if .team != "" then .team + "/" + (.data.id // "" | tostring) else (.data.id // "" | tostring) end')
+          so=$(signoff "$d_top" "$(printf '%s' "$d" | jq -r '.rel')")
+          [ -z "$so" ] || jq -n -c --arg id "$d_id" --argjson so "$so" '{key: $id, value: $so}' >> "$work/signoffs"
+        done < "$work/all-docs"
+        jq -s -c 'from_entries' "$work/signoffs" > "$work/signoffs.json"
+        # The architecture's baseline: ARCHITECTURE's components now, the
+        # latest released release's tag, and what ARCHITECTURE held there. A
+        # tag's Markdown reads through its view when ARCHITECTURE is Markdown
+        # now; else, or when it does not parse, the tag is from before the
+        # switch to YAML, and its components count as shipped as they are.
+        # Across a tag in YAML and Markdown now, a link differs only by its
+        # extension.
+        echo null > "$work/arch-now.json"
+        echo '{}' > "$work/arch-shipped.json"
+        arch_tag=
+        arch_form=yaml
+        [ ! -f "$top/docs/ARCHITECTURE.md" ] || arch_form=md
+        relink=no
+        if [ -f "$base/docs/ARCHITECTURE.yaml" ]; then
+          yq -o=json -I=0 '[.components[]? | select(.name | tag == "!!str")]' "$base/docs/ARCHITECTURE.yaml" > "$work/arch-now.json" || refuse "docs/ARCHITECTURE.yaml does not parse as YAML"
+          if [ -f "$top/docs/road-map.yaml" ]; then
+            for at_tag in $(yq -r '.releases[]? | select(.status == "released") | .release.publication.tag // ""' "$top/docs/road-map.yaml" 2> /dev/null); do
+              git -C "$top" rev-parse --verify -q "$at_tag^{commit}" > /dev/null 2>&1 || continue
+              if git -C "$top" cat-file -e "$at_tag:docs/road-map.yaml" 2> /dev/null; then
+                at_status=$(git -C "$top" show "$at_tag:docs/road-map.yaml" | yq -r ".releases[]? | select(.release.publication.tag == \"$at_tag\") | .status" 2> /dev/null | head -n 1)
+                if [ -n "$at_status" ] && [ "$at_status" != released ]; then continue; fi
+              fi
+              arch_tag=$at_tag
+            done
+          fi
+          if [ -n "$arch_tag" ]; then
+            if git -C "$top" cat-file -e "$arch_tag:docs/ARCHITECTURE.yaml" 2> /dev/null; then
+              [ "$arch_form" = yaml ] || relink=yes
+              git -C "$top" cat-file --textconv "$arch_tag:docs/ARCHITECTURE.yaml" | yq -o=json -I=0 '[.components[]? | select(.name | tag == "!!str")]' 2> /dev/null \
+                | jq -c --arg relink "$relink" 'map(if $relink == "yes" then walk(if type == "string" then gsub("\\.(md|yaml)\\b"; "") else . end) else . end | {key: .name, value: tojson}) | from_entries' > "$work/arch-shipped.json" || echo '{}' > "$work/arch-shipped.json"
+            elif git -C "$top" cat-file -e "$arch_tag:docs/ARCHITECTURE.md" 2> /dev/null; then
+              mkdir -p "$work/arch-at/docs"
+              git -C "$top" cat-file --textconv "$arch_tag:docs/ARCHITECTURE.md" > "$work/arch-at/docs/ARCHITECTURE.md"
+              if [ "$arch_form" = md ] && view "$work/arch-at" "$work/arch-view" && [ -f "$work/arch-view/docs/ARCHITECTURE.yaml" ]; then
+                yq -o=json -I=0 '[.components[]? | select(.name | tag == "!!str")]' "$work/arch-view/docs/ARCHITECTURE.yaml" \
+                  | jq -c 'map({key: .name, value: tojson}) | from_entries' > "$work/arch-shipped.json" || echo '{}' > "$work/arch-shipped.json"
+              else
+                sed -n 's/^<!-- component: \([a-z0-9_-]*\) -->$/\1/p' "$work/arch-at/docs/ARCHITECTURE.md" \
+                  | jq -R -s -c 'split("\n") | map(select(. != "") | {key: ., value: "unchanged"}) | from_entries' > "$work/arch-shipped.json"
+              fi
+            fi
+          fi
+          if [ "$relink" = yes ]; then
+            jq -c 'walk(if type == "string" then gsub("\\.(md|yaml)\\b"; "") else . end)' "$work/arch-now.json" > "$work/arch-now.new" && mv "$work/arch-now.new" "$work/arch-now.json"
+          fi
+        fi
+        # The checkouts beside the system's, each one's documents and the
+        # stories its sprint-end summaries record done, which the
+        # architecture status counts (backlog.Architecture's SiblingSources).
+        : > "$work/siblings"
+        : > "$work/sibling-docs"
+        : > "$work/sibling-ends"
+        own=$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)
+        : > "$work/found"
+        for g in "$top"/../*/.git; do
+          [ -e "$g" ] || continue
+          d=$(cd "$(dirname "$g")" && pwd -P)
+          common=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || echo "$d/.git")
+          [ "$common" != "$own" ] || continue
+          main=1
+          [ -d "$d/.git" ] || main=2
+          printf '%s\t%s\t%s\n' "$common" "$main" "$d" >> "$work/found"
+        done
+        sort -t "$(printf '\t')" -k1,1 -k2,2n "$work/found" | awk -F '\t' '!seen[$1]++ {print $3}' | sort > "$work/sibling-dirs"
+        while IFS= read -r d; do
+          name=$(basename "$d")
+          jq -n -c --arg name "$name" --arg dir "$d" --arg repo "$(git -C "$d" config --get remote.origin.url 2> /dev/null || true)" '{name: $name, dir: $dir, repository: $repo, source: "sibling"}' >> "$work/siblings"
+          corpus_of "$d" "$name" > "$work/at"
+          sb=$(cat "$work/at")
+          hierarchy "$d" "$name" "$d" "$work/sibling-docs" "$sb"
+          for f in "$sb"/docs/sprint-ends/*.yaml; do
+            [ -f "$f" ] || continue
+            yq -o=json -I=0 '.' "$f" | jq -c --arg team "$name" --arg release "$(basename "$f" .yaml)" '{team: $team, release: $release, stories_done: (.stories_done // [])}' >> "$work/sibling-ends" 2> /dev/null || true
+          done
+        done < "$work/sibling-dirs"
+        # The program's corpus tags, oldest first, from the oldest the road
+        # map names on (ProgramTags), in the corpus's own tag_format when the
+        # policy gives it one, else in the program's (GH-163).
+        format=
+        if [ -f "$top/control/policy.yaml" ]; then format=$(yq -r '.releases.artifacts.corpus.tag_format // .releases.tag_format // ""' "$top/control/policy.yaml" || true); fi
+        [ -n "$format" ] || format='{artifact}/v{version}'
+        match=$(printf '%s' "$format" | sed -e 's/{artifact}/corpus/' -e 's/{version}/[0-9]*/')
+        git -C "$top" tag --list --sort=creatordate "$match" > "$work/tags"
+        yq -r '[(.releases // [])[] | .release.publication.tag // "" | select(. != "")] | .[]' "$top/docs/road-map.yaml" > "$work/named" 2> /dev/null || : > "$work/named"
+        first=$(grep -nxF -f "$work/named" "$work/tags" | head -n 1 | cut -d: -f1)
+        if [ -n "$first" ]; then tail -n "+$first" "$work/tags" > "$work/program-tags"; else cp "$work/tags" "$work/program-tags"; fi
+        # The road map and the milestones a release named by title is dated
+        # by, as the timeline reads them.
+        echo null > "$work/road.json"
+        if [ -f "$top/docs/road-map.yaml" ]; then yq -o=json -I=0 '.' "$top/docs/road-map.yaml" > "$work/road.json" || refuse "docs/road-map.yaml does not parse as YAML"; fi
+        echo '{}' > "$work/milestones.json"
+        jq -r -L "$lib" 'include "site"; [(.releases // [])[] | .release.publication.milestone // "" | tostring | select(. != "" and week_range == null)] | unique[]' "$work/road.json" > "$work/titles" || true
+        if [ -n "$group" ] && [ -s "$work/titles" ]; then
+          gh api --method GET "repos/$group/milestones?state=all&per_page=100&page=1" > "$work/ms.json" 2> /dev/null || echo '[]' > "$work/ms.json"
+          jq -c '[.[]? | {key: .title, value: {start: ((.description // "") | capture("(?m)^Start: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})").d // ""), end: ((.due_on // "")[:10])}} | select(.value.start != "" and .value.end != "")] | from_entries' "$work/ms.json" > "$work/milestones.json" || echo '{}' > "$work/milestones.json"
+        fi
+        printf '%s\n' "$arch_tag" > "$work/arch-tag"
+        printf '%s\n' "$group" > "$work/group"
+        printf '%s\n' "$origin" > "$work/origin"
+        printf '%s\n' "$top" > "$work/top"
+        for f in team-docs teams ends team-ends issues registry.json srds people.json policy.json contracts.json unread.json signoffs.json arch-now.json arch-shipped.json notes siblings sibling-docs sibling-ends program-tags arch-tag group origin top road.json milestones.json docs; do cp "$work/$f" "$src/$f"; done
+        # The team repositories' copies live in the run's work directory:
+        # their documents move beside the sources with each team's dir.
+        n=0
+        : > "$src/teams"
+        while IFS= read -r t; do
+          n=$((n + 1))
+          d=$(printf '%s' "$t" | jq -r '.dir')
+          case $d in
+            "$work"/*) mkdir -p "$src/copies"; cp -R "$d" "$src/copies/$n"; t=$(printf '%s' "$t" | jq -c --arg dir "$src/copies/$n" '.dir = $dir') ;;
+          esac
+          printf '%s\n' "$t" >> "$src/teams"
+        done < "$work/teams"
+        jq -n -c --arg dir "$src" '{dir: $dir}'
+      - site-sources
+    argv:
+      - {field: system, positional: true, position: 1, source: $from(site).system}
+      - {field: lib, positional: true, position: 2, source: $from(site).lib}
+    visibility: internal
+    category: word
+    description: "Read what the site draws from (srd048 R3, R4): the system checkout's documents, a Markdown one through the corpus unit's view (st010), its road map, sprint-end summaries, SRDs, each story's and epic's issues record, and control files, the registry's team repositories as GitHub holds them, the checkouts beside the system's, the program's issues, who signed off on each document, the architecture's baseline, and the program's corpus tags, into a directory the site's words read."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: SourcesRead, message: builtin.Message<sdlc-manager-site-types.SiteSources>}
+        - {signal: SourcesRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SourcesRead, parse: json}
+      - {exit: 1, signal: SourcesRefused}
+      - {default: CommandError}
+    output:
+      description: "The directory holding the sources, as dir."
+    side_effects:
+      - kind: external_api_call
+        target: tracker
+        description: Reads the program's issues and the team repositories' documents from GitHub with gh; writes nothing there.
+      - kind: filesystem_write
+        target: temporary directory
+        description: Writes the sources into a temporary directory the run's words read.
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The directory is a copy of what the sources hold.}
+    errors:
+      - {signal: SourcesRefused, condition: 'a system document does not parse, or its Markdown has no corpus unit to read it', message_shape: '<the reason and its fix>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, gh, yq, or jq cannot run', message_shape: 'site_sources: <error>', state_after_failure: nothing was written}

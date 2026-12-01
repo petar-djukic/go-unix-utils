@@ -1,0 +1,381 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# plan write as declarations (st015 R1.2; srd031 R4.1, R4.4, R5.3; tpm
+# ARCHITECTURE decisions 8 and 9): the design gaps and architecture moves
+# read with git, yq, and jq, the baseline's Markdown documents through the
+# corpus unit's view at its tag (st007, ARCHITECTURE decision 17), and the
+# chosen release written into docs/road-map.yaml with yq, which stays YAML.
+# They replace internal/plan's WriteRelease and DesignGaps, which edited the
+# Markdown road map.
+#
+# A machine labels plan_put's step written; it reads the steps labelled
+# request (plan_request), corpus (plan_corpus), and ranked (plan_rank).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-plan-write
+imports:
+  - plan-types.yaml
+tools:
+  - name: plan_gaps
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        printf '%s' "$1" > "$work/request.json"
+        cat > "$work/corpus.json"
+        jq -e '.version != "" and .tag != "" and .items != ""' "$work/request.json" > /dev/null || refuse "plan write needs version, tag, and items"
+        issue=$(jq -r '.issue' "$work/request.json")
+        if [ -n "$issue" ] && ! echo "$issue" | grep -Eq '^[^#]+#[1-9][0-9]*$'; then
+          refuse "issue \"$issue\" is not project#iid"
+        fi
+        # The baseline: the latest released release whose tag holds more than
+        # its plan (GH-99, GH-117), and what ARCHITECTURE held there. A tag from
+        # before the switch holds Markdown, whose components count as shipped
+        # as they are, since the conversion changed their form, not their intent.
+        tag=
+        if git rev-parse --is-inside-work-tree > /dev/null 2>&1 && [ -f docs/road-map.yaml ]; then
+          yq -o=json -I=0 '.' docs/road-map.yaml > "$work/road.json"
+          jq -r '.releases[]? | select(.status == "released" and (.release.publication.tag // "") != "") | [(.version | tostring), (.release.publication.tag | tostring)] | @tsv' "$work/road.json" > "$work/released.tsv"
+          while IFS="$(printf '\t')" read -r version t; do
+            git rev-parse --verify -q "$t^{commit}" > /dev/null 2>&1 || continue
+            if git cat-file -e "$t:docs/road-map.yaml" 2> /dev/null; then
+              git show "$t:docs/road-map.yaml" | yq -o=json -I=0 '.' > "$work/then" 2> /dev/null || echo '{}' > "$work/then"
+              if jq -e --arg v "$version" --arg t "$t" 'first(.releases[]? | select((.version | tostring) == $v)) // null
+                  | . != null and (.release.publication.tag // "" | tostring) == $t and (.status // "") != "released"' "$work/then" > /dev/null; then
+                continue
+              fi
+            fi
+            tag=$t
+          done < "$work/released.tsv"
+        fi
+        # ARCHITECTURE is docs/ARCHITECTURE.md, else docs/ARCHITECTURE.yaml
+        # (st007, ARCHITECTURE decision 17).
+        arch=docs/ARCHITECTURE.yaml
+        [ ! -f docs/ARCHITECTURE.md ] || arch=docs/ARCHITECTURE.md
+        # What the baseline held of the documents the corpus holds in
+        # Markdown, read at the tag through the corpus unit's view: ARCHITECTURE
+        # when it is Markdown there too, and each hierarchy document the tag
+        # holds in YAML, which the move back converted.
+        jq -r '.hierarchy[].path' "$work/corpus.json" > "$work/paths"
+        : > "$work/reformed"
+        : > "$work/baseline.paths"
+        mkdir -p "$work/baseline"
+        if [ -n "$tag" ]; then
+          while IFS= read -r p; do
+            case "$p" in *.md) ;; *) continue ;; esac
+            stem=$(printf '%s' "$p" | sed 's/[.]md$//')
+            if ! git cat-file -e "$tag:$p" 2> /dev/null && git cat-file -e "$tag:$stem.yaml" 2> /dev/null; then
+              printf '%s\t%s\n' "$p" "$stem" >> "$work/reformed"
+              printf '%s\n' "$stem" >> "$work/baseline.paths"
+            fi
+          done < "$work/paths"
+          if [ "$arch" = docs/ARCHITECTURE.md ] && git cat-file -e "$tag:docs/ARCHITECTURE.md" 2> /dev/null; then echo docs/ARCHITECTURE >> "$work/baseline.paths"; fi
+        fi
+        if [ -s "$work/baseline.paths" ]; then
+          agents=$(printenv SDLC_MANAGER_AGENTS || true)
+          if [ -z "$agents" ]; then
+            for d in "$(pwd -P)/.sdlc-manager/agents" "$(pwd -P)/plugin/agents"; do
+              if [ -f "$d/corpus-view/profile.yaml" ]; then agents=$d; break; fi
+            done
+          fi
+          [ -n "$agents" ] && [ -f "$agents/corpus-view/profile.yaml" ] || refuse "the corpus holds Markdown, and no corpus-view profile is vendored here to read it; take the release that reads Markdown with the upgrade"
+          command -v agent-kernel > /dev/null || refuse "the corpus holds Markdown, and agent-kernel is not on PATH to read it"
+          jq -R . "$work/baseline.paths" | jq -s -c --arg dir "$(pwd -P)" --arg ref "$tag" --arg out "$work/baseline" --arg agents "$agents" \
+            '{dir: $dir, ref: $ref, paths: ., out: $out, profiles: $agents}' > "$work/view.json"
+          # A document that does not read at the tag is left out of the view,
+          # and read as below.
+          agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$(pwd -P)" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err" || true
+        fi
+        # What ARCHITECTURE held at the baseline, by component. A Markdown
+        # ARCHITECTURE there that is not read, as one from before the switch to
+        # YAML under a YAML one, counts its components as shipped as they are,
+        # since the conversion changed their form, not their intent.
+        echo '{}' > "$work/shipped"
+        if [ -n "$tag" ]; then
+          if [ -f "$work/baseline/docs/ARCHITECTURE.yaml" ]; then
+            jq -c '[.components[]? | select(.name | type == "string")] | map({key: .name, value: .}) | from_entries' "$work/baseline/docs/ARCHITECTURE.yaml" > "$work/shipped" || echo '{}' > "$work/shipped"
+          elif git cat-file -e "$tag:docs/ARCHITECTURE.yaml" 2> /dev/null; then
+            git show "$tag:docs/ARCHITECTURE.yaml" | yq -o=json -I=0 '[.components[]? | select(.name | tag == "!!str")]' 2> /dev/null \
+              | jq -c 'map({key: .name, value: .}) | from_entries' > "$work/shipped" || echo '{}' > "$work/shipped"
+          elif git cat-file -e "$tag:docs/ARCHITECTURE.md" 2> /dev/null; then
+            git show "$tag:docs/ARCHITECTURE.md" | sed -n 's/^<!-- component: \([a-z0-9_-]*\) -->$/\1/p' \
+              | jq -Rsc 'split("\n") | map(select(. != "") | {key: ., value: "unchanged"}) | from_entries' > "$work/shipped"
+          fi
+        fi
+        # Across the forms, a tree reads its links to corpus documents without
+        # their extension, which the conversion rewrites: ARCHITECTURE when the
+        # tag held it in YAML and the checkout holds it in Markdown, and each
+        # converted hierarchy document.
+        cross=false
+        if [ -n "$tag" ] && [ "$arch" = docs/ARCHITECTURE.md ] && ! git cat-file -e "$tag:docs/ARCHITECTURE.md" 2> /dev/null; then cross=true; fi
+        # Each document added or changed since the baseline; every one is,
+        # before any release. A converted one is changed when its tree is.
+        : > "$work/changed.ndjson"
+        while IFS= read -r p; do
+          changed=true
+          if [ -n "$tag" ] && git cat-file -e "$tag:$p" 2> /dev/null && git diff --quiet "$tag" -- "$p"; then
+            changed=false
+          fi
+          stem=$(awk -F '\t' -v p="$p" '$1 == p { print $2; exit }' "$work/reformed")
+          if [ -n "$stem" ] && [ -f "$work/baseline/$stem.yaml" ]; then
+            changed=$(jq -n --slurpfile then "$work/baseline/$stem.yaml" --slurpfile c "$work/corpus.json" --arg p "$p" '
+              def bare: walk(if type == "string" then gsub("(?<d>docs/[^ ()#\"]*)[.](md|yaml)"; "\(.d)") else . end);
+              ($then[0] | bare) != (first($c[0].hierarchy[] | select(.path == $p) | .data) | bare)')
+          fi
+          jq -n -c --arg p "$p" --argjson c "$changed" '{key: $p, value: $c}' >> "$work/changed.ndjson"
+        done < "$work/paths"
+        jq -n -c --slurpfile corpus "$work/corpus.json" --slurpfile request "$work/request.json" --slurpfile shipped "$work/shipped" \
+          --slurpfile changed "$work/changed.ndjson" --arg tag "$tag" --arg arch "$arch" --argjson cross "$cross" '
+          def text: if . == null then "" else tostring end;
+          def trim: gsub("^\\s+|\\s+$"; "");
+          def list: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
+          def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+          # A component compared across the forms reads its links to corpus
+          # documents without their extension, which the conversion rewrites.
+          def bare: if $cross then walk(if type == "string" then gsub("(?<d>docs/[^ ()#\"]*)[.](md|yaml)"; "\(.d)") else . end) else . end;
+          $corpus[0] as $c | $shipped[0] as $shipped | ($changed | from_entries) as $changed
+          | ($request[0].items | split(",") | map(trim | split("#")[0] | {key: ., value: true}) | from_entries) as $named
+          | [$c.hierarchy[] | {id: (.data.id | text), parent: (.data.context.parent | text | trim), status: (.data.status | text),
+              architecture: (.data.context.architecture | list), path}] as $docs
+          | ($docs | map({key: .id, value: .}) | from_entries) as $by
+          | ([($c.architecture // [])[] | select(.name | type == "string")]) as $now
+          | ($now | map({key: .name, value: true}) | from_entries) as $components
+          # A document is planned when it, or a parent above it, is an item'\''s document (GH-90).
+          | def planned: . as $d | (reduce range(0; 64) as $_ ({cur: $d.id, seen: {}, hit: false, stop: false};
+              if .stop or .hit then .
+              elif .cur == "" or .seen[.cur] or $by[.cur] == null then .stop = true
+              else .seen[.cur] = true | if $named[.cur] then .hit = true else .cur = $by[.cur].parent end end)) | .hit;
+            [$docs[] | select(planned)] as $planned
+          | ([$planned[] | . as $d | .architecture[] | select((contains("://") | not) and ($components[.] | not)) | . + " (cited by " + $d.id + ")"] | uniq) as $gaps
+          | if ($gaps | length) > 0 then
+              {refused: ("this needs a design decision: " + ($gaps | join(", ")) + (if ($gaps | length) == 1 then " is" else " are" end)
+                + " not in " + $arch + "; run the design skill to add " + (if ($gaps | length) == 1 then "it" else "them" end)
+                + " before planning the release")}
+            else
+              # The components the working ARCHITECTURE adds or changes since the
+              # baseline, deferred ones aside, each with whether an agreed document
+              # changed since then, or one the baseline lacks, plans it (srd045
+              # R6.3, GH-100). Not $changed[.path] // true: the jq // reads false
+              # as missing, and counted every unchanged document as changed (GH-249).
+              ([$docs[] | select(.status == "agreed" and ($changed[.path] != false)) | .architecture[]] | map({key: ., value: true}) | from_entries) as $plans
+              | ([$now[] | select((.status | text | trim | ascii_downcase | startswith("deferred")) | not)
+                  | (bare) as $now_component | .name as $id | ($shipped[$id]) as $before
+                  | select(($before != null and ($before == "unchanged" or ($before | bare) == $now_component)) | not)
+                  | {key: $id, value: ($plans[$id] // false)}] | from_entries) as $moves
+              # Each draft that cites a move no agreed document plans, with the
+              # moves it cites and the two remedies: agree the draft, or put the
+              # architecture in docs/ARCHITECTURE and plan it in an agreed
+              # document (srd031 R5.3, srd045 R6.3; GH-208).
+              | ([$planned[] | select(.status != "agreed")
+                  | {id, status, moves: ([.architecture[] | select($moves[.] == false)] | uniq)}
+                  | select(.moves | length > 0)]) as $drafts
+              | if ($drafts | length) > 0 then
+                  {refused: ("this plan moves components no agreed document plans (srd031 R5.3, srd045 R6.3), and each draft citing them needs one of two fixes."
+                    + ($drafts | map(" " + .id + " (" + .status + ") cites " + (.moves | join(", ")) + ": agree " + .id + ", or add "
+                        + (if (.moves | length) == 1 then "its architecture to docs/ARCHITECTURE and have an agreed document plan it."
+                           else "their architecture to docs/ARCHITECTURE and have an agreed document plan each." end)) | join("")))}
+                else {baseline: $tag, moves: $moves} end
+            end' > "$work/gaps.json"
+        if jq -e 'has("refused")' "$work/gaps.json" > /dev/null; then
+          refuse "$(jq -r '.refused' "$work/gaps.json")"
+        fi
+        cat "$work/gaps.json"
+      - plan-gaps
+    stdin_source: $from(corpus).$
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: Refuse a plan whose items' documents, or the documents under them, cite a component docs/ARCHITECTURE does not declare, or move one since the latest release that only documents not yet agreed plan (srd031 R5.3, srd047; GH-58, GH-90, GH-100).
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.GapsInput>
+      emits:
+        - {signal: NoGaps, message: builtin.Message<sdlc-manager-plan-types.Gaps>}
+        - {signal: GapsFound, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: NoGaps, parse: json}
+      - {exit: 1, signal: GapsFound}
+      - {default: CommandError}
+    output:
+      description: The baseline tag and the components moved since it, or the refusal naming what needs a design decision.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads the corpus and the baseline tag's documents; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: GapsFound, condition: 'the request lacks a version, tag, or items, names a malformed issue, or a planned document cites a component ARCHITECTURE does not declare or a move no agreed document plans', message_shape: <the reason and its fix>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, yq, or jq cannot run', message_shape: 'plan_gaps: <error>', state_after_failure: nothing was written}
+
+  - name: plan_put
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        printf '%s' "$1" > "$work/request.json"
+        printf '%s' "$2" > "$work/ranked.json"
+        [ -f docs/road-map.yaml ] || refuse "the checkout has no docs/road-map.yaml; sdlc-manager init lays one down"
+        yq -o=json -I=0 '.' docs/road-map.yaml > "$work/road.json" || refuse "docs/road-map.yaml does not parse as YAML"
+        # The release as plan writes it: its items in deliverables and its
+        # milestone and tag in release.publication (srd031 R4.1), each item the
+        # candidates hold back for a missing test or environment returned
+        # (R4.4), in the order design.md's release_fields gives a release.
+        jq -n -c --slurpfile q "$work/request.json" --slurpfile r "$work/ranked.json" --slurpfile road "$work/road.json" '
+          def text: if . == null then "" else tostring end;
+          def lines: split("\n");
+          def placeholder: test("^.* writes here .*\\.$");
+          $q[0] as $q | $r[0] as $r | $road[0] as $road
+          | ($r.candidates.without_evidence // [] | map({key: .id, value: .missing}) | from_entries) as $held
+          | ($r.agreed | map({key: ., value: true}) | from_entries) as $agreed
+          | ($q.items | split(",")) as $items
+          | (if $q.milestone == "" then $q.version else $q.milestone end) as $milestone
+          | (reduce $items[] as $id ({returned: [], place: [], refused: null};
+               if .refused != null then .
+               elif $held[$id] != null then .returned += [{id: $id, missing: $held[$id]}]
+               elif ($agreed[$id] | not) then .refused = "\($id) is not a candidate objective item of an agreed objective document"
+               else .place += [$id] end)) as $pick
+          | if $pick.refused != null then {refused: $pick.refused}
+            elif ($pick.place | length) == 0 then {refused: "release \($q.version) has no placeable objective item"}
+            else
+              ("Release \($q.version) delivers \($pick.place | join(", ")), on milestone \($milestone), tagged \($q.tag).") as $proves
+              | ($road.releases // []) as $releases
+              | ([$releases | to_entries[] | select((.value.version | text) == $q.version) | .key] | first // null) as $at
+              | (if $at == null then null else $releases[$at] end) as $old
+              | ($old.release.publication.tag | text) as $old_tag
+              | (if $old == null then $proves
+                 else ($old.description | text)
+                   | if . == "" then "" else
+                       [lines[] | if placeholder then $proves else . end] | join("\n")
+                       | if $old_tag != "" and $old_tag != $q.tag then split($old_tag) | join($q.tag) else . end
+                       | [lines[] | if startswith("Release \($q.version) delivers ") and test(", tagged .*\\.$") then $proves else . end] | join("\n")
+                     end
+                 end) as $prose
+              | (if $old == null then {version: $q.version, name: "Release \($q.version)", status: "specified",
+                   srds: (if ($releases | length) > 0 then $releases[-1].srds else null end)}
+                 else $old end) as $base
+              | ($base + {description: (if $prose == "" then null else $prose end), deliverables: $pick.place,
+                  release: {publication: {tag: $q.tag, milestone: $milestone}}}) as $rec
+              | ["version", "name", "description", "status", "deliverables", "srds", "semantic_models", "config_formats",
+                 "use_cases", "release", "test_suites", "proof"] as $order
+              | (reduce $order[] as $k ({}; if $rec[$k] != null then .[$k] = $rec[$k] else . end)
+                 + ($rec | with_entries(select(.key as $k | $order | index([$k]) | not)))) as $record
+              | ($road.overview | text) as $overview
+              | ([$overview | lines[] | if placeholder then "Each release below names the objective items it delivers, in deliverables, and its milestone and tag, in release; the plan-write skill keeps them." else . end] | join("\n")) as $filled
+              | {record: $record, index: ($at // ($releases | length)), action: (if $at == null then "added" else "replaced" end),
+                 overview: (if $filled != $overview then $filled else null end),
+                 written: ({path: "docs/road-map.yaml",
+                            release: {version: $q.version, items: $pick.place, milestone: $milestone, tag: $q.tag},
+                            action: (if $at == null then "added" else "replaced" end)}
+                           + (if ($pick.returned | length) > 0 then {returned: $pick.returned} else {} end)),
+                 note: (if ($pick.returned | length) > 0 and $q.issue != "" then
+                          "plan did not place these objective items; their acceptance criteria need a test and an environment (srd031 R4.4):\n\n"
+                          + ([$pick.returned[] | "- \(.id): missing \(.missing | join(" and "))\n"] | join(""))
+                        else "" end),
+                 owner: ($q.issue | if . == "" then "" else split("#")[0] | split("/")[0] end),
+                 repo: ($q.issue | if . == "" then "" else split("#")[0] | split("/")[1:] | join("/") end),
+                 number: ($q.issue | if . == "" then "" else split("#")[1:] | join("#") end)}
+            end' > "$work/put.json"
+        if jq -e 'has("refused")' "$work/put.json" > /dev/null; then
+          refuse "$(jq -r '.refused' "$work/put.json")"
+        fi
+        # The record goes in as YAML in block style, its description a literal
+        # block as the conversion writes every text.
+        jq -c '.record' "$work/put.json" | yq -P -p=json -o=yaml '.' > "$work/record.yaml"
+        index=$(jq -r '.index' "$work/put.json")
+        RECORD="$work/record.yaml" INDEX="$index" yq -i '
+          .releases[env(INDEX)] = load(strenv(RECORD))
+          | with(.releases[env(INDEX)] | select(has("description")) | .description; . style="literal")' docs/road-map.yaml
+        if jq -e '.overview != null' "$work/put.json" > /dev/null; then
+          jq -r '.overview' "$work/put.json" > "$work/overview"
+          OVERVIEW="$work/overview" yq -i '.overview = (load_str(strenv(OVERVIEW)) | sub("\n$"; "")) | .overview style="literal"' docs/road-map.yaml
+        fi
+        jq -c '.written + {note, owner, repo, number}' "$work/put.json"
+      - plan-put
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: ranked, positional: true, position: 2, source: $from(ranked).$}
+    visibility: internal
+    category: word
+    description: Write the chosen release into docs/road-map.yaml with yq, replacing the release of its version or adding it after the last, its items in deliverables and its milestone and tag in release.publication, returning each item the candidates hold back for a missing test or environment (srd031 R4.1, R4.4).
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.PutInput>
+      emits:
+        - {signal: Written, message: builtin.Message<sdlc-manager-plan-types.Written>}
+        - {signal: WriteRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Written, parse: json}
+      - {exit: 1, signal: WriteRefused}
+      - {default: CommandError}
+    output:
+      description: The road map's path, the release written, added or replaced, the items returned, and the note for the planning issue with its owner, repository, and number.
+    side_effects:
+      - {kind: filesystem_write, target: docs/road-map.yaml, description: Writes the release into the road map in the checkout.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'The road map is in git; git checkout -- docs/road-map.yaml undoes it before commit.'}
+    errors:
+      - {signal: WriteRefused, condition: 'an item is no candidate of an agreed initiative, no item is placeable, or the checkout has no road map', message_shape: <the reason>, state_after_failure: the road map is as it was}
+      - {signal: CommandError, condition: 'sh, yq, or jq cannot run', message_shape: 'plan_put: <error>', state_after_failure: the road map is as it was}
+
+  - name: plan_returned
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether plan write returned items the planning issue should be told of.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NoteNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoteNotNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(written).note
+      op: non_empty
+      operand_type: string
+      satisfied: NoteNeeded
+      unsatisfied: NoteNotNeeded
+
+  - name: plan_written
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - del(.note, .owner, .repo, .number)
+    stdin_source: $from(written).$
+    visibility: internal
+    category: word
+    description: Report the release written, as the Go word's --json printed it.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Reported, message: builtin.Message<builtin.Object>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: path, release, action, and returned.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads plan_put's output.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'plan_written: <error>', state_after_failure: nothing was written}

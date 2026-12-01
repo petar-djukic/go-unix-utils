@@ -1,0 +1,73 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-specify-declarations-types
+types:
+  - name: IssueFileInput
+    schema:
+      properties:
+        body_file:
+          description: File holding the body.
+          type: string
+        kind:
+          description: Kind, on data issues, when no path decides it.
+          type: string
+        milestone:
+          description: Milestone title.
+          type: string
+        path:
+          description: The paths the request changes; plane and kind follow from the set.
+          items:
+            type: string
+          type: array
+        project:
+          description: Project path.
+          type: string
+        system:
+          description: System repository whose subsystem SRDs give the component.
+          type: string
+        title:
+          description: Issue title.
+          type: string
+      required:
+        - project
+        - title
+        - body_file
+      type: object
+  - name: IssueLintInput
+    schema:
+      properties:
+        body_file:
+          description: The fixed body, such as issue.md, that replaces the issue's body before it is linted; empty lints the issue as filed.
+          type: string
+        control:
+          description: Program repository holding control/ files.
+          type: string
+        issue:
+          description: Issue IID.
+          type: integer
+        project:
+          description: Project path.
+          type: string
+      required:
+        - project
+        - issue
+      type: object
+  - name: Asked
+    schema:
+      description: The request file a word runs over next.
+      type: object
+      required: [request]
+      properties:
+        request:
+          description: The path of the request file.
+          type: string
+  - name: ComponentsInput
+    schema:
+      type: object
+      properties:
+        dir:
+          description: The checkout whose ARCHITECTURE declares the components; empty is the run's directory.
+          type: string

@@ -1,0 +1,86 @@
+id: states
+title: Issue states
+version: 1
+rows:
+  - from: open
+    to: needs-triage
+    actor: lint
+    assignee: none
+  - from: open
+    to: ready
+    actor: lint
+    assignee: none
+  - from: open
+    to: taken
+    actor: pop
+    assignee: set
+  - from: needs-triage
+    to: ready
+    actor: lint
+    assignee: none
+  - from: needs-triage
+    to: taken
+    actor: lint
+    assignee: none
+  - from: ready
+    to: taken
+    actor: pop
+    assignee: set
+  - from: open
+    to: open
+    actor: assign
+    assignee: set
+  - from: ready
+    to: ready
+    actor: assign
+    assignee: set
+  - from: taken
+    to: ready
+    actor: person
+    assignee: clear
+  - from: taken
+    to: in-progress
+    actor: person
+    assignee: none
+  - from: in-progress
+    to: taken
+    actor: person
+    assignee: none
+  - from: any-open
+    to: +waiting
+    actor: track-goals
+    assignee: none
+  - from: any-open
+    to: -waiting
+    actor: track-goals
+    assignee: none
+  - from: taken, in-progress
+    to: +blocked
+    actor: person
+    assignee: none
+  - from: taken, in-progress
+    to: -blocked
+    actor: person
+    assignee: none
+  - from: any-open
+    to: +needs-run
+    actor: handoff
+    assignee: none
+    requires: type::recurring
+  - from: any-open
+    to: closed
+    actor: merge
+    assignee: none
+  - from: any-open
+    to: closed
+    actor: track-goals
+    assignee: none
+    kind: sprint-goal
+  - from: any-open
+    to: closed
+    actor: person
+    assignee: none
+  - from: closed
+    to: open
+    actor: person
+    assignee: none

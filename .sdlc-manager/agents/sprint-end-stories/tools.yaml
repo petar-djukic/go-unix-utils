@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the sprint-end-stories machine: no model anywhere (st016, sdlc-manager#42).
+kind: tool-selection
+schema_version: 1
+tools:
+  - reports_fields
+  - sprint_end_stories

@@ -1,0 +1,285 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The open-branch word's tools (st009 R1.2; srd013 R7.5): the default branch,
+# as the checkout's origin names it; the plan of the branch's pull request;
+# the branch opened on origin from the default branch with one empty commit
+# of its own, since GitHub opens no pull request of a branch with nothing
+# over its base; the branch's open pull request, found or opened as a draft;
+# and its reviewer asked, which never fails the word. Whether the branch
+# exists is st008's branch_exists. The tools read the labels request,
+# caller, issue, and branch the claim publishes (claim-machine.yaml).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-open-branch
+imports:
+  - open-branch-types.yaml
+  - predicate-types.yaml
+tools:
+  - name: branch_base
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        base=$(git symbolic-ref --short -q refs/remotes/origin/HEAD) || base=origin/main
+        jq -nc --arg base "$base" '{base: ($base | sub("^origin/"; ""))}'
+      - branch_base
+    visibility: internal
+    category: word
+    description: The default branch the issue's branch opens from, as the checkout's origin/HEAD names it, else main.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: BaseRead, message: builtin.Message<sdlc-manager-open-branch-types.Base>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BaseRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: base.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads the checkout's origin/HEAD.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: sh or jq cannot start, message_shape: 'branch_base: <error>', state_after_failure: nothing was written}
+
+  - name: branch_plan
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        ($ARGS.positional[0] | fromjson) as $request
+        | $ARGS.positional[1] as $base
+        | $ARGS.positional[2] as $branch
+        | $ARGS.positional[3] as $me
+        | "\($request.project)#\($request.issue)" as $ref
+        | ([(.body.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "")
+            | select(startswith("Reviewer:")) | sub("^Reviewer:\\s*"; "")] | first // "") as $named
+        | {
+            base: $base,
+            branch: $branch,
+            repo: $request.branch_project,
+            pulls: "repos/\($request.branch_project)/pulls?state=open&head=\($request.branch_project | split("/")[0]):\($branch)",
+            title: (.body.title // $branch),
+            text: "Delivers \($ref).\n\nCloses \($ref)",
+            reviewer: (if $named == "" or $named == $me then "" else $named end)
+          }
+      - --args
+    stdin_source: $from(issue).$
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: base, positional: true, position: 2, source: $from(base).base}
+      - {field: branch, positional: true, position: 3, source: $from(branch).branch}
+      - {field: me, positional: true, position: 4, source: $from(caller).mapped.login}
+    visibility: internal
+    category: word
+    description: 'The branch''s pull request as the word opens it: base, head, title, the body that delivers and closes the issue, and the reviewer its Reviewer line names.'
+    signature:
+      input: builtin.Message<sdlc-manager-open-branch-types.PlanInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-open-branch-types.Plan>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {default: CommandError}
+    output:
+      description: base, branch, repo, pulls, title, text, and reviewer.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the request, the issue, and the branch.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'branch_plan: <error>', state_after_failure: nothing was written}
+
+  - name: branch_absent
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the branch is not on GitHub yet, so the word opens it; one already there is reused.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: BranchAbsent, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: BranchThere, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(remote).exists
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: BranchAbsent
+      unsatisfied: BranchThere
+
+  - name: branch_open
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        git fetch -q origin "$1" || exit 1
+        commit=$(git commit-tree "refs/remotes/origin/$1^{tree}" -p "refs/remotes/origin/$1" -m "Open $2 for its pull request") || exit 1
+        git push -q origin "$commit:refs/heads/$2" || exit 1
+        printf '%s\n' "$commit"
+      - branch_open
+    precondition: git_repo
+    argv:
+      - {field: base, positional: true, position: 1, source: $from(plan).base}
+      - {field: branch, positional: true, position: 2, source: $from(plan).branch}
+    visibility: internal
+    category: boundary
+    description: Open the branch on origin from the default branch with one empty commit of its own, Open <branch> for its pull request, never forcing.
+    signature:
+      input: builtin.Message<sdlc-manager-open-branch-types.OpenInput>
+      emits:
+        - {signal: BranchOpened, message: builtin.Message<builtin.Text>}
+        - {signal: BranchUnopened, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BranchOpened}
+      - {exit: 1, signal: BranchUnopened}
+      - {default: CommandError}
+    output:
+      description: The branch's first commit.
+    side_effects:
+      - {kind: external_api, target: git_remote, description: Creates the branch on origin.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'A branch stays; a re-run reuses it, and clean-up deletes it once merged.'}
+    errors:
+      - {signal: BranchUnopened, condition: 'git cannot fetch the default branch, or origin refuses the push', message_shape: '<git''s output>', state_after_failure: origin has no new branch unless the push reached it}
+      - {signal: ToolFailed, condition: the run's directory is not a git checkout, message_shape: '<the precondition''s reason>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'branch_open: <error>', state_after_failure: nothing was written}
+
+  - name: branch_pull
+    type: exec
+    binary: gh
+    args: [api, --jq, '{url: (.[0].html_url // "")}']
+    argv:
+      - {field: pulls, positional: true, source: $from(plan).pulls}
+    visibility: internal
+    category: boundary
+    description: The branch's open pull request, as GitHub lists it.
+    signature:
+      input: builtin.Message<sdlc-manager-open-branch-types.PullsInput>
+      emits:
+        - {signal: PullRead, message: builtin.Message<sdlc-manager-open-branch-types.Pull>}
+        - {signal: PullUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PullRead, parse: json}
+      - {exit: 1, signal: PullUnread}
+      - {default: CommandError}
+    output:
+      description: url, empty when the branch has no open pull request.
+    side_effects:
+      - {kind: external_api, target: github.pulls, state: read_only, description: Lists the branch's open pull requests.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: PullUnread, condition: 'gh cannot read the repository''s pull requests', message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: gh cannot start, message_shape: 'branch_pull: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: branch_no_pull
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the branch has no open pull request, so the word opens one; one already open is reused.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NoPullYet, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: PullFound, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(pull).url
+      op: empty
+      operand_type: string
+      satisfied: NoPullYet
+      unsatisfied: PullFound
+
+  - name: branch_draft
+    type: exec
+    binary: gh
+    args: [pr, create, --draft]
+    argv:
+      - {field: repo, flag: --repo, position: 1, source: $from(plan).repo}
+      - {field: branch, flag: --head, position: 2, source: $from(plan).branch}
+      - {field: base, flag: --base, position: 3, source: $from(plan).base}
+      - {field: title, flag: --title, position: 4, source: $from(plan).title}
+      - {field: text, flag: --body, position: 5, source: $from(plan).text}
+    visibility: internal
+    category: boundary
+    description: Open the branch's pull request as a draft, delivering and closing the issue.
+    signature:
+      input: builtin.Message<sdlc-manager-open-branch-types.DraftInput>
+      emits:
+        - {signal: PullOpened, message: builtin.Message<builtin.Text>}
+        - {signal: PullUnopened, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PullOpened}
+      - {exit: 1, signal: PullUnopened}
+      - {default: CommandError}
+    output:
+      description: The pull request's URL, as gh prints it.
+    side_effects:
+      - {kind: external_api, target: github.pulls, description: Opens a draft pull request.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'The merge closes the pull request; a re-run finds it.'}
+    errors:
+      - {signal: PullUnopened, condition: 'gh is not logged in, or GitHub refuses the pull request', message_shape: '<gh''s output>', state_after_failure: no pull request is opened}
+      - {signal: CommandError, condition: gh cannot start, message_shape: 'branch_draft: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: branch_review_wanted
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the issue's Reviewer line names someone other than the caller, whom the pull request asks to review.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ReviewWanted, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoReviewWanted, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(plan).reviewer
+      op: non_empty
+      operand_type: string
+      satisfied: ReviewWanted
+      unsatisfied: NoReviewWanted
+
+  - name: branch_ask_review
+    type: exec
+    binary: gh
+    args: [pr, edit]
+    argv:
+      - {field: branch, positional: true, position: 1, source: $from(plan).branch}
+      - {field: repo, flag: --repo, position: 2, source: $from(plan).repo}
+      - {field: reviewer, flag: --add-reviewer, position: 3, source: $from(plan).reviewer}
+    visibility: internal
+    category: boundary
+    description: Ask the reviewer to review the branch's pull request; a request GitHub refuses is reported and never fails the word.
+    signature:
+      input: builtin.Message<sdlc-manager-open-branch-types.AskInput>
+      emits:
+        - {signal: ReviewAsked, message: builtin.Message<builtin.Text>}
+        - {signal: ReviewNotAsked, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ReviewAsked}
+      - {exit: 1, signal: ReviewNotAsked}
+      - {default: CommandError}
+    output:
+      description: The pull request's URL, or why GitHub did not ask.
+    side_effects:
+      - {kind: external_api, target: github.pulls.requested_reviewers, description: Asks the reviewer to review.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: A person withdraws the request on GitHub.}
+    errors:
+      - {signal: ReviewNotAsked, condition: 'GitHub cannot ask the person, as when they are no collaborator', message_shape: '<gh''s output>', state_after_failure: the pull request is open without the request}
+      - {signal: CommandError, condition: gh cannot start, message_shape: 'branch_ask_review: <error>', state_after_failure: GitHub is unchanged}

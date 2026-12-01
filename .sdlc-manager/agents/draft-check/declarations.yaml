@@ -1,0 +1,104 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The draft_check word (st007 R1.4, ARCHITECTURE decision 17, eng06): sh over
+# jq, with agent-kernel from PATH running corpus-view, the corpus unit's view;
+# no sdlc-manager binary. Its parameters come from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-draft-check-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: draft_check
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # draft check (st007 R1.4, ARCHITECTURE decision 17, eng06): the form a
+        # new document is written in, Markdown with marker tags when the
+        # repository's corpus holds a Markdown document, else YAML; and, once it
+        # is written, its tree read back through the corpus unit's view with its
+        # level's schema. No brace parameter expansion: agent-kernel expands
+        # each dollar-brace reference in a declaration before the shell reads it.
+        refuse() { printf 'draft check: %s\n' "$*"; exit 1; }
+        req=$1
+        q() { printf '%s' "$req" | jq -r "(if type == \"object\" then (.parameters // .) else {} end) | $1"; }
+        path=$(q '.path // ""' | sed -e 's#^[.]/##' -e 's/[[:space:]]*$//')
+        [ -n "$path" ] || refuse "name path, the document's path under docs/, with or without its extension"
+        stem=$(printf '%s' "$path" | sed -E 's/[.](md|yaml)$//')
+        case "$stem" in
+          docs/VISION | docs/ARCHITECTURE | docs/SPECIFICATIONS | docs/engineering/eng[0-9]*-* | docs/specs/software-requirements/srd[0-9]*-*) ;;
+          docs/specs/themes/th[0-9][0-9][0-9]-* | docs/specs/initiatives/in[0-9][0-9][0-9]-* | docs/specs/epics/ep[0-9][0-9][0-9]-*) ;;
+          docs/specs/features/ft[0-9][0-9][0-9]-* | docs/specs/stories/st[0-9][0-9][0-9]-*) ;;
+          *) refuse "$path is no corpus document's path: a level's documents are docs/specs/<level>/<prefix>NNN-<name>, VISION and ARCHITECTURE are under docs/" ;;
+        esac
+        # The form the corpus holds, the document itself aside.
+        form=yaml
+        for f in docs/VISION.md docs/ARCHITECTURE.md docs/SPECIFICATIONS.md docs/engineering/eng[0-9]*.md docs/specs/software-requirements/srd[0-9]*.md \
+          docs/specs/themes/th[0-9]*.md docs/specs/initiatives/in[0-9]*.md docs/specs/objectives/obj[0-9]*.md docs/specs/epics/ep[0-9]*.md \
+          docs/specs/features/ft[0-9]*.md docs/specs/stories/st[0-9]*.md docs/sprint-ends/[0-9]*.md; do
+          [ -f "$f" ] && [ "$f" != "$stem.md" ] || continue
+          form=md
+          break
+        done
+        want=$stem.yaml
+        [ "$form" = yaml ] || want=$stem.md
+        if [ ! -f "$stem.md" ] && [ ! -f "$stem.yaml" ]; then
+          jq -n -c --arg path "$want" --arg form "$form" '{path: $path, form: $form, written: false,
+            next: ("write the document at " + $path + " from the level'"'"'s template, then run draft_check on it again")}'
+          exit 0
+        fi
+        if [ "$form" = md ] && [ -f "$stem.yaml" ] && [ ! -f "$stem.md" ]; then
+          refuse "the corpus holds Markdown, so a new document is Markdown with marker tags: write $stem.md from the level's Markdown template in place of $stem.yaml"
+        fi
+        if [ "$form" = yaml ] && [ -f "$stem.md" ] && [ ! -f "$stem.yaml" ]; then
+          refuse "the corpus holds YAML, so a new document is YAML: write $stem.yaml from the level's template in place of $stem.md"
+        fi
+        agents=$(printenv SDLC_MANAGER_AGENTS || true)
+        if [ -z "$agents" ]; then
+          for d in .sdlc-manager/agents plugin/agents; do
+            if [ -f "$d/corpus-view/profile.yaml" ]; then agents=$(cd "$d" && pwd -P); break; fi
+          done
+        fi
+        [ -n "$agents" ] && [ -f "$agents/corpus-view/profile.yaml" ] || refuse "no corpus-view profile is vendored here to read $path back; take the release that reads Markdown with the upgrade"
+        command -v agent-kernel > /dev/null || refuse "agent-kernel is not on PATH to read $path back"
+        # The level schemas sit beside the release's agents.
+        schemas=$(dirname "$agents")/schemas
+        [ -d "$schemas" ] || schemas=
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        jq -n -c --arg dir "$(pwd -P)" --arg stem "$stem" --arg out "$work/view" --arg agents "$agents" --arg schemas "$schemas" \
+          '{dir: $dir, paths: [$stem], out: $out, check: true, profiles: $agents} + (if $schemas != "" then {schemas: $schemas} else {} end)' > "$work/view.json"
+        if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$(pwd -P)" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err"; then
+          refuse "$(jq -r '.refused // [] | join("; ")' "$work/view.out" 2> /dev/null || head -c 600 "$work/view.out"); fix each and run draft_check again"
+        fi
+        [ -f "$work/view/$stem.yaml" ] || refuse "$path does not read back: $(head -c 400 "$work/view.out")"
+        jq -n -c --arg path "$(jq -r '.documents[0].path' "$work/view.out")" --arg form "$form" --slurpfile tree "$work/view/$stem.yaml" \
+          '{path: $path, form: $form, written: true, checked: true, tree: $tree[0]}'
+      - draft-check
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(seed).$}
+    visibility: internal
+    category: word
+    description: 'Name the form a new document is written in, Markdown with marker tags when the corpus holds Markdown, else YAML, and once it is written read it back through the corpus unit''s view held to its level''s schema (st007 R1.4).'
+    signature:
+      input: builtin.Message<sdlc-manager-draft-check-declarations-types.DraftCheckInput>
+      emits:
+        - {signal: Checked, message: builtin.Message<builtin.Text>}
+        - {signal: CheckRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Checked}
+      - {exit: 1, signal: CheckRefused}
+      - {default: CommandError}
+    output:
+      description: 'The path to write and its form, or the written document''s path, its form, and its tree as it reads back, as JSON.'
+    side_effects:
+      - {kind: filesystem_read, target: the document, state: read_only, description: 'Reads the document through a view written outside the repository, and the corpus cache under the checkout''s git directory; writes no document.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CheckRefused, condition: 'the path is no corpus document''s, the document is in the other form than the corpus holds, it is held in both forms, does not parse, or fails its level''s schema', message_shape: 'draft check: <the reasons, each naming the document>', state_after_failure: the document is as the model wrote it}
+      - {signal: CommandError, condition: 'sh, jq, or agent-kernel cannot run', message_shape: 'draft_check: <error>', state_after_failure: nothing was written}

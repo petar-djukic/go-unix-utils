@@ -1,0 +1,677 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The doctor words (st017 R1.2; srd043 R4), as declarations over sh, git,
+# yq, jq, and jv on the stock agent-kernel, with no sdlc-manager binary (tpm
+# ARCHITECTURE decision 8). doctor brings a repository an older release laid
+# down up to the release it vendored: the files the release lays down that
+# are missing, the managed blocks refreshed around the owner's notes, the
+# control files extended with what the release now writes, and every YAML
+# document in its schema's canonical key order, as yq edits that keep the
+# owner's comments and formatting.
+#
+# doctor-machine.yaml composes them: doctor_facts (labelled source, so
+# install's render and scaffold's plan read the same release) and its
+# predicates, install_skills_render and install_skills_plan for the skills
+# that differ, scaffold_plan in doctor's mode, and doctor_plan, which builds
+# the repaired repository in a mirror and writes nothing. doctor_apply writes
+# it, or reports it on a dry run, which the check profile runs.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-doctor
+imports:
+  - predicate-types.yaml
+  - install-types.yaml
+  - scaffold-types.yaml
+  - doctor-types.yaml
+tools:
+  - name: doctor_request
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - |-
+        $ARGS.positional as $v | {agent: "installed", if_any: "true", force: "false", dry_run: (($v[0] // "-") | if . == "-" or . == "" then "false" else . end), release_dir: ""}
+      - --args
+    argv:
+      - {field: dry_run, positional: true, position: 1, source: $from(seed).dry_run, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Read doctor's request (srd043 R4): dry_run alone; doctor checks the skills of the agents installed here, and never replaces a file a person edited."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.RequestInput>
+      emits:
+        - {signal: InstallRequested, message: builtin.Message<sdlc-manager-install-types.InstallRequest>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: InstallRequested, parse: json}
+      - {default: CommandError}
+    output:
+      description: "doctor's request: dry_run, the installed agents, and no force."
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's labels."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'doctor_request: <error>'", state_after_failure: "nothing was written"}
+
+  - name: doctor_request_check
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - |-
+        {agent: "installed", if_any: "true", force: "false", dry_run: "true", release_dir: ""}
+    visibility: internal
+    category: word
+    description: "Read the check's request (GH-35): doctor runs dry, writing nothing, over the skills of the agents installed here."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: InstallRequested, message: builtin.Message<sdlc-manager-install-types.InstallRequest>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: InstallRequested, parse: json}
+      - {default: CommandError}
+    output:
+      description: "A dry run's request."
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's labels."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'doctor_request_check: <error>'", state_after_failure: "nothing was written"}
+
+  - name: doctor_facts
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        facts() {
+          jq -cn --arg release "$release" --arg root "$root" --arg agents "$agents" --arg units "$units" --arg schemas "$schemas" \
+            --arg roster "$roster" --arg templates "$templates" --arg core "$core" --arg reason "$1" --arg level "$level" \
+            --arg vendored "$vendored" --arg pinned "$pinned" --arg from "$from" \
+            '{release: $release, root: $root, agents: $agents, units: $units, schemas: $schemas, roster: $roster, templates: $templates,
+              core_tools: $core, reason: $reason, level: $level, vendored: $vendored, pinned: $pinned, from: $from}'
+          exit 0
+        }
+        release= root= agents= units= schemas= roster= templates= core= level= vendored= pinned= from=
+        git rev-parse --git-dir > /dev/null 2>&1 || facts "$(pwd) is not a git repository; doctor repairs a clone"
+        v=.sdlc-manager
+        if [ -f "$v/manifest.json" ]; then vendored=$(jq -r '.release // ""' "$v/manifest.json") || exit 1; fi
+        if [ -f docs/external-pins.yaml ]; then pinned=$(yq -r '.pins | to_entries | .[0].value // ""' docs/external-pins.yaml 2> /dev/null || true); fi
+        # A program repository's level, from the files init and onboard wrote there
+        # (srd043 R4.1), and a site repository as reports init lays it down (GH-2915).
+        srd=docs/specs/software-requirements
+        # The corpus is Markdown, else YAML while the members convert back;
+        # control/ is YAML (st004, ARCHITECTURE decision 17).
+        if [ -f control/policy.md ] && [ ! -f control/policy.yaml ]; then
+          facts "$(pwd) holds its control files in Markdown; convert control/ to YAML with mage convert, then run doctor"
+        elif [ -f control/policy.yaml ] || [ -f "$srd/srd001-system.yaml" ] || [ -f "$srd/srd001-system.md" ]; then level=system
+        elif [ -f "$srd/srd001-subsystem.yaml" ] || [ -f "$srd/srd001-subsystem.md" ]; then level=subsystem
+        elif [ -f site/index.md ] && [ -f deck/template.md ]; then level=site
+        else
+          facts "$(pwd) holds neither control/policy.yaml, $srd/srd001-system.md or .yaml, nor $srd/srd001-subsystem.md or .yaml, so it is no program repository init or onboard laid down; run the init or onboard profile there"
+        fi
+        # What doctor repairs to: the release the repository vendored, else the
+        # release installed on this host, as install finds it.
+        if [ -d "$v/templates" ] && [ -d "$v/agents" ] && [ -d "$v/units" ] && [ -d "$v/schemas" ] && [ -f "$v/roster.yaml" ]; then
+          root=$(cd "$v" && pwd) || exit 1
+          release=$vendored from=vendored
+          agents=$root/agents units=$root/units schemas=$root/schemas roster=$root/roster.yaml templates=$root/templates core=$root/agent-core/tools
+          facts ""
+        fi
+        from=installed
+        src=
+        settings=.sdlc-manager.yaml
+        home=
+        if [ -f "$settings" ]; then
+          src=$(yq -r '.source // ""' "$settings") || exit 1
+          home=$(yq -r '.home // ""' "$settings") || exit 1
+        fi
+        if [ -z "$home" ]; then
+          data=$XDG_DATA_HOME
+          [ -n "$data" ] || data=$HOME/.local/share
+          home=$data/sdlc-manager
+        fi
+        root=$src
+        [ -n "$root" ] || root=$home
+        if [ -d "$root/plugin/agents" ]; then
+          root=$(cd "$root" && pwd) || exit 1
+          release=source:$root
+          agents=$root/plugin/agents units=$root/plugin/units schemas=$root/plugin/schemas roster=$root/plugin/roster.yaml templates=$root/plugin/templates
+        elif [ -d "$root/agents" ] && [ -f "$root/release" ]; then
+          root=$(cd "$root" && pwd) || exit 1
+          release=$(tr -d ' \n' < "$root/release")
+          agents=$root/agents units=$root/units schemas=$root/schemas roster=$root/roster.yaml templates=$root/templates
+        else
+          facts "nothing is vendored in $v and no sdlc-manager release is installed at $root; run the upgrade profile, or install a release with install.sh"
+        fi
+        [ -d "$templates" ] || facts "the release at $root ships no templates; install a release that does"
+        facts ""
+      - doctor_facts
+    visibility: internal
+    category: word
+    description: "Read what doctor repairs (srd043 R4.1, GH-34): the repository's level from the files init and onboard wrote - system, subsystem, or a site repository - the release it vendored, its format pin, and the templates, schemas, and profiles to repair to, the vendored release's, else the release installed on this host. It refuses a directory that is no clone, no program repository, or control files in Markdown."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: FactsRead, message: builtin.Message<sdlc-manager-doctor-types.Facts>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FactsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The level, the release vendored, the pin, the release's directories, and why doctor cannot run (reason)."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Reads the checkout and .sdlc-manager."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "sh, git, yq, or jq cannot start", message_shape: "'doctor_facts: <error>'", state_after_failure: "nothing was written"}
+
+  - name: doctor_found
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: "Whether doctor can run: a clone laid down by init or onboard, with a release to repair to."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: DoctorFound, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: DoctorNotFound, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(source).reason
+      op: empty
+      operand_type: string
+      satisfied: DoctorFound
+      unsatisfied: DoctorNotFound
+
+  - name: doctor_site_level
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: "Whether the repository is a site repository, which holds no corpus for doctor to repair (GH-2915)."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: SiteLevel, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: ProgramLevel, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(source).level
+      op: eq
+      right: "site"
+      operand_type: string
+      satisfied: SiteLevel
+      unsatisfied: ProgramLevel
+
+  - name: doctor_site
+    type: exec
+    binary: jq
+    args:
+      - -c
+      - |-
+        {level, files: [], repair: {repaired: [], findings: []}, skills: [], vendored, pinned, drift: (if .vendored == "" then ["nothing is vendored in .sdlc-manager; run the upgrade profile"] else [] end)} | . + {drifted: ((.drift | length) > 0 | tostring), writes: []}
+    stdin_source: $from(source).$
+    visibility: internal
+    category: word
+    description: "A site repository's report (GH-2915): nothing to repair, and the release it vendored."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: DoctorPlanned, message: builtin.Message<sdlc-manager-doctor-types.DoctorPlan>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: DoctorPlanned, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The site repository's level and vendored release."
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's labels."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'doctor_site: <error>'", state_after_failure: "nothing was written"}
+
+  - name: scaffold_request_doctor
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - |-
+        $ARGS.positional as $v | {level: ($v[0] // "system"), mode: "doctor"}
+      - --args
+    argv:
+      - {field: level, positional: true, position: 1, source: $from(source).level, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "The level doctor lays the missing files down at, as doctor_facts read it, naming doctor in a kept file's reason."
+    signature:
+      input: builtin.Message<sdlc-manager-doctor-types.LevelInput>
+      emits:
+        - {signal: ScaffoldRequested, message: builtin.Message<sdlc-manager-scaffold-types.ScaffoldRequest>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ScaffoldRequested, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The level and doctor's mode."
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's labels."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'scaffold_request_doctor: <error>'", state_after_failure: "nothing was written"}
+
+  - name: doctor_skills_file
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        set -eu
+        # install_skills_plan's plan holds every skill's text, more than Linux
+        # takes as one argument (MAX_ARG_STRLEN, 128 KiB), so doctor_plan and
+        # doctor_apply read it from this file, not from argv (GH-269).
+        # doctor_apply removes it.
+        f=$(mktemp)
+        cat > "$f"
+        jq -cn --arg path "$f" '{path: $path}'
+      - doctor_skills_file
+    stdin_source: $from(skills_plan).$
+    visibility: internal
+    category: word
+    description: "Write install_skills_plan's plan to a temporary file and name it, so doctor_plan and doctor_apply read it from there, not from an argument (GH-269)."
+    signature:
+      input: builtin.Message<builtin.Object>
+      emits:
+        - {signal: SkillsFiled, message: builtin.Message<sdlc-manager-doctor-types.SkillsFile>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SkillsFiled, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The temporary file's path."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Writes only one temporary file, which doctor_apply removes; nothing in the checkout."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: "The file is temporary; doctor_apply removes it."}
+    errors:
+      - {signal: CommandError, condition: "sh, mktemp, or jq cannot start, or the file cannot be written", message_shape: "'doctor_skills_file: <error>'", state_after_failure: "nothing outside the temporary directory was written"}
+
+  - name: doctor_skills_file_tracked
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        set -eu
+        # The check holds the repository to what git tracks (GH-282): a
+        # skill installed where git ignores it is this checkout's local
+        # state, so its drift is no finding. The plan keeps every skill git
+        # tracks, and goes to a file as doctor_skills_file's does (GH-269).
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        cat > "$work/plan.json"
+        jq -r '(.results // [])[] | select(.action != "unchanged" and .action != "none") | .path' "$work/plan.json" > "$work/paths"
+        : > "$work/ignored"
+        while IFS= read -r p; do
+          if [ -n "$p" ] && git check-ignore -q -- "$p" 2> /dev/null; then printf '%s\n' "$p" >> "$work/ignored"; fi
+        done < "$work/paths"
+        f=$(mktemp)
+        jq -c --rawfile ignored "$work/ignored" '($ignored | split("\n") | map(select(. != ""))) as $skip
+          | .results = [(.results // [])[] | select((.path as $p | $skip | index([$p])) | not)]' "$work/plan.json" > "$f"
+        jq -cn --arg path "$f" '{path: $path}'
+      - doctor_skills_file_tracked
+    stdin_source: $from(skills_plan).$
+    visibility: internal
+    category: word
+    description: "The check's doctor_skills_file (GH-282): write install_skills_plan's plan to a temporary file without the skills installed where git ignores them, so the check judges what git tracks and never fails on a checkout's stale local skills."
+    signature:
+      input: builtin.Message<builtin.Object>
+      emits:
+        - {signal: SkillsFiled, message: builtin.Message<sdlc-manager-doctor-types.SkillsFile>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SkillsFiled, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The temporary file's path."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Writes only one temporary file, which doctor_apply removes; nothing in the checkout."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: "The file is temporary; doctor_apply removes it."}
+    errors:
+      - {signal: CommandError, condition: "sh, mktemp, git, or jq cannot start, or the file cannot be written", message_shape: "'doctor_skills_file_tracked: <error>'", state_after_failure: "nothing outside the temporary directory was written"}
+
+  - name: doctor_plan
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/plan.json" || exit 1
+        level=$1 templates=$2 schemas=$3 vendored=$4 pinned=$5 skills=$6
+        [ "$vendored" != - ] || vendored=
+        [ "$pinned" != - ] || pinned=
+        # The skills plan comes as the file doctor_skills_file wrote, since it
+        # holds every skill's text, more than Linux takes as one argument
+        # (GH-269).
+        if [ "$skills" != - ]; then cp "$skills" "$work/skills.json" || exit 1; else printf '{"results": []}' > "$work/skills.json"; fi
+        m=$work/mirror
+        mkdir -p "$m"
+        # The repository as doctor would leave it, built in a mirror: the files the
+        # scaffold plan writes, then the documents extended with what the release
+        # lays down that they lack, then every document's keys in its schema's
+        # order. Comparing the mirror with the checkout decides each file's action.
+        { jq -r '.files[].path' "$work/plan.json"; find docs control status/issues -type f \( -name '*.yaml' -o -name '*.md' \) 2> /dev/null; } | LC_ALL=C sort -u > "$work/paths"
+        while IFS= read -r p; do
+          if [ -f "$p" ]; then mkdir -p "$m/$(dirname "$p")" && cp "$p" "$m/$p" || exit 1; fi
+        done < "$work/paths"
+        jq -r '.writes | keys[]' "$work/plan.json" > "$work/writes"
+        while IFS= read -r i; do
+          p=$(jq -r --argjson i "$i" '.writes[$i].path' "$work/plan.json") || exit 1
+          mkdir -p "$m/$(dirname "$p")" && jq -j --argjson i "$i" '.writes[$i].content' "$work/plan.json" > "$m/$p" || exit 1
+        done < "$work/writes"
+
+        # Extend what the release now writes into the system's kept control files
+        # and SRD (srd043 R4.2): the label axes and values the defaults list that
+        # control/labels.yaml lacks, the policy's missing settings, and the system
+        # SRD's context and implementation targets, keeping every value a person set.
+        : > "$work/extended"
+        kept() { jq -e --arg p "$1" '.files[] | select(.path == $p and .action == "kept")' "$work/plan.json" > /dev/null; }
+        if [ "$level" = system ]; then
+          t=$templates/system/control/labels.yaml f=control/labels.yaml
+          if [ -f "$m/$f" ] && [ -f "$t" ] && kept "$f"; then
+            cp "$m/$f" "$work/before" || exit 1
+            yq -o=json . "$m/$f" > "$work/have.json" && yq -o=json . "$t" > "$work/want.json" || exit 1
+            jq -r --slurpfile have "$work/have.json" '.axes // {} | to_entries[] | .key as $a | (.value.values // [])[]
+              | select(($have[0].axes[$a] // null) != null) | . as $v | select([($have[0].axes[$a].values // [])[] | .name] | index([$v.name]) | not)
+              | [$a, (. | tojson)] | @tsv' "$work/want.json" > "$work/missing" || exit 1
+            file=$m/$f
+            tmpl=$t yq -i '. *n load(strenv(tmpl))' "$file" || exit 1
+            tab=$(printf '\t')
+            while IFS="$tab" read -r axis value; do
+              axis=$axis value=$value yq -i '.axes[strenv(axis)].values += [env(value)]' "$file" || exit 1
+            done < "$work/missing"
+            added=$( { jq -r --slurpfile have "$work/have.json" '.axes // {} | keys[] | . as $k | select(($have[0].axes // {}) | has($k) | not) | "the " + $k + " axis"' "$work/want.json"; awk -F '\t' '{ match($2, /"name":"[^"]*"/); print $1 "::" substr($2, RSTART + 8, RLENGTH - 9) }' "$work/missing"; } | paste -sd, - | sed 's/,/, /g')
+            cmp -s "$work/before" "$file" || printf '%s\tadds %s; run the labels profile to create them in the tracker\n' "$f" "$added" >> "$work/extended"
+          fi
+          t=$templates/system/control/policy.yaml f=control/policy.yaml
+          if [ -f "$m/$f" ] && [ -f "$t" ] && kept "$f"; then
+            cp "$m/$f" "$work/before" || exit 1
+            tmpl=$t yq -i '. *n load(strenv(tmpl))' "$m/$f" || exit 1
+            cmp -s "$work/before" "$m/$f" || printf '%s\tadds the settings the release now writes there\n' "$f" >> "$work/extended"
+          fi
+          f=docs/specs/software-requirements/srd001-system.yaml t=$templates/system/$f
+          if [ -f "$m/$f" ] && { [ -f "$t" ] || [ -f "$templates/system/docs/specs/software-requirements/srd001-system.md" ]; } && kept "$f"; then
+            origin=$(git config --get remote.origin.url || true)
+            name=$(printf '%s' "$origin" | sed -E 's|\.git$||; s|/+$||; s|.*[/:]||')
+            adds=
+            if [ "$(yq 'has("context")' "$m/$f")" = false ]; then
+              # The release's YAML template's context, else the one its
+              # Markdown template holds (GH-257).
+              if [ -f "$t" ]; then tmpl=$t yq -i '.context = load(strenv(tmpl)).context' "$m/$f" || exit 1
+              else yq -i '.context = {"owner": "The technical program manager"}' "$m/$f" || exit 1; fi
+              adds=context
+            fi
+            if [ "$(yq 'has("implementation_targets")' "$m/$f")" = false ]; then
+              if [ -n "$origin" ]; then
+                url=$origin name=$name yq -i '.implementation_targets = [{"name": strenv(name), "repository": strenv(url), "path": "/"}]' "$m/$f" || exit 1
+              else yq -i '.implementation_targets = []' "$m/$f" || exit 1; fi
+              if [ -n "$adds" ]; then adds="$adds and implementation_targets"; else adds=implementation_targets; fi
+            fi
+            [ -z "$adds" ] || printf '%s\tadds %s, declaring the system repository a component of the program\n' "$f" "$adds" >> "$work/extended"
+          fi
+          # The system SRD in Markdown (st004): its implementation targets, when
+          # it has none, as their marker-tag section at its end.
+          f=docs/specs/software-requirements/srd001-system.md
+          if [ -f "$m/$f" ] && [ ! -f "$m/docs/specs/software-requirements/srd001-system.yaml" ] && ! grep -q '^<!-- field: implementation_targets' "$m/$f"; then
+            origin=$(git config --get remote.origin.url || true)
+            name=$(printf '%s' "$origin" | sed -E 's|\.git$||; s|/+$||; s|.*[/:]||')
+            awk '{ line[NR] = $0 } END { n = NR; while (n > 0 && line[n] == "") n--; for (i = 1; i <= n; i++) print line[i] }' "$m/$f" > "$work/srd.md" || exit 1
+            {
+              cat "$work/srd.md"
+              echo
+              if [ -n "$origin" ]; then
+                printf '<!-- field: implementation_targets -->\n## Implementation targets\n\n| name | repository | path |\n| --- | --- | --- |\n| %s | %s | / |\n' "$name" "$origin"
+              else
+                printf '<!-- field: implementation_targets | form: "empty list" -->\n## Implementation targets\n\nNone\n'
+              fi
+            } > "$m/$f" || exit 1
+            printf '%s\tadds implementation_targets, declaring the system repository a component of the program\n' "$f" >> "$work/extended"
+          fi
+        fi
+
+        # The documents' canonical form (srd043 R4.4): each key where its schema
+        # lists it, into every property and list item whose schema lists its own,
+        # as backlog check's order holds them; then what jv still finds.
+        cat > "$work/kinds.jq" <<'JQ'
+        def kind_of:
+          if test("^docs/VISION\\.yaml$") then "vision"
+          elif test("^docs/ARCHITECTURE\\.yaml$") then "architecture"
+          elif test("^docs/SPECIFICATIONS\\.yaml$") then "specifications"
+          elif test("^docs/road-map\\.yaml$") then "roadmap"
+          elif test("^docs/engineering/eng[0-9]+-[a-z0-9-]+\\.yaml$") then "engineering"
+          elif test("^docs/sprint-ends/[0-9][^/]*\\.yaml$") then "sprint_end_summary"
+          elif test("^docs/specs/software-requirements/srd[^/]*\\.yaml$") then "srd"
+          elif test("^docs/specs/themes/th[0-9][^/]*\\.yaml$") then "theme"
+          elif test("^docs/specs/(initiatives/in|objectives/obj)[0-9][^/]*\\.yaml$") then "initiative"
+          elif test("^docs/specs/epics/ep[0-9][^/]*\\.yaml$") then "epic"
+          elif test("^docs/specs/features/ft[0-9][^/]*\\.yaml$") then "feature"
+          elif test("^docs/specs/stories/st[0-9][^/]*\\.yaml$") then "story"
+          elif test("^control/(labels|policy|states|trackers|reports|people)\\.yaml$") then capture("^control/(?<k>[a-z]+)\\.yaml$").k
+          elif test("^status/issues/(st|ep)[0-9]{3}-[a-z0-9-]+\\.yaml$") then "issues_record"
+          else null end;
+        def picks($s; $at):
+          if ($s | type) == "object" and ($s.properties | type) == "object" and type == "object" then
+            ($s.properties | keys_unsorted) as $names
+            | keys_unsorted as $have
+            | ([$names[] as $n | $have | index([$n]) | select(. != null) | $have[.]]) as $known
+            | ($known + [$have[] as $k | select($names | index([$k]) | not) | $k]) as $order
+            | (if $order != $have then {at: $at, order: $order} else empty end),
+              (to_entries[] | .key as $k | .value | picks($s.properties[$k]; $at + [$k]))
+          elif ($s | type) == "object" and ($s.items | type) == "object" and type == "array" then
+            to_entries[] | .key as $i | .value | picks($s.items; $at + [$i])
+          else empty end;
+        def yqpath: if length == 0 then "." else map(if type == "number" then "[\(.)]" else "[\(tojson)]" end) | "." + join("") end;
+        JQ
+        : > "$work/repaired"
+        : > "$work/findings"
+        (cd "$m" && find docs control status/issues -type f -name '*.yaml' 2> /dev/null | LC_ALL=C sort) > "$work/docs"
+        while IFS= read -r f; do
+          kind=$(printf '%s' "$f" | jq -Rr -L "$work" 'include "kinds"; kind_of // ""') || exit 1
+          [ -n "$kind" ] && [ -f "$schemas/$kind.schema.yaml" ] || continue
+          if ! yq -o=json . "$m/$f" > "$work/doc.json" 2> "$work/yqerr"; then
+            printf '%s: does not read as YAML: %s\n' "$f" "$(tr '\n' ' ' < "$work/yqerr")" >> "$work/findings"; continue
+          fi
+          yq -o=json . "$schemas/$kind.schema.yaml" > "$work/schema.json" || exit 1
+          expr=$(jq -r -L "$work" --slurpfile s "$work/schema.json" 'include "kinds"; [picks($s[0]; [])] | map("\(.at | yqpath) |= pick(\(.order | tojson))") | join(" | ")' "$work/doc.json") || exit 1
+          if [ -n "$expr" ]; then
+            cp "$m/$f" "$work/before" || exit 1
+            yq -i "$expr" "$m/$f" || exit 1
+            cmp -s "$work/before" "$m/$f" || printf '%s\n' "$f" >> "$work/repaired"
+            yq -o=json . "$m/$f" > "$work/doc.json" || exit 1
+          fi
+          if ! jv "$schemas/$kind.schema.yaml" "$work/doc.json" > "$work/jv" 2>&1; then
+            printf '%s: %s\n' "$f" "$(grep -v '^jsonschema' "$work/jv" | tr '\n' ' ' | sed 's/  */ /g')" >> "$work/findings"
+          fi
+        done < "$work/docs"
+        # Each Markdown corpus document, read through the corpus unit's view and
+        # held to its level's schema (st004, ARCHITECTURE decision 17); one held
+        # in both forms, or whose Markdown does not parse, is a finding too. A
+        # corpus document is one the YAML pass reads at X.yaml, so the guides,
+        # the constitutions, the config formats, and the READMEs are none
+        # (GH-273).
+        (cd "$m" && find docs -type f -name '*.md' -not -path '*/testdata/*' 2> /dev/null | LC_ALL=C sort) \
+          | jq -Rr -L "$work" 'include "kinds"; select(sub("[.]md$"; ".yaml") | kind_of != null)' > "$work/markdown" || exit 1
+        if [ -s "$work/markdown" ]; then
+          agents=$(printenv SDLC_MANAGER_AGENTS || true)
+          [ -n "$agents" ] || agents=$(dirname "$templates")/agents
+          if [ -f "$agents/corpus-view/profile.yaml" ] && command -v agent-kernel > /dev/null; then
+            jq -R . "$work/markdown" | jq -s -c --arg dir "$m" --arg out "$work/view" --arg agents "$agents" --arg schemas "$schemas" \
+              '{dir: $dir, paths: ., out: $out, check: true, profiles: $agents, schemas: $schemas}' > "$work/view.json" || exit 1
+            if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$(pwd)" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err"; then
+              jq -r '.refused // [] | .[]' "$work/view.out" >> "$work/findings" 2> /dev/null || printf '%s\n' "the Markdown corpus does not read: $(head -c 400 "$work/view.out")" >> "$work/findings"
+            fi
+          else
+            printf '%s\n' "the corpus holds Markdown, and no corpus-view profile at $agents, or no agent-kernel on PATH, reads it" >> "$work/findings"
+          fi
+        fi
+
+        # Each file's action: the scaffold's, else extended or repaired where the
+        # mirror differs from the checkout; and the drift a run would change.
+        : > "$work/writes.ndjson"
+        while IFS= read -r p; do
+          [ -f "$m/$p" ] || continue
+          if [ -f "$p" ] && cmp -s "$p" "$m/$p"; then continue; fi
+          jq -cn --arg path "$p" --rawfile content "$m/$p" '{path: $path, content: $content}' >> "$work/writes.ndjson" || exit 1
+        done < "$work/paths"
+        jq -c -n --slurpfile plan "$work/plan.json" --slurpfile writes "$work/writes.ndjson" --slurpfile skills "$work/skills.json" \
+          --rawfile extended "$work/extended" --rawfile repaired "$work/repaired" --rawfile findings "$work/findings" \
+          --arg level "$level" --arg vendored "$vendored" --arg pinned "$pinned" '
+          ($extended | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: .[1]}) | from_entries) as $ext
+          | ($repaired | split("\n") | map(select(. != ""))) as $rep
+          | [$plan[0].files[] | .path as $p
+             | if .action == "kept" and $ext[$p] then {path: $p, action: "extended", reason: $ext[$p]}
+               elif .action == "kept" and .reason == "edited; init keeps it" then . + {reason: "edited; doctor keeps it"}
+               else . end] as $files
+          | ([$files[] | select(.action == "created" or .action == "appended" or .action == "refreshed" or .action == "extended" or .action == "repinned") | "\(.action) \(.path)"]
+            + [$files[] | select(.action == "refused") | "refused \(.path): \(.reason)"]
+            + [$rep[] | "repaired " + .]
+            + [($skills[0].results // [])[] | select(.action != "unchanged" and .action != "none") | "skill \(.action) \(.path)"]
+            + (if $vendored == "" then ["nothing is vendored in .sdlc-manager; run the upgrade profile"] else [] end)) as $drift
+          | {level: $level, files: $files, repair: {repaired: $rep, findings: ($findings | split("\n") | map(select(. != "")))},
+             skills: [($skills[0].results // [])[] | select(.action != "unchanged" and .action != "none") | {path, action}],
+             vendored: $vendored, pinned: $pinned, drift: $drift, drifted: (($drift | length) > 0 | tostring),
+             writes: $writes}'
+      - doctor_plan
+    stdin_source: $from(scaffold_plan).$
+    argv:
+      - {field: level, positional: true, position: 1, source: $from(scaffold_request).level, optional: true, default: "-"}
+      - {field: templates, positional: true, position: 2, source: $from(source).templates, optional: true, default: "-"}
+      - {field: schemas, positional: true, position: 3, source: $from(source).schemas, optional: true, default: "-"}
+      - {field: vendored, positional: true, position: 4, source: $from(source).vendored, optional: true, default: "-"}
+      - {field: pinned, positional: true, position: 5, source: $from(source).pinned, optional: true, default: "-"}
+      - {field: skills, positional: true, position: 6, source: $from(skills_file).path, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Plan the repair (srd043 R4.2-R4.5): in a mirror of the checkout, the files the scaffold plan writes, the system's kept control files and SRD extended with what the release now writes there - label axes and values, policy settings, the SRD's context and implementation targets - keeping every value a person set, and each YAML document's keys in its schema's order; then what jv still finds, the skills that differ from the release, and whether anything is vendored. It writes nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-doctor-types.PlanInput>
+      emits:
+        - {signal: DoctorPlanned, message: builtin.Message<sdlc-manager-doctor-types.DoctorPlan>}
+        - {signal: DoctorUnplanned, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: DoctorPlanned, parse: json}
+      - {exit: 1, signal: DoctorUnplanned}
+      - {default: CommandError}
+    output:
+      description: "Each file's action, the documents repaired and the findings left, the skills that differ, the drift, and what to write."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Reads the checkout, the templates, and the schemas; writes only its own temporary directory."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: DoctorUnplanned, condition: "a document or a template cannot be read", message_shape: "'<the output>'", state_after_failure: "nothing was written"}
+      - {signal: CommandError, condition: "sh, yq, jq, or jv cannot start", message_shape: "'doctor_plan: <error>'", state_after_failure: "nothing was written"}
+
+  - name: doctor_apply
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/plan.json" || exit 1
+        dry=$1
+        # The skills plan's file, which doctor_skills_file wrote, is this
+        # run's to remove once read (GH-269).
+        if [ "$2" != - ]; then cp "$2" "$work/skills.json" && rm -f "$2" || exit 1; fi
+        tab=$(printf '\t')
+        if [ "$dry" != true ]; then
+          jq -r '.writes | keys[]' "$work/plan.json" > "$work/indices" || exit 1
+          while IFS= read -r i; do
+            path=$(jq -r --argjson i "$i" '.writes[$i].path' "$work/plan.json") || exit 1
+            mkdir -p "$(dirname "$path")" && jq -j --argjson i "$i" '.writes[$i].content' "$work/plan.json" > "$path" || exit 1
+          done < "$work/indices"
+          # The skills the plan finds differing are written as install's
+          # skills apply writes them, so a skill reported updated is one
+          # written (GH-158); the files are ignored, nothing is tracked.
+          if [ "$2" != - ] && jq -e 'type == "object" and (.writes | type) == "array"' "$work/skills.json" > /dev/null 2>&1; then
+            jq -r '.writes[] | .path + "\t" + .skill' "$work/skills.json" > "$work/skill-writes" || exit 1
+            while IFS="$tab" read -r path skill; do
+              mkdir -p "$(dirname "$path")" && jq -j --arg s "$skill" '.skills[$s]' "$work/skills.json" > "$path" || exit 1
+            done < "$work/skill-writes"
+            jq -r '(.removes // [])[] | .path + "\t" + (.legacy | tostring)' "$work/skills.json" > "$work/skill-removes" || exit 1
+            while IFS="$tab" read -r path legacy; do
+              rm -f "$path" || exit 1
+              [ "$legacy" = true ] || rmdir "$(dirname "$path")" 2>/dev/null || true
+            done < "$work/skill-removes"
+            if jq -e '.exclude != null' "$work/skills.json" > /dev/null; then
+              path=$(jq -r '.exclude.path' "$work/skills.json") || exit 1
+              mkdir -p "$(dirname "$path")" && jq -j '.exclude.content' "$work/skills.json" > "$path" || exit 1
+            fi
+          fi
+        fi
+        jq -c --arg dry "$dry" 'del(.writes) + {dry_run: ($dry == "true")}' "$work/plan.json"
+      - doctor_apply
+    stdin_source: $from(doctor_plan).$
+    argv:
+      - {field: dry_run, positional: true, position: 1, source: $from(install_request).dry_run, optional: true, default: "-"}
+      - {field: skills_plan, positional: true, position: 2, source: $from(skills_file).path, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Repair the repository as planned (srd043 R4): write each file the plan changes and each skill it finds differing (GH-158), or, in a dry run, report the drift and write nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-doctor-types.ApplyInput>
+      emits:
+        - {signal: Repaired, message: builtin.Message<sdlc-manager-doctor-types.Report>}
+        - {signal: NotRepaired, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Repaired, parse: json}
+      - {exit: 1, signal: NotRepaired}
+      - {default: CommandError}
+    output:
+      description: "doctor's report: the level, each file's action, the repair, the skills, the vendored release, and the drift."
+    side_effects:
+      - {kind: filesystem_write, target: repository, description: "Writes the missing files, the refreshed blocks, the extended control files, the repaired documents, and the agents' differing skills, which git ignores; nothing is committed."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: "The files are the checkout's, the person's to commit or discard; a rerun changes nothing."}
+    errors:
+      - {signal: NotRepaired, condition: "a file cannot be written", message_shape: "'<the output>'", state_after_failure: "the files written before the failure are in place; a rerun finishes"}
+      - {signal: CommandError, condition: "sh or jq cannot start", message_shape: "'doctor_apply: <error>'", state_after_failure: "nothing was written"}
+
+  - name: doctor_clean
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: "Whether doctor found no drift: nothing to write, no skill to change, and the release vendored (GH-64)."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NoDrift, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: Drift, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(doctor_plan).drifted
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: NoDrift
+      unsatisfied: Drift

@@ -1,0 +1,165 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: sprint-end-facts
+purpose: |-
+  Gather a period's sprint-end facts (srd038 R1, R2.2): the period's
+  aggregate of the reports written in place, each Sprint Goal of the
+  sprint-end issue's repository, and of every team's when it is the
+  system repository, with its ledger, reported status, and outcome, met
+  only when its ledger says so, and the version release next recommends
+  from the commits since the artifact's latest tag. Use when a sprint-end
+  skill drafts the period's summary.
+
+  This machine has no model state and no sdlc-manager binary (st016,
+  sdlc-manager#42; tpm ARCHITECTURE decisions 8 and 9): the reports unit
+  collects and aggregates the period, the sprint-end unit reads the
+  ledgers with gh, the release unit recommends the version with git, and
+  one jq declaration composes the facts. The run starts in the artifact's
+  checkout; the request names the project, the artifact, the weeks (from,
+  to), and the system checkout (control) and its ref.
+configuration:
+  machine: plugin/agents/sprint-end-facts/machine.yaml
+  tools: plugin/agents/sprint-end-facts/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+lifecycle: |-
+  1. Idle → Fields (Seed): reports_fields
+  2. Fields → Request (FieldsRead): reports_request
+  3. Request → Release (RequestRead): release_request
+  4. Release → Control (ReleaseRead): read_control
+  5. Control → Policy (ControlRead): release_policy
+  6. Policy → Program (PolicyRead): reports_program
+  7. Program → Collect (ProgramRead): reports_collect
+  8. Collect → Facts (Collected): reports_facts
+  9. Facts → Aggregate (FactsRead): reports_aggregate
+  10. Aggregate → Goals (Aggregated): sprint_end_goals
+  11. Goals → Local (GoalsRead): local_tags
+  12. Local → Remote (TagsRead): remote_tags
+  13. Remote → Latest (ToolDone): release_latest
+  14. Latest → Commits (LatestRead): release_commits
+  15. Commits → Recommend (CommitsRead): release_recommend
+  16. Recommend → Compose (Recommended): sprint_end_compose
+  17. Recommend → Compose (NothingToRelease): sprint_end_compose
+  18. Compose → Done (FactsComposed)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 21
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Fields, meaning: 'reports_fields reads the parameters this profile takes.'}
+- {name: Request, meaning: 'reports_request reads the run''s request.'}
+- {name: Release, meaning: 'release_request reads the artifact.'}
+- {name: Control, meaning: 'read_control reads the system checkout''s control files and subsystem SRDs.'}
+- {name: Policy, meaning: 'release_policy reads how the artifact''s tags are written and classified.'}
+- {name: Program, meaning: 'reports_program reads the roster and the teams.'}
+- {name: Collect, meaning: 'reports_collect reads the period''s reports where they were written.'}
+- {name: Facts, meaning: 'reports_facts reads the ledgers, issues, and merges the signals need.'}
+- {name: Aggregate, meaning: 'reports_aggregate computes the period''s aggregate.'}
+- {name: Goals, meaning: 'sprint_end_goals reads each Sprint Goal with its ledger.'}
+- {name: Local, meaning: 'local_tags reads the checkout''s tags.'}
+- {name: Remote, meaning: 'remote_tags reads origin''s tags.'}
+- {name: Latest, meaning: 'release_latest names the latest version and the candidates.'}
+- {name: Commits, meaning: 'release_commits reads the commits since the latest tag.'}
+- {name: Recommend, meaning: 'release_recommend recommends the next version, or says there is nothing to release.'}
+- {name: Compose, meaning: 'sprint_end_compose composes the facts.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The facts are the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The request, the control checkout, the policy, the roster, the history, or the period was refused, with its reason.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. GitHub, git, or the run failed outside the words' refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: 'Loop initialization.'}
+- {name: FieldsRead, trigger: 'The parameters are read.'}
+- {name: RequestRead, trigger: 'The request is read.'}
+- {name: RequestRefused, trigger: 'A week in the request does not read.'}
+- {name: ReleaseRead, trigger: 'The request names the artifact.'}
+- {name: ReleaseRefused, trigger: 'The request names no artifact, or one with a space.'}
+- {name: ControlRead, trigger: 'The control files are read.'}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or Markdown.'}
+- {name: PolicyRead, trigger: 'The policy is read.'}
+- {name: PolicyRefused, trigger: 'control/policy.yaml does not parse, or holds a value its schema does not admit.'}
+- {name: ProgramRead, trigger: 'The roster and teams are read.'}
+- {name: ProgramRefused, trigger: 'No system checkout, or its roster is Markdown or unreadable.'}
+- {name: Collected, trigger: 'The period''s reports are collected.'}
+- {name: CollectRefused, trigger: 'The period''s team is refused.'}
+- {name: FactsRead, trigger: 'The facts are read.'}
+- {name: Aggregated, trigger: 'The aggregate is computed.'}
+- {name: GoalsRead, trigger: 'The Sprint Goals are read.'}
+- {name: GoalsRefused, trigger: 'The request names no project.'}
+- {name: TagsRead, trigger: 'The checkout''s tags are read.'}
+- {name: ToolDone, trigger: 'origin''s tags are read.'}
+- {name: LatestRead, trigger: 'The latest version and the candidates are named.'}
+- {name: CommitsRead, trigger: 'The commits since the latest tag are read.'}
+- {name: CommitsUnread, trigger: 'The history since the latest tag is not in the checkout.'}
+- {name: Recommended, trigger: 'The next version is recommended.'}
+- {name: NothingToRelease, trigger: 'Nothing changed the artifact since its latest tag.'}
+- {name: FactsComposed, trigger: 'The facts are composed.'}
+- {name: ToolFailed, trigger: 'A read failed, with its reason.'}
+- {name: CommandError, trigger: 'Infrastructure-level error (not a tool failure).'}
+transitions:
+- {state: Idle, signal: Seed, next: Fields, action: reports_fields, label: fields}
+- {state: Fields, signal: FieldsRead, next: Request, action: reports_request, label: request}
+- {state: Request, signal: RequestRead, next: Release, action: release_request, label: release}
+- {state: Release, signal: ReleaseRead, next: Control, action: read_control, label: control}
+- {state: Control, signal: ControlRead, next: Policy, action: release_policy, label: policy}
+- {state: Policy, signal: PolicyRead, next: Program, action: reports_program, label: program}
+- {state: Program, signal: ProgramRead, next: Collect, action: reports_collect, label: collection}
+- {state: Collect, signal: Collected, next: Facts, action: reports_facts, label: facts}
+- {state: Facts, signal: FactsRead, next: Aggregate, action: reports_aggregate, label: aggregation}
+- {state: Aggregate, signal: Aggregated, next: Goals, action: sprint_end_goals, label: goals}
+- {state: Goals, signal: GoalsRead, next: Local, action: local_tags, label: local}
+- {state: Local, signal: TagsRead, next: Remote, action: remote_tags, label: remote}
+- {state: Remote, signal: ToolDone, next: Latest, action: release_latest, label: latest}
+- {state: Latest, signal: LatestRead, next: Commits, action: release_commits, label: commits}
+- {state: Commits, signal: CommitsRead, next: Recommend, action: release_recommend, label: candidate}
+- {state: Recommend, signal: Recommended, next: Compose, action: sprint_end_compose, summary: true}
+- {state: Recommend, signal: NothingToRelease, next: Compose, action: sprint_end_compose, summary: true}
+- {state: Fields, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Release, signal: ReleaseRefused, next: Refused}
+- {state: Release, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Policy, signal: PolicyRefused, next: Refused}
+- {state: Policy, signal: CommandError, next: Failed}
+- {state: Program, signal: ProgramRefused, next: Refused}
+- {state: Program, signal: CommandError, next: Failed}
+- {state: Collect, signal: CollectRefused, next: Refused}
+- {state: Collect, signal: ToolFailed, next: Failed}
+- {state: Collect, signal: CommandError, next: Failed}
+- {state: Facts, signal: ToolFailed, next: Failed}
+- {state: Facts, signal: CommandError, next: Failed}
+- {state: Aggregate, signal: CommandError, next: Failed}
+- {state: Goals, signal: GoalsRefused, next: Refused}
+- {state: Goals, signal: ToolFailed, next: Failed}
+- {state: Goals, signal: CommandError, next: Failed}
+- {state: Local, signal: ToolFailed, next: Refused}
+- {state: Local, signal: CommandError, next: Failed}
+- {state: Remote, signal: ToolFailed, next: Failed}
+- {state: Remote, signal: CommandError, next: Failed}
+- {state: Latest, signal: CommandError, next: Failed}
+- {state: Commits, signal: CommitsUnread, next: Refused}
+- {state: Commits, signal: ToolFailed, next: Refused}
+- {state: Commits, signal: CommandError, next: Failed}
+- {state: Recommend, signal: CommandError, next: Failed}
+- {state: Compose, signal: FactsComposed, next: Done}
+- {state: Compose, signal: CommandError, next: Failed}
+- {state: Idle, signal: CommandError, next: Failed}

@@ -1,0 +1,128 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The milestone machine's words (sdlc-manager#293): the request, the
+# repository's milestones from the GitHub rest unit, whether one of the
+# title is there, the unit's create_milestone, and the report. No word is
+# an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-milestone-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: milestone_request
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        (.parameters // .) as $r
+        | ($r.project // "" | tostring) as $p
+        | ($r.title // $r.milestone // "" | tostring | gsub("^\\s+|\\s+$"; "")) as $t
+        | ($r.due_on // "" | tostring | gsub("^\\s+|\\s+$"; "")) as $d
+        | if ($p | test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") | not) then refuse("the request names no repository as owner/name: project is \($p | @json)")
+          elif $t == "" then refuse("the request names no milestone title; give one, such as \"2.0.1\"")
+          elif $d != "" and ($d | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}") | not) then refuse("due_on must be YYYY-MM-DD, not \($d | @json)")
+          else {project: $p, owner: ($p | split("/")[0]), name: ($p | split("/")[1]), milestone_title: $t,
+                milestone_description: ($r.description // "" | tostring),
+                # Noon UTC, as plan-push writes it, so GitHub keeps the day (GH-156).
+                due_on: (if $d == "" then null else $d[0:10] + "T12:00:00Z" end)} end
+    stdin_source: $from(seed).$
+    visibility: internal
+    category: word
+    description: 'Read the repository and the milestone''s title, description, and due date, refusing a request that names no repository as owner/name, no title, or a due date that is not YYYY-MM-DD.'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-milestone-declarations-types.Request>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 5, signal: RequestRefused}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: project, owner, name, milestone_title, milestone_description, and due_on.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: RequestRefused, condition: 'the request names no repository as owner/name, no title, or a malformed due date', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'milestone_request: <error>', state_after_failure: nothing was written}
+
+  - name: milestone_existing
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $q
+        | (.mapped.items // "[]" | if type == "string" then fromjson else . end)
+        | ([.[] | select(.title == $q.milestone_title)] | first) as $m
+        | if $m == null then (if $q.due_on == null then ("no due date\n" | halt_error(6)) else false end)
+          else {project: $q.project, milestone: $q.milestone_title, number: $m.number, due_on: $m.due_on, changed: false} end
+      - --jsonargs
+    stdin_source: $from(milestones).$
+    argv:
+      - {field: request, positional: true, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: 'The repository''s milestone of the title, open or closed, which the run reuses and reports unchanged; none when the repository lacks it, undated when the request names no due date, since GitHub refuses a null due_on (sdlc-manager#324).'
+    signature:
+      input: builtin.Message<sdlc-manager-milestone-declarations-types.ReportInput>
+      emits:
+        - {signal: Present, message: builtin.Message<sdlc-manager-milestone-declarations-types.Report>}
+        - {signal: Absent, message: builtin.Message<builtin.Text>}
+        - {signal: AbsentUndated, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Present, parse: json}
+      - {exit: 1, signal: Absent}
+      - {exit: 6, signal: AbsentUndated}
+      - {default: CommandError}
+    output:
+      description: The report on the milestone the repository has, changed false; false when it has none and the request names a due date, and exit 6 when it names none.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the repository's milestones.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or the listing is not JSON', message_shape: 'milestone_existing: <error>', state_after_failure: nothing was written}
+
+  - name: milestone_created
+    type: exec
+    binary: jq
+    args:
+      - --null-input
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $q | $ARGS.positional[1].mapped as $c
+        | {project: $q.project, milestone: $q.milestone_title, number: $c.number, due_on: $q.due_on, changed: true}
+      - --jsonargs
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: created, positional: true, position: 2, source: $from(created).$}
+    visibility: internal
+    category: word
+    description: The report on the milestone this run created.
+    signature:
+      input: builtin.Message<sdlc-manager-milestone-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-milestone-declarations-types.Report>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: project, milestone, number, due_on, and changed true.
+    side_effects:
+      - {kind: none, target: command_state, description: Prints the report.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A print changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'milestone_created: <error>', state_after_failure: the milestone stands as written}

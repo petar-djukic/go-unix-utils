@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The sprint-end-facts workflow as a declarative-agents profile (st016, sdlc-manager#42):
+# a model-free machine of words, which a skill runs with the stock agent-kernel.
+kind: agent-profile
+schema_version: 1
+name: sprint-end-facts
+packages: [agent-core-tools]
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml
+  - agent-core-tools:exec/remote-tags.yaml

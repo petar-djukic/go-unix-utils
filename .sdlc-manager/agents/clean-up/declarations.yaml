@@ -1,0 +1,433 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The clean-up word's tools (st009 R1.4; GH-2796), declarations over git
+# with no sdlc-manager binary: the facts, read once from the run's
+# directory before anything is removed; the value predicates that keep what
+# a person changed or git has not merged; the worktree removed, the branch
+# deleted with git branch -d, never -D, and origin's branch deleted, each
+# run from the main checkout by git -C, since the worktree the run started
+# in may be the one removed; and the report, which reads what is left and
+# says what each word did and why anything is kept. Every tool after the
+# facts runs from /, so none starts in a directory clean-up removed.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-clean-up-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/predicate-types.yaml
+tools:
+  - name: cleanup_facts
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        branch=$(printf %s "$1" | tr -d '[:space:]')
+        common=$(git rev-parse --path-format=absolute --git-common-dir 2>&1) || { echo "clean-up needs a local checkout: $common"; exit 1; }
+        case "$common" in */.git) main=$(dirname "$common") ;; *) main=$common ;; esac
+        [ -n "$branch" ] || branch=$(git branch --show-current)
+        [ -n "$branch" ] || { echo "clean-up names no branch: the run's directory is on none, and the request names none"; exit 1; }
+        current=$(git -C "$main" branch --show-current)
+        local=false
+        git -C "$main" rev-parse --verify -q "refs/heads/$branch" >/dev/null && local=true
+        merged=true
+        [ "$local" = true ] && ! git -C "$main" merge-base --is-ancestor "refs/heads/$branch" HEAD && merged=false
+        # An issue that will not be delivered is discarded (GH-308): the
+        # request names discard true, or the branch's issue, the number it
+        # starts with, is closed not planned. Its unmerged branch is deleted
+        # and its open pull request closed; a worktree with changes is kept.
+        discard=false
+        [ "$(printf %s "$2" | tr -d '[:space:]')" = true ] && discard=true
+        issue=$(printf %s "$branch" | sed -n 's/^\([0-9][0-9]*\)-.*/\1/p')
+        discarded=
+        [ "$discard" = true ] && discarded="the request names discard"
+        if [ "$merged" = false ] && [ "$discard" = false ] && [ -n "$issue" ] && command -v gh > /dev/null 2>&1; then
+          state=$(cd "$main" && gh issue view "$issue" --json state,stateReason --jq '.state + " " + .stateReason' 2> /dev/null) || state=
+          [ "$state" = "CLOSED NOT_PLANNED" ] && discard=true discarded="#$issue is closed not planned"
+        fi
+        pull=
+        if [ "$discard" = true ] && command -v gh > /dev/null 2>&1; then
+          pull=$(cd "$main" && gh pr list --head "$branch" --state open --json number --jq '.[0].number // ""' 2> /dev/null) || pull=
+        fi
+        worktree=$(git -C "$main" worktree list --porcelain | awk -v want="branch refs/heads/$branch" '/^worktree /{w=substr($0, 10)} $0 == want {print w}')
+        [ -n "$worktree" ] && [ "$(cd "$worktree" 2>/dev/null && pwd -P)" = "$(cd "$main" && pwd -P)" ] && worktree=
+        dirty=false
+        [ -n "$worktree" ] && [ -n "$(git -C "$worktree" status --porcelain 2>&1)" ] && dirty=true
+        remote=unread
+        heads=$(git -C "$main" ls-remote --heads origin "refs/heads/$branch" 2>/dev/null) && { remote=false; [ -n "$heads" ] && remote=true; }
+        jq -nc --arg branch "$branch" --arg main "$main" --arg current "$current" --arg local "$local" --arg merged "$merged" \
+          --arg worktree "$worktree" --arg dirty "$dirty" --arg remote "$remote" --arg discard "$discard" --arg discarded "$discarded" --arg pull "$pull" '
+          {branch: $branch, main: $main, is_main: ($current == $branch | tostring), local: $local, merged: $merged,
+           worktree: $worktree, dirty: $dirty, remote: $remote, discard: $discard, discarded: $discarded, pull: $pull,
+           removable: ($merged == "true" or $discard == "true" | tostring)}
+          | .why = (if .is_main == "true" then "\($branch) is the main checkout'"'"'s branch"
+                    elif .removable == "false" then "\($branch) is not merged into the main checkout'"'"'s branch, so nothing is removed"
+                    elif .dirty == "true" then "\($worktree) holds changes git status shows; commit or discard them, then remove it"
+                    else "" end)'
+      - cleanup_facts
+    argv:
+      - {field: branch, positional: true, position: 1, source: $from(seed).branch, optional: true, default: " "}
+      - {field: discard, positional: true, position: 2, source: $from(seed).discard, optional: true, default: " "}
+    visibility: internal
+    category: word
+    description: 'What clean-up finds before it removes anything: the branch, the main checkout, whether the branch is checked out there, merged, held by a worktree with changes, and on origin, whether it is discarded, as the request names or its issue is closed not planned, with its open pull request, and why anything is kept (GH-308).'
+    signature:
+      input: builtin.Message<sdlc-manager-clean-up-declarations-types.FactsInput>
+      emits:
+        - {signal: FactsRead, message: builtin.Message<sdlc-manager-clean-up-declarations-types.Facts>}
+        - {signal: CleanupRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FactsRead, parse: json}
+      - {exit: 1, signal: CleanupRefused}
+      - {default: CommandError}
+    output:
+      description: branch, main, is_main, local, merged, worktree, dirty, remote, discard, discarded, pull, removable, and why.
+    side_effects:
+      - {kind: none, target: git_checkout, description: 'Reads the checkout, its worktrees, origin''s branches, and, for an unmerged branch, its issue''s state and open pull request with gh.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CleanupRefused, condition: 'the run is in no git checkout, or names no branch and is on none', message_shape: 'clean-up needs a local checkout: <reason>', state_after_failure: the worktree and branches are as they were}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'cleanup_facts: <error>', state_after_failure: the worktree and branches are as they were}
+
+  - name: cleanup_not_main
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the branch is not the one the main checkout has checked out, which clean-up never removes.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NotMainBranch, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: MainBranch, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).is_main
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: NotMainBranch
+      unsatisfied: MainBranch
+
+  - name: cleanup_merged
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the main checkout's branch has merged the branch, or it is discarded (GH-308); nothing is removed for one it has not, whose work would be left in a branch with no worktree.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Merged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: Unmerged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).removable
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: Merged
+      unsatisfied: Unmerged
+
+  - name: cleanup_has_worktree
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether a worktree other than the main checkout has the branch checked out.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: WorktreeFound, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoWorktreeFound, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).worktree
+      op: non_empty
+      operand_type: string
+      satisfied: WorktreeFound
+      unsatisfied: NoWorktreeFound
+
+  - name: cleanup_clean
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the worktree holds no change git status shows; one that does is kept, with its branch.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: WorktreeClean, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: WorktreeChanged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).dirty
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: WorktreeClean
+      unsatisfied: WorktreeChanged
+
+  - name: cleanup_remove_worktree
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - git -C "$1" worktree remove "$2"
+      - cleanup_remove_worktree
+    dir: /
+    argv:
+      - {field: main, positional: true, position: 1, source: $from(facts).main}
+      - {field: worktree, positional: true, position: 2, source: $from(facts).worktree}
+    visibility: internal
+    category: boundary
+    description: Remove the worktree from the main checkout; git refuses one with changes.
+    signature:
+      input: builtin.Message<sdlc-manager-clean-up-declarations-types.PathsInput>
+      emits:
+        - {signal: WorktreeRemoved, message: builtin.Message<builtin.Text>}
+        - {signal: WorktreeKept, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: WorktreeRemoved}
+      - {exit: [1, 128], signal: WorktreeKept}
+      - {default: CommandError}
+    output:
+      description: git's output.
+    side_effects:
+      - {kind: filesystem_write, target: the issue's worktree, description: 'Removes the worktree pop opened, from the main checkout.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The branch is merged into the default branch; pop opens a new worktree when one is needed.}
+    errors:
+      - {signal: WorktreeKept, condition: git refuses to remove the worktree, message_shape: '<git''s output>', state_after_failure: the worktree and branches are as they were}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'cleanup_remove_worktree: <error>', state_after_failure: the worktree and branches are as they were}
+
+  - name: cleanup_has_branch
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the main checkout has the branch to delete.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: BranchHere, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoBranchHere, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).local
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: BranchHere
+      unsatisfied: NoBranchHere
+
+  - name: cleanup_delete_branch
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - if [ "$3" = true ]; then git -C "$1" branch -D "$2"; else git -C "$1" branch -d "$2"; fi
+      - cleanup_delete_branch
+    dir: /
+    argv:
+      - {field: main, positional: true, position: 1, source: $from(facts).main}
+      - {field: branch, positional: true, position: 2, source: $from(facts).branch}
+      - {field: discard, positional: true, position: 3, source: $from(facts).discard}
+    visibility: internal
+    category: boundary
+    description: Delete the branch in the main checkout with git branch -d, so git keeps a branch it has not merged, or with -D for a discarded issue's branch, whose work will not be delivered (GH-308).
+    signature:
+      input: builtin.Message<sdlc-manager-clean-up-declarations-types.BranchInput>
+      emits:
+        - {signal: BranchDeleted, message: builtin.Message<builtin.Text>}
+        - {signal: BranchKept, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BranchDeleted}
+      - {exit: 1, signal: BranchKept}
+      - {default: CommandError}
+    output:
+      description: git's output.
+    side_effects:
+      - {kind: filesystem_write, target: git_repository, description: Deletes the merged branch in the main checkout.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The branch is merged; its commits are on the default branch.}
+    errors:
+      - {signal: BranchKept, condition: 'git keeps the branch, as one the main checkout has not merged', message_shape: '<git''s output>', state_after_failure: the branch is here and on origin}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'cleanup_delete_branch: <error>', state_after_failure: the branch is here and on origin}
+
+  - name: cleanup_has_pull
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether a discarded issue's branch has an open pull request to close (GH-308).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: PullFound, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoPullFound, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).pull
+      op: non_empty
+      operand_type: string
+      satisfied: PullFound
+      unsatisfied: NoPullFound
+
+  - name: cleanup_close_pull
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        cd "$1" && gh pr close "$2" --comment "Closed by clean-up: $3, so its worktree and branches are discarded."
+      - cleanup_close_pull
+    dir: /
+    argv:
+      - {field: main, positional: true, position: 1, source: $from(facts).main}
+      - {field: pull, positional: true, position: 2, source: $from(facts).pull}
+      - {field: discarded, positional: true, position: 3, source: $from(facts).discarded}
+    visibility: internal
+    category: boundary
+    description: Close a discarded issue's open pull request with a comment saying why, before origin's branch is deleted (GH-308).
+    signature:
+      input: builtin.Message<sdlc-manager-clean-up-declarations-types.PullInput>
+      emits:
+        - {signal: PullClosed, message: builtin.Message<builtin.Text>}
+        - {signal: PullKept, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PullClosed}
+      - {exit: 1, signal: PullKept}
+      - {default: CommandError}
+    output:
+      description: gh's output.
+    side_effects:
+      - {kind: external_api, target: github.pull_request, description: Comments on and closes the discarded issue's open pull request.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'A person reopens the pull request; its branch is deleted on origin after it.'}
+    errors:
+      - {signal: PullKept, condition: gh cannot close the pull request, message_shape: '<gh''s output>', state_after_failure: the pull request stays open}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'cleanup_close_pull: <error>', state_after_failure: the pull request stays open}
+
+  - name: cleanup_on_origin
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether origin has the branch to delete.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: OnOrigin, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NotOnOrigin, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(facts).remote
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: OnOrigin
+      unsatisfied: NotOnOrigin
+
+  - name: cleanup_delete_remote
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - git -C "$1" push -q origin --delete "$2"
+      - cleanup_delete_remote
+    dir: /
+    argv:
+      - {field: main, positional: true, position: 1, source: $from(facts).main}
+      - {field: branch, positional: true, position: 2, source: $from(facts).branch}
+    visibility: internal
+    category: boundary
+    description: Delete the merged or discarded branch on origin, once the main checkout's is gone.
+    signature:
+      input: builtin.Message<sdlc-manager-clean-up-declarations-types.BranchInput>
+      emits:
+        - {signal: RemoteDeleted, message: builtin.Message<builtin.Text>}
+        - {signal: RemoteKept, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RemoteDeleted}
+      - {exit: [1, 128], signal: RemoteKept}
+      - {default: CommandError}
+    output:
+      description: git's output.
+    side_effects:
+      - {kind: external_api, target: origin, description: Deletes the merged branch on origin.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The branch is merged into the default branch.}
+    errors:
+      - {signal: RemoteKept, condition: origin refuses the delete, message_shape: '<git''s output>', state_after_failure: origin keeps the branch}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'cleanup_delete_remote: <error>', state_after_failure: origin keeps the branch}
+
+  - name: cleanup_report
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        facts=$1
+        main=$(printf %s "$facts" | jq -r .main)
+        branch=$(printf %s "$facts" | jq -r .branch)
+        worktree=$(printf %s "$facts" | jq -r .worktree)
+        listed=false
+        [ -n "$worktree" ] && git -C "$main" worktree list --porcelain | grep -qxF "worktree $worktree" && listed=true
+        here=false
+        git -C "$main" rev-parse --verify -q "refs/heads/$branch" >/dev/null && here=true
+        there=unread
+        heads=$(git -C "$main" ls-remote --heads origin "refs/heads/$branch" 2>/dev/null) && { there=false; [ -n "$heads" ] && there=true; }
+        pull=$(printf %s "$facts" | jq -r '.pull // ""')
+        open=
+        [ -n "$pull" ] && open=$(cd "$main" && gh pr view "$pull" --json state --jq .state 2> /dev/null)
+        printf %s "$facts" | jq -c --arg listed "$listed" --arg here "$here" --arg there "$there" --arg open "$open" '
+          def act($before; $after; $gone): if $before != "true" then "none" elif $after == "true" then "kept" else $gone end;
+          (if .worktree == "" then "none" elif $listed == "true" then "kept" else "removed" end) as $wa
+          | act(.local; $here; "deleted") as $ba
+          | (if .remote == "unread" then "none" else act(.remote; $there; "deleted") end) as $ra
+          | (if (.pull // "") == "" then "none" elif $open == "CLOSED" then "closed" else "kept" end) as $pa
+          | {
+              worktree: .worktree, worktree_action: $wa, branch: .branch, branch_action: $ba, remote_action: $ra,
+              pull: (.pull // ""), pull_action: $pa, discarded: (.discarded // ""),
+              reasons: ((if .is_main == "true" or (.removable // .merged) == "false" then [.why]
+                else
+                  (if .dirty == "true" then [.why] else [] end)
+                  + (if $wa == "kept" and .dirty != "true" then ["\(.worktree) could not be removed"] else [] end)
+                  + (if $wa == "kept" then ["\(.branch) is kept with its worktree"] else [] end)
+                  + (if $wa != "kept" and $ba == "kept" then ["\(.branch) is not merged into the main checkout'"'"'s branch, so it is kept"] else [] end)
+                  + (if $wa != "kept" and $ba != "kept" and $ra == "kept" then ["origin'"'"'s \(.branch) could not be deleted"] else [] end)
+                  + (if $wa != "kept" and $pa == "kept" then ["pull request #\(.pull) could not be closed"] else [] end)
+                end)
+                + (if .remote == "unread" then ["origin could not be read"] else [] end)),
+              dry_run: false
+            }'
+      - cleanup_report
+    dir: /
+    argv:
+      - {field: facts, positional: true, source: $from(facts).$}
+    visibility: internal
+    category: word
+    description: What clean-up did, read from what is left against the facts it started from — the worktree, the branch, origin's branch, and a discarded issue's pull request, each removed, deleted, or closed, kept with the reason, or none — the run's report (GH-2796, GH-308).
+    signature:
+      input: builtin.Message<sdlc-manager-clean-up-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-clean-up-declarations-types.Report>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: worktree, worktree_action, branch, branch_action, remote_action, pull, pull_action, discarded, and reasons.
+    side_effects:
+      - {kind: none, target: git_checkout, description: 'Reads what is left of the worktree, the branches, and the pull request.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'sh or jq cannot start, or the facts are not JSON', message_shape: 'cleanup_report: <error>', state_after_failure: the worktree and branches are as clean-up left them}

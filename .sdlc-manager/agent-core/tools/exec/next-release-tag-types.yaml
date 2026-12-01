@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of next-release-tag.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-next-release-tag-types
+types:
+  - name: NextReleaseTagInput
+    schema:
+      properties:
+        remote:
+          description: The remote name.
+          type: string
+      type: object
+  - name: NextReleaseTagOutput
+    schema:
+      properties:
+        name:
+          type: string
+      required:
+        - name
+      type: object

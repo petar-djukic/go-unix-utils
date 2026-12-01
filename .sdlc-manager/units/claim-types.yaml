@@ -1,0 +1,69 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of claim.yaml's tools (st009 R1.1).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-claim-types
+types:
+  - name: RequestInput
+    schema:
+      type: object
+      properties:
+        origin:
+          description: The run's checkout's origin URL, as git prints it, or nothing when it has none.
+          type: string
+        project:
+          description: The repository whose checkout holds the issue's branch, owner/name; empty is the one the checkout's origin names.
+          type: string
+        issue:
+          description: 'The issue: its number, or project#number in another repository; empty lists what can be taken.'
+          type: string
+        issue_project:
+          description: The repository holding the issue, when not project, such as a status issue taken in the reports repository (srd018 R6.1).
+          type: string
+        branch:
+          description: The branch to open in place of the one named for the issue (GH-47).
+          type: string
+  - name: TakeableInput
+    schema:
+      type: object
+      properties:
+        project:
+          description: The repository whose open issues are listed, owner/name.
+          type: string
+        me:
+          description: The caller's login.
+          type: string
+  - name: FactsInput
+    schema:
+      type: object
+      properties:
+        me:
+          description: The caller's login, as github_get_user read it.
+          type: string
+        project:
+          description: The issue's repository, owner/name.
+          type: string
+  - name: Facts
+    schema:
+      type: object
+      required: [me, tracking, others, admitted, mine, why]
+      properties:
+        me:
+          description: The caller's login.
+          type: string
+        tracking:
+          description: Whether the issue is a tracking issue, which is never popped, true or false.
+          type: string
+        others:
+          description: The issue's assignees other than the caller, comma-separated; empty when there are none.
+          type: string
+        admitted:
+          description: Whether admission admits the issue as pop reads it — false only for a data issue carrying the triage label — true or false.
+          type: string
+        mine:
+          description: Whether the caller is already assigned, true or false.
+          type: string
+        why:
+          description: The refusal a person reads when one of the claim's predicates refuses, or empty.
+          type: string

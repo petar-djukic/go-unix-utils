@@ -1,0 +1,101 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Cohere rerank (srd058 R1.3): the operation rerank on the client reranker,
+# emitting Reranked with results as {index, relevance_score} entries that
+# address the submitted documents by position.
+kind: rest-definition
+schema_version: 1
+unit: provider-cohere-rerank
+params:
+- name: query_selector
+  type: string
+  description: The selector the query text is read from, under body_source.
+- name: documents_selector
+  type: string
+  description: The selector the candidate documents are read from, under body_source.
+- name: body_source
+  type: string
+  enum: [command_state, previous_result]
+  default: command_state
+- name: top_n
+  type: integer
+  default: 8
+  description: How many results to keep; a deployment's composition budget.
+- name: model
+  type: string
+  default: rerank-v3.5
+- name: allow_scheme
+  type: string
+  default: https
+  description: The scheme of the client's endpoint and its allowlist (srd058 R1.6). A literal or load-time parameter, never an environment reference or a $from selector (srd061 R5.2).
+- name: allow_host
+  type: string
+  default: api.cohere.com
+  description: The host of the client's endpoint and its allowlist; an importer whose provider runs elsewhere passes it as a literal.
+- name: allow_port
+  type: integer
+  default: 443
+  description: The port of the client's endpoint and its allowlist.
+- name: token_ref
+  type: string
+  default: COHERE_API_KEY
+  description: The credential reference the bearer token is read from, an environment variable name or file:<absolute path> for a key mounted from a Secret (srd028 R15.1).
+rest:
+  version: v1
+  auth:
+    reranker_auth:
+      type: bearer
+      token_ref: $param(token_ref)
+  limits:
+    reranker_limits:
+      timeout: 60s
+      max_request_bytes: 1048576
+      max_response_bytes: 4194304
+      redirect:
+        mode: none
+      network:
+        schemes: [$param(allow_scheme)]
+        hosts: [$param(allow_host)]
+        ports:
+          - $param(allow_port)
+  clients:
+    reranker:
+      base_url: $param(allow_scheme)://$param(allow_host):$param(allow_port)
+      auth_ref: reranker_auth
+      limits_ref: reranker_limits
+      operations:
+        rerank:
+          method: POST
+          path: /v2/rerank
+          params:
+            body_schema:
+              type: object
+              required: [query, documents]
+              properties:
+                query: {type: string}
+                documents: {type: array}
+            body_source: $param(body_source)
+            input_mapping:
+              query: $param(query_selector)
+              documents: $param(documents_selector)
+          body:
+            model: $param(model)
+            query: "{{ params.query }}"
+            documents: "{{ params.documents }}"
+            top_n: $param(top_n)
+          success: {status: [200], signal: Reranked}
+          failures:
+          - {status: [401, 403], signal: ProviderUnauthorized}
+          - {status: [429], signal: ProviderThrottled}
+          - {status: [500, 502, 503, 504], signal: ProviderUnavailable}
+          - {stage: network_policy, signal: ProviderRefused}
+          response:
+            output:
+              results: $.results
+          side_effects:
+          - kind: external_api
+            target: cohere.rerank
+            state: read_only
+          reversibility:
+            classification: reversible
+            undo: noop

@@ -1,0 +1,105 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The open-branch word as a machine template (st009 R1.2; srd064): it starts
+# in Base, awaiting branch_base, which the word before it runs on leaving, as
+# the claim's next_action with the label base. It creates the issue's branch
+# from the default branch or reuses the one there, then finds or opens its
+# pull request as a draft and asks the reviewer the issue names. Opened is
+# reached on the transition that runs next_action; NotOpened is a branch or
+# pull request GitHub or git would not open, which a re-run finishes. It
+# reads the labels request, caller, issue, and branch the claim publishes.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-open-branch-machine
+purpose: |-
+  The branch word: it creates the issue's branch from the default branch
+  with one empty commit of its own, or reuses one already there, and finds
+  or opens its draft pull request, asking the reviewer the issue's Reviewer
+  line names. The branch name comes from the claim.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Opened; empty runs none.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Base
+states:
+- {name: Base, meaning: branch_base reads the default branch.}
+- {name: Plan, meaning: branch_plan plans the pull request.}
+- {name: Remote, meaning: branch_exists reads whether the branch is on GitHub.}
+- {name: Absent, meaning: branch_absent asks whether to open it.}
+- {name: Push, meaning: branch_open opens it on origin from the default branch.}
+- {name: Pull, meaning: branch_pull reads its open pull request.}
+- {name: NoPull, meaning: branch_no_pull asks whether to open one.}
+- {name: Draft, meaning: branch_draft opens it as a draft.}
+- {name: Reviewer, meaning: branch_review_wanted asks whether the issue names a reviewer.}
+- {name: Ask, meaning: branch_ask_review asks them.}
+- name: Opened
+  run_status: succeeded
+  meaning: |
+    Final. The branch is on origin, opened now or already, with its open
+    pull request; the host maps it to what follows.
+- name: NotOpened
+  run_status: failed
+  meaning: |
+    Final. git or GitHub would not open the branch or its pull request, and
+    the signal says which; the claim stands, and a re-run finishes it.
+- {name: Failed, run_status: failed, meaning: Final. The run failed outside the word.}
+terminal_states:
+- Opened
+- NotOpened
+- Failed
+signals:
+- {name: BaseRead, trigger: The default branch is read.}
+- {name: Planned, trigger: The pull request is planned.}
+- {name: BranchRead, trigger: gh read whether the branch exists.}
+- {name: BranchUnread, trigger: gh could not read the branch.}
+- {name: BranchAbsent, trigger: The branch is not on GitHub.}
+- {name: BranchThere, trigger: The branch is on GitHub.}
+- {name: BranchOpened, trigger: The branch is opened on origin.}
+- {name: BranchUnopened, trigger: git could not open it.}
+- {name: PullRead, trigger: GitHub listed the open pull requests.}
+- {name: PullUnread, trigger: gh could not list them.}
+- {name: NoPullYet, trigger: The branch has no open pull request.}
+- {name: PullFound, trigger: The branch has one.}
+- {name: PullOpened, trigger: The draft pull request is opened.}
+- {name: PullUnopened, trigger: GitHub would not open it.}
+- {name: ReviewWanted, trigger: The issue names a reviewer.}
+- {name: NoReviewWanted, trigger: It names none but the caller.}
+- {name: ReviewAsked, trigger: The pull request asks the reviewer.}
+- {name: ReviewNotAsked, trigger: GitHub would not ask them.}
+- {name: ToolFailed, trigger: The run's directory is not a git checkout.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Base, signal: BaseRead, next: Plan, action: branch_plan, label: plan}
+- {state: Base, signal: CommandError, next: Failed}
+- {state: Plan, signal: Planned, next: Remote, action: branch_exists, label: remote}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Remote, signal: BranchRead, next: Absent, action: branch_absent}
+- {state: Remote, signal: BranchUnread, next: NotOpened}
+- {state: Remote, signal: CommandError, next: Failed}
+- {state: Absent, signal: BranchAbsent, next: Push, action: branch_open, label: opened, summary: true}
+- {state: Absent, signal: BranchThere, next: Pull, action: branch_pull, label: pull, summary: true}
+- {state: Absent, signal: CommandError, next: Failed}
+- {state: Push, signal: BranchOpened, next: Pull, action: branch_pull, label: pull, summary: true}
+- {state: Push, signal: BranchUnopened, next: NotOpened}
+- {state: Push, signal: ToolFailed, next: NotOpened}
+- {state: Push, signal: CommandError, next: Failed}
+- {state: Pull, signal: PullRead, next: NoPull, action: branch_no_pull}
+- {state: Pull, signal: PullUnread, next: NotOpened}
+- {state: Pull, signal: CommandError, next: Failed}
+- {state: NoPull, signal: NoPullYet, next: Draft, action: branch_draft, label: review, summary: true}
+- {state: NoPull, signal: PullFound, next: Reviewer, action: branch_review_wanted}
+- {state: NoPull, signal: CommandError, next: Failed}
+- {state: Draft, signal: PullOpened, next: Reviewer, action: branch_review_wanted}
+- {state: Draft, signal: PullUnopened, next: NotOpened}
+- {state: Draft, signal: CommandError, next: Failed}
+- {state: Reviewer, signal: ReviewWanted, next: Ask, action: branch_ask_review, label: asked, summary: true}
+- {state: Reviewer, signal: NoReviewWanted, next: Opened, action: $param(next_action), label: $param(next_label)}
+- {state: Reviewer, signal: CommandError, next: Failed}
+- {state: Ask, signal: ReviewAsked, next: Opened, action: $param(next_action), label: $param(next_label)}
+- {state: Ask, signal: ReviewNotAsked, next: Opened, action: $param(next_action), label: $param(next_label)}
+- {state: Ask, signal: CommandError, next: Failed}

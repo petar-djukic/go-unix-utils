@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of push-tag.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-push-tag-types
+types:
+  - name: PushTagInput
+    schema:
+      properties:
+        name:
+          description: The tag name.
+          type: string
+        remote:
+          description: The remote name.
+          type: string
+      required:
+        - name
+      type: object
+  - name: PushTagOutput
+    schema:
+      type: string

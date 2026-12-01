@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The close machine's GitHub client: the unit, each comment it posts the text
+# of the latest step labelled note, delivered_by's or goal_report's.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-close-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      comment_body: $from(note).text
+rest: {}

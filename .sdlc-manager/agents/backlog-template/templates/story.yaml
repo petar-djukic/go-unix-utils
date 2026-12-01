@@ -1,0 +1,37 @@
+id: st001-score-trajectories
+title: Score trajectories
+status: to_be_agreed
+authors: your-tracker-username
+context:
+  owner: Product Owner, po-1
+  parent: ft001-grader
+  as_a: product team lead
+  i_want: score trajectories
+  so_that: I can trust an agent before deploying it
+  points: 5
+  rank: 1
+  cites:
+    - https://github.example.com/program/system/blob/v1.0.0/docs/specs/software-requirements/srd001-eval.md#R1.1
+  architecture:
+    - grader
+problem: |-
+  Teams cannot show that an agent works before it is deployed.
+goals:
+  - G1: Every deployed agent has passed an evaluation a team can read.
+requirements:
+  R1:
+    title: Detail
+    items:
+      - R1.1: |-
+          The story's detail: score trajectories.
+non_goals:
+  - Choosing which agents teams deploy.
+acceptance_criteria:
+  - id: AC1
+    criterion: |-
+      Score trajectories is shown to work.
+    traces:
+      - R1.1
+    tests:
+      - story_st001_score_trajectories
+    applicability: dev

@@ -1,0 +1,156 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The design workflow's words (GH-58, st019 R1.4): each runs a ported
+# profile as its child on the same agent-kernel — backlog-guide and
+# backlog-components (st010), issue-file and issue-lint (st012) — seeded
+# from the model's call, and backlog_guide, before the model's first step,
+# from the guide's name. None is an sdlc-manager binary. guide_request puts
+# the guide before the run's request, the model's first message (GH-59). A
+# child's refusal is fed back to the model, which fixes the body and lints
+# again (srd035).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-design-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_guide
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Print the plan-vs-architecture guide the release ships, which the model reads before it acts (GH-59).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The backlog-guide child's output, the guide's text.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-guide machine, which reads the guide and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child reads the guide and writes nothing; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: 'the backlog-guide machine refuses: the checkout has no release''s guides vendored', message_shape: '<tool> failed: <status/output>', state_after_failure: nothing was read by the model}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../backlog-guide/profile.yaml
+      seed:
+        parameters:
+          name: plan-vs-architecture
+  - name: guide_request
+    type: builtin
+    init: compose
+    visibility: internal
+    category: word
+    description: Put the guide before the run's request, the model's first message (GH-59).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+    output:
+      description: A line telling the model to follow the guide, the guide, then the request.
+    config:
+      template: |-
+        Read the plan-vs-architecture guide below before acting: it is how this program works, and your work follows it.
+
+        {{ guide }}
+
+        ---
+
+        The request:
+
+        {{ request }}
+      inputs:
+        guide: $from(guide).$
+        request: $from(seed).$
+      signal: ToolDone
+  - name: issue_file
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: File one unassigned issue and lint it; the word sets the plane, kind, and component from the paths (srd035, srd013).
+    signature:
+      input: builtin.Message<sdlc-manager-design-declarations-types.IssueFileInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The issue-file child's output, its report — the issue's reference, labels, and admission verdict — the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the issue-file machine, which files the issue and its labels in the tracker.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: A filed issue stays; admission and people decide its fate.}
+    errors:
+      - {signal: ToolFailed, condition: the issue-file machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: the tracker is as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../issue-file/profile.yaml
+      seed:
+        parameters:
+          project: $from(call).parameters.project
+          title: $from(call).parameters.title
+          body_file: $from(call).parameters.body_file
+          path: $from(call).parameters.path
+          kind: $from(call).parameters.kind
+          milestone: $from(call).parameters.milestone
+          system: $from(call).parameters.system
+          control: $from(call).parameters.control
+  - name: issue_lint
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: Check an issue against the label schema and admission policy after its body was fixed (srd035, srd013).
+    signature:
+      input: builtin.Message<sdlc-manager-design-declarations-types.IssueLintInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The issue-lint child's output, its verdict with each admission reason the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the issue-lint machine, which re-reads the issue and updates its needs-triage label and comment.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: Lint records a verdict; the next lint replaces it.}
+    errors:
+      - {signal: ToolFailed, condition: the issue-lint machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: the tracker is as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../issue-lint/profile.yaml
+      seed:
+        parameters:
+          project: $from(call).parameters.project
+          issue: $from(call).parameters.issue
+          control: $from(call).parameters.control
+  - name: backlog_components
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: List the component ids docs/ARCHITECTURE declares, Markdown or YAML, so the design names what it adds and what it changes (srd045 R8.6, GH-58, st005).
+    signature:
+      input: builtin.Message<sdlc-manager-design-declarations-types.BacklogComponentsInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The backlog-components child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-components machine, which reads ARCHITECTURE, a Markdown one through the corpus view, and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child reads ARCHITECTURE and writes nothing; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the backlog-components machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../backlog-components/profile.yaml
+      seed:
+        parameters:
+          dir: $from(call).parameters.dir

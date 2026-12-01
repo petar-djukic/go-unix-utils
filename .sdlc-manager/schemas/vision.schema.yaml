@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# VISION as YAML (st006): the fields tpm's docs/constitutions/design.md
+# lists for it, in its order. A document's keys follow the order of
+# properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Vision
+description: What the repository's work is, why it exists, and what it excludes.
+type: object
+required: [id, title, executive_summary, problem, what_this_does, why_we_build_this, success_criteria, not]
+properties:
+  id: {$ref: common.schema.yaml#/$defs/name}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  authors: {$ref: common.schema.yaml#/$defs/authors}
+  reviewer: {$ref: common.schema.yaml#/$defs/name}
+  executive_summary: {$ref: common.schema.yaml#/$defs/text}
+  problem: {$ref: common.schema.yaml#/$defs/text}
+  what_this_does: {$ref: common.schema.yaml#/$defs/text}
+  why_we_build_this: {$ref: common.schema.yaml#/$defs/text}
+  success_criteria:
+    description: Each criterion by its key, a snake_case name, with its text.
+    type: object
+    minProperties: 1
+    propertyNames: {pattern: '^[a-z][a-z0-9_]*$'}
+    additionalProperties: {$ref: common.schema.yaml#/$defs/text}
+  not:
+    description: What the work is not, one item each.
+    type: array
+    minItems: 1
+    items: {$ref: common.schema.yaml#/$defs/text}
+additionalProperties: false

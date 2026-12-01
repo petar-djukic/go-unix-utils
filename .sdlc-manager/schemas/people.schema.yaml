@@ -1,0 +1,35 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# control/people as YAML (st007): a config document's id and title
+# (design.md config_document), then the setting config format people names,
+# as design.md D11 reads it from the Markdown.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: People
+description: Who is on which scrum and epic, and who signs off on which scrum; the people words write it, and a person may edit it too.
+type: object
+required: [id, title, people]
+properties:
+  id: {const: people}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  people:
+    description: One row per person on something; None when no one is.
+    type: [array, 'null']
+    items:
+      type: object
+      required: [username]
+      properties:
+        username:
+          description: The person's tracker username.
+          $ref: common.schema.yaml#/$defs/name
+        scrums:
+          description: The scrums they are on, comma-separated, each its scrum repository's path below the program's group.
+          $ref: common.schema.yaml#/$defs/name
+        epics:
+          description: The epics they are on, comma-separated, a team's as name/id and the system's by its id alone.
+          $ref: common.schema.yaml#/$defs/name
+        reviews:
+          description: The scrums they sign off on, comma-separated, named as scrums are.
+          $ref: common.schema.yaml#/$defs/name
+      additionalProperties: false
+additionalProperties: false

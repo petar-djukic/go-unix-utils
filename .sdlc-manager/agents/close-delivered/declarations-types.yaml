@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-close-delivered-declarations-types
+types:
+  - name: Targets
+    schema:
+      type: object
+      required: [commit, targets]
+      properties:
+        commit:
+          description: The merge commit merge-branch reported.
+          type: string
+        targets:
+          description: The issue, then each issue the merge closes.
+          type: array
+          items:
+            type: object
+            required: [project, issue, report]
+            properties:
+              project: {type: string, description: "The issue's repository."}
+              issue: {type: string, description: "The issue's number, as text."}
+              report: {type: string, description: "Whether to report complete a Sprint Goal it is, true or false."}
+  - name: ClosingsInput
+    schema:
+      type: object
+      properties:
+        closings:
+          description: The for_each join's output over the close word's runs, as JSON.
+          type: string

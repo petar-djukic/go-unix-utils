@@ -1,0 +1,45 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the pop machine: four words, no model anywhere
+# (design.md D10, D14; GH-204). Each word's tools are the declarations its
+# machine template runs (st009).
+kind: tool-selection
+schema_version: 1
+tools:
+  # The claim (claim-machine.yaml).
+  - claim_origin
+  - claim_request
+  - github_get_user
+  - claim_issue_named
+  - claim_takeable
+  - github_get_issue
+  - issue_open
+  - claim_facts
+  - claim_not_tracking
+  - claim_nobody_else
+  - claim_admitted
+  - claim_mine
+  - github_set_assignee
+  - pop_branch
+  # The branch (open-branch-machine.yaml).
+  - branch_base
+  - branch_plan
+  - branch_exists
+  - branch_absent
+  - branch_open
+  - branch_pull
+  - branch_no_pull
+  - branch_draft
+  - branch_review_wanted
+  - branch_ask_review
+  # The worktree (add-worktree-machine.yaml).
+  - worktree_place
+  - worktree_absent
+  - worktree_fetch
+  - worktree_local
+  - worktree_add
+  - worktree_add_tracking
+  - worktree_key
+  - worktree_checkout
+  # The skills install (install-skills-machine.yaml).
+  - skills_copy

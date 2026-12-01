@@ -1,0 +1,64 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The install-skills word's tool (st009 R1.2; srd036 R2.3): the checkout's
+# installed skills copied into the worktree. install lists the skill files
+# it owns in the block it keeps in the clone's .git/info/exclude, which
+# every worktree of the clone shares, so a copy at the same path is
+# ignored there too and leaves the worktree clean. Only the files that
+# differ are copied, and the agents whose files were copied are reported:
+# none for a worktree that already has them, or a checkout with none
+# installed. It reads the label place add-worktree publishes.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-install-skills
+imports:
+  - install-skills-types.yaml
+tools:
+  - name: skills_copy
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        exclude=$(git -C "$1" rev-parse --path-format=absolute --git-path info/exclude) || exit 1
+        copied=
+        if [ -f "$exclude" ]; then
+          copied=$(sed -n -e '/^# skill install: /,/^# end skill install$/p' -e '/^# tpm install: /,/^# end tpm install$/p' "$exclude" \
+            | grep '^/' | while IFS= read -r file; do
+                [ -f "$1$file" ] || continue
+                cmp -s "$1$file" "$2$file" && continue
+                mkdir -p "$(dirname "$2$file")" && cp "$1$file" "$2$file" || exit 1
+                printf '%s\n' "$file"
+              done) || exit 1
+        fi
+        printf '%s' "$copied" | jq -Rsc --arg worktree "$2" '
+          split("\n") | map(select(. != "")) as $copied
+          | {worktree: $worktree, copied: $copied,
+             installed: ($copied | map(capture("^/\\.(?<agent>claude|cursor|github)/").agent
+               | if . == "github" then "copilot" else . end) | unique)}'
+      - skills_copy
+    argv:
+      - {field: checkout, positional: true, position: 1, source: $from(place).checkout}
+      - {field: worktree, positional: true, position: 2, source: $from(place).worktree}
+    visibility: internal
+    category: word
+    description: Copy the checkout's installed skill files, the ones install's block in the clone's exclude file lists, into the worktree where they differ, so an agent started there can finish the issue (srd036 R2.3).
+    signature:
+      input: builtin.Message<sdlc-manager-install-skills-types.CopyInput>
+      emits:
+        - {signal: SkillsCopied, message: builtin.Message<sdlc-manager-install-skills-types.Copied>}
+        - {signal: SkillsUncopied, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SkillsCopied, parse: json}
+      - {exit: 1, signal: SkillsUncopied}
+      - {default: CommandError}
+    output:
+      description: The worktree, the files copied, and the agents they serve.
+    side_effects:
+      - {kind: filesystem_write, target: worktree, description: Writes the skill files into the worktree; git ignores them.}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'The files are untracked copies; a re-run rewrites only what differs.'}
+    errors:
+      - {signal: SkillsUncopied, condition: 'git cannot read the checkout, or a file cannot be written', message_shape: '<the output>', state_after_failure: the worktree holds the files copied before the failure}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'skills_copy: <error>', state_after_failure: nothing was written}

@@ -1,0 +1,123 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: peer-read
+purpose: |-
+  Record a reviewer's peer read of a release, which the release gate
+  needs. Use when a reviewer asks to approve a release.
+
+  This machine has no model state and no sdlc-manager binary (srd015; st013, the
+  program's ARCHITECTURE decision 8): release approve reads the release issue and the
+  caller with the GitHub rest unit, GH_TOKEN holding gh's credential,
+  refuses the issue's author as a value predicate, reads the issue's
+  comments with gh, and posts the peer-read comment once. The project and
+  issue parameters name the release issue.
+configuration:
+  machine: plugin/agents/peer-read/machine.yaml
+  tools: plugin/agents/peer-read/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+- The release issue's author never approves it, and a second approval posts nothing
+lifecycle: |-
+  1. Idle → Request (Seed): read_request reads the project and issue
+  2. Request → Issue (RequestRead): github_get_issue reads the release issue
+  3. Issue → Caller (GitHubRead): github_get_user reads who is approving
+  4. Caller → Author (GitHubRead): approve_not_author refuses the issue's author (OwnIssue)
+  5. Author → Comments (NotAuthor): issue_comments reads the issue's comments
+  6. Comments → Plan (CommentsRead): approve_plan decides whether the caller's approval is there
+  7. Plan → Posts (Planned): approve_posts ends in Done when it is (AlreadyRead)
+  8. Posts → Note (Posts): github_create_comment posts the peer read
+  9. Note → Done (GitHubCreated)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 20
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: read_request reads the run's request.}
+- {name: Issue, meaning: github_get_issue reads the release issue.}
+- {name: Caller, meaning: github_get_user reads who is approving.}
+- {name: Author, meaning: approve_not_author refuses the issue's author.}
+- {name: Comments, meaning: 'issue_comments reads the issue''s comments.'}
+- {name: Plan, meaning: 'approve_plan decides whether the caller''s approval is there.'}
+- {name: Posts, meaning: approve_posts asks whether to post it.}
+- {name: Note, meaning: github_create_comment posts the peer read.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The release issue carries the caller's peer read, posted now
+    or already; the gate's peer-read check passes on it.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The peer read was refused: the request names no issue, GitHub
+    has no such issue or does not accept the token, or the caller filed the
+    release issue (OwnIssue), since a peer read comes from someone else.
+    Nothing was posted.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or a tool failed outside the refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: 'The request names no repository, or no issue number.'}
+- {name: NotAuthor, trigger: 'The caller is not the issue''s author.'}
+- {name: OwnIssue, trigger: The caller filed the release issue.}
+- {name: CommentsRead, trigger: 'The issue''s comments are read.'}
+- {name: CommentsUnread, trigger: 'gh could not read the issue''s comments.'}
+- {name: Planned, trigger: The approval is planned.}
+- {name: Posts, trigger: 'The caller''s approval is not there yet.'}
+- {name: AlreadyRead, trigger: 'The caller''s approval is there.'}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubCreated, trigger: GitHub took the comment.}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the comment.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: read_request, label: request}
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRead, next: Issue, action: github_get_issue, label: issue}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Caller, action: github_get_user, label: caller}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Caller, signal: GitHubRead, next: Author, action: approve_not_author}
+- {state: Caller, signal: GitHubUnauthorized, next: Refused}
+- {state: Caller, signal: GitHubForbidden, next: Refused}
+- {state: Caller, signal: GitHubUnavailable, next: Failed}
+- {state: Caller, signal: GitHubRefused, next: Failed}
+- {state: Caller, signal: CommandError, next: Failed}
+- {state: Author, signal: NotAuthor, next: Comments, action: issue_comments, label: comments}
+- {state: Author, signal: OwnIssue, next: Refused}
+- {state: Author, signal: CommandError, next: Failed}
+- {state: Comments, signal: CommentsRead, next: Plan, action: approve_plan, label: approval, summary: true}
+- {state: Comments, signal: CommentsUnread, next: Failed}
+- {state: Comments, signal: CommandError, next: Failed}
+- {state: Plan, signal: Planned, next: Posts, action: approve_posts}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Posts, signal: Posts, next: Note, action: github_create_comment, label: noted}
+- {state: Posts, signal: AlreadyRead, next: Done}
+- {state: Posts, signal: CommandError, next: Failed}
+- {state: Note, signal: GitHubCreated, next: Done}
+- {state: Note, signal: GitHubMissing, next: Refused}
+- {state: Note, signal: GitHubRejected, next: Refused}
+- {state: Note, signal: GitHubUnauthorized, next: Refused}
+- {state: Note, signal: GitHubForbidden, next: Refused}
+- {state: Note, signal: GitHubUnavailable, next: Failed}
+- {state: Note, signal: GitHubRefused, next: Failed}
+- {state: Note, signal: CommandError, next: Failed}

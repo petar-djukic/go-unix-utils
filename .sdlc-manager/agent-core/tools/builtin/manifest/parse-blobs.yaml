@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: builtin-manifest-parse-blobs
+imports:
+  - ../../units/types-manifest.yaml
+tools:
+  - name: parse_blobs
+    type: builtin
+    init: parse_blobs
+    category: word
+    visibility: internal
+    description: Parse each blob as one YAML mapping that declares an application; a blob that does not is a diagnostic, and the others still parse.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Parsed, message: builtin.Message<builtin-types-manifest.BlobSet>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The blob set after this phase, with the diagnostics accumulated so far.
+    errors:
+      - signal: CommandError
+        condition: the previous phase's blob set is not in command state under the declared label
+        message_shape: '<tool>: input <selector> did not resolve'
+        state_after_failure: nothing changed; the machine routes the fault to Failed, apart from an invalid document
+    config:
+      # The previous phase's whole output, by its transition label (GH-34).
+      input_from: $from(blobs).$

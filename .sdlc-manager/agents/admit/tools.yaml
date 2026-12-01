@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the admit machine: no model anywhere (st012).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - read_control
+  - github_get_issue
+  - sprint_facts
+  - admit_plan
+  - admit_creates
+  - github_create_milestone_undated
+  - admit_created
+  - admit_moves
+  - github_set_milestone
+  - lint_again
+  - lint_result

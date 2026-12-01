@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the plan-backlog machine: no model anywhere (st015).
+kind: tool-selection
+schema_version: 1
+tools:
+  - plan_request
+  - read_control
+  - plan_corpus
+  - backlog_facts
+  - github_create_milestone
+  - github_update_milestone
+  - plan_file
+  - github_update_issue_body
+  - github_create_comment
+  - backlog_report
