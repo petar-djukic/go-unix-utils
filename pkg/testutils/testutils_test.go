@@ -67,13 +67,17 @@ var mockVerbs = map[string]bool{
 	"appendsentinel": true,
 	"appendenv":      true,
 	"appendwd":       true,
+	"clock":          true,
 	"counter":        true,
 	"exit":           true,
 	"exitcounter":    true,
 	"sleep":          true,
+	"stampedcounter": true,
 	"stderr":         true,
+	"stderrcounter":  true,
 	"stdin":          true,
 	"stdout":         true,
+	"writefile":      true,
 }
 
 // TestMain puts the test binary into mock command mode when RunDiffTests
@@ -93,14 +97,28 @@ func runMock(verb string, args []string) int {
 		return runMockOutput(verb, args)
 	case "appendsentinel", "appendenv", "appendwd":
 		return runMockObserve(verb, args)
+	case "clock":
+		fmt.Println(mockClock())
 	case "counter":
 		fmt.Print(mockCounter())
 	case "exitcounter":
 		return mockCounter()
+	case "stampedcounter":
+		fmt.Println(mockClock(), "n="+strconv.Itoa(mockCounter()))
+	case "stderrcounter":
+		fmt.Fprintln(os.Stderr, mockCounter())
+	case "writefile":
+		return runMockWriteFile(args)
 	case "sleep":
 		runMockSleep(args)
 	}
 	return 0
+}
+
+// mockClock prints the wall clock time with nanosecond precision, so two
+// invocations essentially never agree before normalization.
+func mockClock() string {
+	return time.Now().Format("15:04:05.000000000")
 }
 
 // runMockOutput performs the output-shaped mock commands.
@@ -167,6 +185,25 @@ func runMockSleep(args []string) {
 	}
 }
 
+// runMockWriteFile writes its content arguments, one per line, to the file
+// named by the first argument, resolved against the mock's working directory,
+// so a test's ExpectedFiles entry can name the same file relatively.
+func runMockWriteFile(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "mock: writefile missing path")
+		return 2
+	}
+	var content []byte
+	if len(args) > 1 {
+		content = []byte(strings.Join(args[1:], "\n") + "\n")
+	}
+	if err := os.WriteFile(args[0], content, 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "mock:", err)
+		return 2
+	}
+	return 0
+}
+
 // mockAppend appends bytes to the file at path, creating it if missing.
 func mockAppend(path string, data []byte) {
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
@@ -219,6 +256,17 @@ func underTempDir(dir string) bool {
 	return strings.HasPrefix(dir+string(filepath.Separator), temp+string(filepath.Separator))
 }
 
+// digitsToX replaces every ASCII digit with x, a custom normalizer for
+// scenarios whose outputs differ only in a counter digit.
+func digitsToX(b []byte) []byte {
+	for i, c := range b {
+		if '0' <= c && c <= '9' {
+			b[i] = 'x'
+		}
+	}
+	return b
+}
+
 // TestDefaultBinaryTimeout checks the default per-invocation timeout.
 func TestDefaultBinaryTimeout(t *testing.T) {
 	if testutils.BinaryTimeout != 10*time.Second {
@@ -247,6 +295,49 @@ func TestNormalizeFuncAlias(t *testing.T) {
 		Args:      []string{"stdout", "hi"},
 		Normalize: []testutils.NormalizeFunc{normalizer},
 	}})
+}
+
+// TestTimestampNormalizer asserts the built-in normalizer replaces the common
+// strftime timestamp shapes with one placeholder and leaves other text intact
+// (srd001-testutils R4.2).
+func TestTimestampNormalizer(t *testing.T) {
+	for _, tc := range []struct {
+		name, in, want string
+	}{
+		{"ts-default", "Feb 19 12:34:56 event\n", "<TIMESTAMP> event\n"},
+		{"space-padded-day", "Feb  9 12:34:56.250 event\n", "<TIMESTAMP> event\n"},
+		{"iso-intimezone", "2026-12-01T09:15:00Z event\n", "<TIMESTAMP> event\n"},
+		{"iso-offset-fraction", "2026-12-01 09:15:00.500-05:00\n", "<TIMESTAMP>\n"},
+		{"clock", "12:34:56 event\n", "<TIMESTAMP> event\n"},
+		{"clock-fraction", "12:34:56.123456789 event\n", "<TIMESTAMP> event\n"},
+		{"date-only", "2026-12-01 event\n", "<TIMESTAMP> event\n"},
+		{"month-day", "Feb 19 event\n", "<TIMESTAMP> event\n"},
+		{"weekday-prefixed", "Thu Dec  1 09:15:00 event\n", "Thu <TIMESTAMP> event\n"},
+		{"two-in-one-line", "12:00:00 2026-12-01T09:15:00\n", "<TIMESTAMP> <TIMESTAMP>\n"},
+		{"intact", "no timestamps, just 42 words\n", "no timestamps, just 42 words\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := string(testutils.TimestampNormalizer([]byte(tc.in))); got != tc.want {
+				t.Errorf("TimestampNormalizer(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestComposeNormalizers asserts that ComposeNormalizers applies its
+// functions first to last (fn1 then fn2) and that an empty composition is the
+// identity (srd001-testutils R4.4).
+func TestComposeNormalizers(t *testing.T) {
+	appendA := func(b []byte) []byte { return append(b, 'A') }
+	appendB := func(b []byte) []byte { return append(b, 'B') }
+	composed := testutils.ComposeNormalizers(appendA, appendB)
+	if got, want := string(composed([]byte("in"))), "inAB"; got != want {
+		t.Errorf("ComposeNormalizers(appendA, appendB)(%q) = %q, want %q", "in", got, want)
+	}
+	identity := testutils.ComposeNormalizers()
+	if got, want := string(identity([]byte("in"))), "in"; got != want {
+		t.Errorf("ComposeNormalizers()(%q) = %q, want %q", "in", got, want)
+	}
 }
 
 // TestRunDiffTestsSilentPass asserts that a passing RunDiffTests run writes
@@ -360,6 +451,76 @@ func TestRunDiffTestsEnvironment(t *testing.T) {
 	if got := readSentinelLines(t, sentinel); strings.Join(got, "\n") != want {
 		t.Errorf("the mocks saw env values %q, want %q", got, want)
 	}
+}
+
+// TestRunDiffTestsNormalize runs the normalization pipeline in a child
+// process and asserts the passing run stays silent: TimestampNormalizer
+// strips the wall clock, so two invocations at different times match on
+// stdout; a custom normalizer does the same for diverging counter digits on
+// stdout and on stderr; and ComposeNormalizers does both at once
+// (srd001-testutils R3.1-R3.3, R4.1-R4.3).
+func TestRunDiffTestsNormalize(t *testing.T) {
+	stdout, stderr, err := runScenario(t, "TestScenarioNormalize")
+	if err != nil {
+		t.Fatalf("scenario failed: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+	}
+	if stderr != "" {
+		t.Errorf("passing run wrote to stderr:\n%s", stderr)
+	}
+	if stdout != "PASS\n" {
+		t.Errorf("passing run wrote %q to stdout, want only \"PASS\"", stdout)
+	}
+}
+
+// TestScenarioNormalize runs the harness over mocks whose outputs diverge
+// before normalization and match after it. It runs only as a scenario child
+// process.
+func TestScenarioNormalize(t *testing.T) {
+	if os.Getenv(scenarioFlag) == "" {
+		t.Skip("scenario: runs as a parent-test child only")
+	}
+	exe := mustSelf(t)
+	testutils.RunDiffTests(t, exe, exe, []testutils.DiffTest{
+		{Name: "timestamp", Args: []string{"clock"},
+			Normalize: []testutils.NormalizeFunc{testutils.TimestampNormalizer}},
+		{Name: "stdout-digits", Args: []string{"counter"},
+			Normalize: []testutils.NormalizeFunc{digitsToX}},
+		{Name: "stderr-digits", Args: []string{"stderrcounter"},
+			Normalize: []testutils.NormalizeFunc{digitsToX}},
+		{Name: "composed", Args: []string{"stampedcounter"},
+			Normalize: []testutils.NormalizeFunc{
+				testutils.ComposeNormalizers(testutils.TimestampNormalizer, digitsToX)}},
+	})
+}
+
+// TestRunDiffTestsNormalizeRawDivergence proves the premise the
+// normalization scenario relies on: without normalization the two clock
+// invocations diverge, so the normalized pass strips a real difference
+// (srd001-testutils R3.2, R4.1).
+func TestRunDiffTestsNormalizeRawDivergence(t *testing.T) {
+	stdout, stderr, err := runScenario(t, "TestScenarioNormalizeRaw")
+	if err == nil {
+		t.Fatalf("un-normalized clock outputs must diverge\nchild stdout:\n%s", stdout)
+	}
+	assertChildOutput(t, stdout+stderr, []string{
+		"FAIL: TestScenarioNormalizeRaw/raw-clock",
+		"divergence: stdout",
+		`reference stdout: "`,
+		`go stdout: "`,
+	})
+}
+
+// TestScenarioNormalizeRaw runs one clock mock through the harness without
+// any normalizer, so the differing wall-clock times must fail it. It runs
+// only as a scenario child process.
+func TestScenarioNormalizeRaw(t *testing.T) {
+	if os.Getenv(scenarioFlag) == "" {
+		t.Skip("scenario: runs as a parent-test child only")
+	}
+	exe := mustSelf(t)
+	testutils.RunDiffTests(t, exe, exe, []testutils.DiffTest{
+		{Name: "raw-clock", Args: []string{"clock"}},
+	})
 }
 
 // TestRunDiffTestsDivergentStdout asserts the failure report for diverging
@@ -483,4 +644,76 @@ func TestScenarioMissingBinary(t *testing.T) {
 	}
 	missing := filepath.Join(t.TempDir(), "absent")
 	testutils.RunDiffTests(t, missing, missing, []testutils.DiffTest{{Name: "never"}})
+}
+
+// TestRunDiffTestsExpectedFilesMatch verifies that ExpectedFiles passes when
+// the Go binary writes exactly the expected content to the relative path in
+// the working directory (srd001-testutils R5.1, R5.2).
+func TestRunDiffTestsExpectedFilesMatch(t *testing.T) {
+	exe := mustSelf(t)
+	testutils.RunDiffTests(t, exe, exe, []testutils.DiffTest{{
+		Name:          "files",
+		Args:          []string{"writefile", "output.txt", "expected", "content"},
+		ExpectedFiles: map[string][]byte{"output.txt": []byte("expected\ncontent\n")},
+	}})
+}
+
+// TestRunDiffTestsExpectedFilesDiverge asserts the failure report when the Go
+// binary writes different content than expected: the file path, the expected
+// content and the actual content (srd001-testutils R5.2).
+func TestRunDiffTestsExpectedFilesDiverge(t *testing.T) {
+	stdout, stderr, err := runScenario(t, "TestScenarioExpectedFilesDiverge")
+	if err == nil {
+		t.Fatalf("wrong file content must fail the test\nchild stdout:\n%s", stdout)
+	}
+	assertChildOutput(t, stdout+stderr, []string{
+		"FAIL: TestScenarioExpectedFilesDiverge/files",
+		"divergence: file output.txt",
+		`expected content: "expected\n"`,
+		`actual content: "wrong\n"`,
+	})
+}
+
+// TestScenarioExpectedFilesDiverge writes content that differs from the
+// ExpectedFiles entry, so the file check must fail. It runs only as a
+// scenario child process.
+func TestScenarioExpectedFilesDiverge(t *testing.T) {
+	if os.Getenv(scenarioFlag) == "" {
+		t.Skip("scenario: runs as a parent-test child only")
+	}
+	exe := mustSelf(t)
+	testutils.RunDiffTests(t, exe, exe, []testutils.DiffTest{{
+		Name:          "files",
+		Args:          []string{"writefile", "output.txt", "wrong"},
+		ExpectedFiles: map[string][]byte{"output.txt": []byte("expected\n")},
+	}})
+}
+
+// TestRunDiffTestsExpectedFilesMissing asserts that a file the Go binary
+// never produced fails the ExpectedFiles check too (srd001-testutils R5.2).
+func TestRunDiffTestsExpectedFilesMissing(t *testing.T) {
+	stdout, stderr, err := runScenario(t, "TestScenarioExpectedFilesMissing")
+	if err == nil {
+		t.Fatalf("a missing expected file must fail the test\nchild stdout:\n%s", stdout)
+	}
+	assertChildOutput(t, stdout+stderr, []string{
+		"FAIL: TestScenarioExpectedFilesMissing/missing",
+		"divergence: file absent.txt",
+		`expected content: "expected\n"`,
+		"actual content: missing",
+	})
+}
+
+// TestScenarioExpectedFilesMissing writes nothing to the expected file, so
+// the missing file must fail it. It runs only as a scenario child process.
+func TestScenarioExpectedFilesMissing(t *testing.T) {
+	if os.Getenv(scenarioFlag) == "" {
+		t.Skip("scenario: runs as a parent-test child only")
+	}
+	exe := mustSelf(t)
+	testutils.RunDiffTests(t, exe, exe, []testutils.DiffTest{{
+		Name:          "missing",
+		Args:          []string{"stdout", "irrelevant"},
+		ExpectedFiles: map[string][]byte{"absent.txt": []byte("expected\n")},
+	}})
 }
