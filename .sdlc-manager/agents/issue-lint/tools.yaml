@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the issue-lint machine: no model anywhere (st012).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - lint_body
+  - github_update_issue_body
+  - read_control
+  - github_get_issue
+  - lint_subject
+  - implements_held
+  - admission_lint
+  - github_list_comments
+  - lint_plan
+  - lint_adds
+  - github_add_labels
+  - lint_removes
+  - github_remove_label
+  - lint_notes
+  - github_create_comment
+  - lint_report

@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# An initiative as YAML (st006), and an objective document, which is read as
+# one: the fields and context items tpm's docs/constitutions/design.md lists
+# for the level, in its order. A document's keys, and its context's, follow
+# the order of properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Initiative
+description: A multi-team outcome over several quarters, the program's Product Goal; its parent is a theme, and each requirement group is one outcome with its due date.
+type: object
+required: [id, title, status, context, problem, goals, requirements, non_goals, acceptance_criteria]
+properties:
+  id:
+    type: string
+    pattern: '^(in|obj)[0-9]{3}-[a-z0-9-]+$'
+  title: {$ref: common.schema.yaml#/$defs/name}
+  status: {$ref: common.schema.yaml#/$defs/hierarchy_status}
+  authors: {$ref: common.schema.yaml#/$defs/authors}
+  reviewer: {$ref: common.schema.yaml#/$defs/name}
+  context:
+    type: object
+    required: [owner, horizon]
+    properties:
+      owner: {$ref: common.schema.yaml#/$defs/name}
+      horizon: {$ref: common.schema.yaml#/$defs/horizon}
+      parent: {$ref: common.schema.yaml#/$defs/reference}
+      blocked_by: {$ref: common.schema.yaml#/$defs/references}
+      depends_on: {$ref: common.schema.yaml#/$defs/references}
+      relates_to: {$ref: common.schema.yaml#/$defs/references}
+      duplicates: {$ref: common.schema.yaml#/$defs/reference}
+      architecture: {$ref: common.schema.yaml#/$defs/references}
+    additionalProperties: false
+  problem: {$ref: common.schema.yaml#/$defs/text}
+  goals: {$ref: common.schema.yaml#/$defs/goals}
+  requirements:
+    allOf:
+    - $ref: common.schema.yaml#/$defs/requirements
+    - additionalProperties:
+        required: [applicability]
+        properties:
+          applicability:
+            type: object
+            required: [due]
+            properties:
+              due: {$ref: common.schema.yaml#/$defs/date}
+              delivered_by: {$ref: common.schema.yaml#/$defs/references}
+            additionalProperties: false
+  non_goals: {$ref: common.schema.yaml#/$defs/non_goals}
+  acceptance_criteria: {$ref: common.schema.yaml#/$defs/evidenced_criteria}
+  issues: {$ref: common.schema.yaml#/$defs/issues}
+additionalProperties: false

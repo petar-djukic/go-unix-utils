@@ -1,0 +1,242 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The site's timeline word as a declaration (st018, sdlc-manager#96; srd048
+# R3; tpm ARCHITECTURE decisions 8 and 9): an exec tool over sh, git, gh, yq,
+# and jq that reads the program's sources and stages the timeline facts and
+# their index for site_publish. The facts are computed by the site library's
+# timeline.jq, shipped beside the site profile.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-site-timeline
+imports:
+  - site-types.yaml
+tools:
+  - name: site_timeline
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        export LC_ALL=C
+        dir=$1 src=$2 today=$3 web_base=$4 cache=$5 lib=$6
+        if [ "$web_base" = - ]; then web_base=; fi
+        if [ "$cache" = - ]; then cache=; fi
+        stage=$(mktemp -d)
+        sha() { if command -v sha256sum > /dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+        tl() { jq -L "$lib" "$@"; }
+        : > "$work/notes"
+        note() { jq -n -c --arg n "$1" '$n' >> "$work/notes"; }
+        # The corpus unit (st003, st010, ARCHITECTURE decision 17): a tree whose
+        # docs/ holds a Markdown corpus document reads through corpus-view's
+        # view, each document's tree at its path as .yaml, the profiles at
+        # SDLC_MANAGER_AGENTS, else the release's beside the site library, and
+        # agent-kernel from PATH. A YAML tree reads as it is, with no
+        # agent-kernel.
+        agents=$(printenv SDLC_MANAGER_AGENTS || true)
+        [ -n "$agents" ] || agents=$(cd "$lib/../.." && pwd -P)
+        here=$(pwd -P)
+        # markdown_corpus TREE: whether a corpus document under the tree's
+        # docs/ is Markdown.
+        markdown_corpus() {
+          for f in "$1"/docs/VISION.md "$1"/docs/ARCHITECTURE.md "$1"/docs/SPECIFICATIONS.md "$1"/docs/road-map.md "$1"/docs/engineering/eng[0-9]*.md \
+                   "$1"/docs/specs/software-requirements/srd[0-9]*.md "$1"/docs/specs/use-cases/*-uc[0-9]*.md "$1"/docs/specs/test-suites/test-*.md \
+                   "$1"/docs/specs/themes/th[0-9]*.md "$1"/docs/specs/initiatives/in[0-9]*.md "$1"/docs/specs/objectives/obj[0-9]*.md \
+                   "$1"/docs/specs/epics/ep[0-9]*.md "$1"/docs/specs/features/ft[0-9]*.md "$1"/docs/specs/stories/st[0-9]*.md "$1"/docs/sprint-ends/[0-9]*.md; do
+            [ -f "$f" ] && return 0
+          done
+          return 1
+        }
+        # view TREE OUT: the tree's corpus as the words read it, written at OUT:
+        # the view of its documents, OUT/.paths.json naming the document each
+        # view file holds, and its issues records (st011). It fails, the reason
+        # in $work/why, when a document is refused, the others written.
+        view() {
+          v_tree=$(cd "$1" && pwd -P)
+          v_out=$2
+          mkdir -p "$v_out"
+          echo '{}' > "$v_out/.paths.json"
+          if [ -d "$v_tree/status/issues" ]; then mkdir -p "$v_out/status" && cp -R "$v_tree/status/issues" "$v_out/status/"; fi
+          [ -f "$agents/corpus-view/profile.yaml" ] || { echo "no corpus-view profile at $agents reads its Markdown; take the release that reads Markdown with the upgrade" > "$work/why"; return 1; }
+          command -v agent-kernel > /dev/null || { echo "agent-kernel is not on PATH to read its Markdown" > "$work/why"; return 1; }
+          v_aux=$(mktemp "$work/view.XXXXXX")
+          jq -n -c --arg dir "$v_tree" --arg out "$v_out" --arg agents "$agents" '{dir: $dir, paths: ["docs"], out: $out, profiles: $agents}' > "$v_aux.json"
+          v_st=0
+          agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$here" --request "$v_aux.json" < /dev/null > "$v_aux.out" 2> "$v_aux.err" || v_st=1
+          jq -c '[.documents[]? | {key: .view, value: .path}] | from_entries' "$v_aux.out" > "$v_out/.paths.json" 2> /dev/null || echo '{}' > "$v_out/.paths.json"
+          [ "$v_st" -ne 0 ] || return 0
+          jq -r '.refused // [] | join("; ")' "$v_aux.out" > "$work/why" 2> /dev/null || head -c 400 "$v_aux.out" > "$work/why"
+          return 1
+        }
+        # hierarchy ROOT TEAM TOP OUT [BASE]: the hierarchy's documents of the
+        # tree at ROOT, read from BASE, its view where it holds Markdown, level
+        # by level and then by path, objectives read as initiatives, each a JSON
+        # line naming its own path, its team, and its checkout's root TOP, empty
+        # for a tree outside one (hierarchy.Load). A story's or an epic's issues
+        # and mirror are its record's, status/issues/<id>.yaml, where it has one
+        # (st011).
+        hierarchy() {
+          h_root=$1 h_team=$2 h_top=$3 h_out=$4 h_base=$1
+          [ $# -lt 5 ] || h_base=$5
+          h_origin=
+          [ -z "$h_top" ] || h_origin=$(git -C "$h_top" config --get remote.origin.url || true)
+          : > "$work/hfiles"
+          for spec in themes/th initiatives/in objectives/obj epics/ep features/ft stories/st; do
+            for f in "$h_base"/docs/specs/$spec[0-9]*.yaml; do [ -f "$f" ] && echo "$f" | sed "s|^$h_base/||" >> "$work/hfiles"; done
+          done
+          [ -s "$work/hfiles" ] || return 0
+          (cd "$h_base" && xargs yq -o=json -I=0 '{"rel": filename, "data": .}' < "$work/hfiles") > "$work/hdocs" || refuse "a document under $h_root/docs/specs does not parse as YAML"
+          if [ -f "$h_base/.paths.json" ]; then cp "$h_base/.paths.json" "$work/hpaths.json"; else echo '{}' > "$work/hpaths.json"; fi
+          for r in "$h_base"/status/issues/*.yaml; do [ ! -f "$r" ] || yq -o=json -I=0 '.' "$r" 2> /dev/null || true; done \
+            | jq -s -c 'map(select(type == "object" and (.id // "") != "") | {key: (.id | tostring), value: .}) | from_entries' > "$work/hrecords.json"
+          jq -c --arg root "$h_root" --arg team "$h_team" --arg top "$h_top" --arg origin "$h_origin" \
+            --slurpfile paths "$work/hpaths.json" --slurpfile records "$work/hrecords.json" '
+            .rel = ($paths[0][.rel] // .rel)
+            | ($records[0][.data.id // "" | tostring] // null) as $r
+            | (if $r == null then .
+               else (if $r.issues != null then .data.issues = $r.issues else . end)
+                 | (if ($r.issue // "") != "" then .data.context.issue = $r.issue | .data.context.issue_url = ($r.issue_url // .data.context.issue_url) else . end) end)
+            | . + {path: ($root + "/" + .rel), team: $team, root: $top, origin: $origin}' "$work/hdocs" >> "$h_out"
+        }
+        top=$(cat "$src/top")
+        origin=$(cat "$src/origin")
+        group=$(cat "$src/group")
+        arch_tag=$(cat "$src/arch-tag")
+        # facts ROOT AS_OF TOP OUT TEAM BASE: the timeline of the corpus at
+        # ROOT, read from BASE, its view where it holds Markdown, the working
+        # tree's with TOP its checkout, a tag's with none.
+        facts() {
+          f_root=$1 f_asof=$2 f_top=$3 f_out=$4 f_team=$5 f_base=$6
+          : > "$work/docs"
+          hierarchy "$f_root" "" "$f_top" "$work/docs" "$f_base"
+          echo null > "$work/road.json"
+          if [ -f "$f_base/docs/road-map.yaml" ]; then yq -o=json -I=0 '.' "$f_base/docs/road-map.yaml" > "$work/road.json" || refuse "$f_root/docs/road-map.yaml does not parse as YAML"; fi
+          # A milestone named by title, not by its weeks, is dated by the
+          # program's milestone of that title.
+          echo '{}' > "$work/milestones.json"
+          tl -r 'include "site"; [(.releases // [])[] | .release.publication.milestone // "" | tostring | select(. != "" and week_range == null)] | unique[]' "$work/road.json" > "$work/titles" || true
+          if [ -n "$group" ] && [ -s "$work/titles" ]; then
+            gh api --method GET "repos/$group/milestones?state=all&per_page=100&page=1" > "$work/ms.json" 2> /dev/null || echo '[]' > "$work/ms.json"
+            jq -c '[.[]? | {key: .title, value: {start: ((.description // "") | capture("(?m)^Start: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})").d // ""), end: ((.due_on // "")[:10])}} | select(.value.start != "" and .value.end != "")] | from_entries' "$work/ms.json" > "$work/milestones.json" || echo '{}' > "$work/milestones.json"
+          fi
+          tl -n --indent 2 --arg asof "$f_asof" --arg today "$today" --arg web_base "$web_base" \
+            --slurpfile docs "$work/docs" --slurpfile teamdocs "$f_team" --slurpfile teams "$src/teams" --slurpfile road "$work/road.json" \
+            --slurpfile milestones "$work/milestones.json" --slurpfile ends "$src/ends" --slurpfile teamends "$src/team-ends" \
+            --slurpfile issues "$src/issues" --slurpfile registry "$src/registry.json" \
+            --slurpfile srds "$src/srds" --slurpfile people "$src/people.json" --slurpfile policy "$src/policy.json" \
+            --slurpfile contracts "$src/contracts.json" --slurpfile unread "$src/unread.json" --slurpfile signoffs "$src/signoffs.json" \
+            --slurpfile archnow "$src/arch-now.json" --slurpfile archshipped "$src/arch-shipped.json" --arg archtag "$arch_tag" --arg origin "$origin" \
+            'include "timeline"; facts({as_of: $asof, today: $today, web_base: $web_base, origin: $origin, docs: $docs, team_docs: $teamdocs, teams: $teams,
+               road_map: $road[0], milestones: $milestones[0], ends: $ends, team_ends: $teamends, issues: $issues, registry: $registry[0],
+               srds: $srds, people: $people[0], policy: $policy[0], contracts: $contracts[0], unread: $unread[0], signoffs: $signoffs[0],
+               arch_now: $archnow[0], arch_shipped: $archshipped[0], arch_tag: $archtag})' > "$work/facts.json"
+          jq -c '(.run_notes // []) + (.notes // []) | .[]' "$work/facts.json" >> "$work/notes"
+          jq --indent 2 'del(.notes, .run_notes) + (if (.notes // []) | length > 0 then {notes: .notes} else {} end)' "$work/facts.json" \
+            | sed -e 's/</\\u003c/g' -e 's/>/\\u003e/g' -e 's/&/\\u0026/g' > "$f_out"
+        }
+        mkdir -p "$stage/site/timeline"
+        # The working tree's corpus as site_sources read it: its view, when a
+        # document is Markdown.
+        now=$top
+        [ ! -d "$src/corpus" ] || now=$src/corpus
+        facts "$top" "" "$top" "$stage/site/timeline/facts.json" "$src/team-docs" "$now"
+        cp "$stage/site/timeline/facts.json" "$work/now.json"
+        # The program's corpus tags, oldest first, from the oldest the road
+        # map names on (ProgramTags); each one's facts as planned then, kept
+        # as the reports checkout holds them once written (GH-2859).
+        # The program's corpus tags, oldest first (ProgramTags); each one's
+        # facts as planned then, kept as the reports checkout holds them once
+        # written (GH-2859).
+        cp "$src/program-tags" "$work/program-tags"
+        while IFS= read -r tag; do
+          name="facts@$(printf '%s' "$tag" | tr '/' '-').json"
+          if [ -f "$dir/site/timeline/$name" ] && [ "$(jq -r '.as_of // ""' "$dir/site/timeline/$name" 2> /dev/null || true)" = "$tag" ]; then
+            cp "$dir/site/timeline/$name" "$stage/site/timeline/$name"
+            continue
+          fi
+          # The corpus at the tag, kept by commit and textconv filters in the
+          # site cache, else in the system checkout's git directory (AtTag).
+          commit=$(git -C "$top" rev-parse "$tag^{commit}")
+          git -C "$top" config --get-regexp '^diff\..*\.textconv$' > "$work/filters" || true
+          root=$cache
+          [ -n "$root" ] || root=$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)/sdlc-manager/site
+          at=$root/$commit-$(sha < "$work/filters" | cut -c1-12)
+          if [ ! -f "$at/.complete" ]; then
+            tmp=$(mktemp -d)
+            git -C "$top" ls-tree -r --name-only "$tag" -- docs > "$work/at-files"
+            while IFS= read -r p; do
+              mkdir -p "$tmp/$(dirname "$p")"
+              git -C "$top" cat-file --textconv "$tag:$p" > "$tmp/$p"
+            done < "$work/at-files"
+            : > "$tmp/.complete"
+            if mkdir -p "$root" 2> /dev/null && [ ! -e "$at" ] && mv "$tmp" "$at" 2> /dev/null; then :; else at=$tmp; fi
+          fi
+          # The tag's corpus in whichever form it holds it: Markdown before
+          # the switch to YAML and after the move back, YAML between.
+          base=$at
+          if markdown_corpus "$at"; then
+            base=$work/tag-view
+            rm -rf "$base"
+            if ! view "$at" "$base"; then
+              note "$tag: its corpus does not read, so its plan is not drawn; the facts an earlier site wrote for it are kept: $(cat "$work/why")"
+              continue
+            fi
+          fi
+          : > "$work/none"
+          facts "$at" "$tag" "" "$stage/site/timeline/$name" "$work/none" "$base"
+        done < "$work/program-tags"
+        # A snapshot an earlier run wrote that this run does not rewrite is
+        # kept as it is: a tag the program no longer lists, as one older than
+        # the oldest the road map names now, or one whose corpus does not
+        # read. A tag's history does not change after the tag, and the
+        # publish removes what the stage lacks (sdlc-manager#299).
+        for f in "$dir"/site/timeline/facts@*.json; do
+          [ -f "$f" ] || continue
+          [ -e "$stage/site/timeline/$(basename "$f")" ] || cp "$f" "$stage/site/timeline/"
+        done
+        jq -R -s -c 'split("\n") | map(select(. != ""))' "$work/program-tags" > "$work/program-tags.json"
+        tl -j --slurpfile tags "$work/program-tags.json" 'include "timeline"; timeline_index($tags[0])' "$work/now.json" > "$stage/site/timeline/index.md"
+        cat "$src/notes" "$work/notes" | jq -s -c --arg stage "$stage" '{stage: $stage, ops: [{folder: "timeline"}], notes: .}'
+      - site-timeline
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(site).dir}
+      - {field: src, positional: true, position: 2, source: $from(sources).dir}
+      - {field: today, positional: true, position: 3, source: $from(site).today}
+      - {field: web_base, positional: true, position: 4, source: $from(site).web_base, optional: true, default: "-"}
+      - {field: cache, positional: true, position: 5, source: $from(site).cache, optional: true, default: "-"}
+      - {field: lib, positional: true, position: 6, source: $from(site).lib}
+    visibility: internal
+    category: word
+    description: "Compute the timeline facts (srd048 R3): each initiative, epic, feature, story, Sprint Goal, and issue's planned and actual days on the sprint axis, from the sources site_sources read, the system checkout's documents, a Markdown one through the corpus unit's view (st010), its road map, sprint-end summaries, and registry, the team repositories' documents, and the issues GitHub holds; the same as planned at each program corpus tag, kept once written; and the timeline's index. site_publish writes them under site/timeline/."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: Rendered, message: builtin.Message<sdlc-manager-site-types.SiteRender>}
+        - {signal: RenderRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Rendered, parse: json}
+      - {exit: 1, signal: RenderRefused}
+      - {default: CommandError}
+    output:
+      description: "The stage the facts and the index are rendered into, how site_publish writes them, and what the word could not read."
+    side_effects:
+      - kind: external_api_call
+        target: tracker
+        description: Reads the program's issues and the team repositories' documents from GitHub with gh; writes nothing there.
+      - kind: filesystem_write
+        target: cache
+        description: Keeps each tag's corpus in the site cache or the system checkout's git directory, and stages the pages in a temporary directory.
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The cache is a copy of what each tag holds; the stage is removed when the pages publish.}
+    errors:
+      - {signal: RenderRefused, condition: 'a document does not parse as YAML', message_shape: '<the reason and its fix>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, gh, yq, or jq cannot run', message_shape: 'site_timeline: <error>', state_after_failure: nothing was written}

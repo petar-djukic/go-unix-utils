@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of run-agent.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-run-agent-types
+types:
+  - name: RunAgentOutput
+    schema:
+      properties:
+        content:
+          type: string
+        path:
+          type: string
+      required:
+        - path
+        - content
+      type: object

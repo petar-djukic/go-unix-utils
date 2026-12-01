@@ -1,0 +1,54 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of issue-facts.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-facts-types
+types:
+  - name: Logins
+    schema:
+      type: object
+      required: [logins]
+      properties:
+        logins:
+          description: The issue's assignees' logins, sorted and comma-separated.
+          type: string
+  - name: PopBranch
+    schema:
+      type: object
+      required: [branch, refs, ref_filter]
+      properties:
+        branch:
+          description: The issue's branch, the request's or the one pop opens, <number>-<slug of the title>.
+          type: string
+        refs:
+          description: The gh api path that lists the branch's matching refs in the branch's repository.
+          type: string
+        ref_filter:
+          description: The gh --jq filter that reads whether the branch's own ref is among them.
+          type: string
+  - name: BranchExists
+    schema:
+      type: object
+      required: [exists]
+      properties:
+        exists:
+          description: Whether the branch exists on GitHub, true or false.
+          type: string
+  - name: PopBranchInput
+    schema:
+      type: object
+      properties:
+        request:
+          description: The request as read_request published it, as JSON.
+          type: string
+  - name: BranchExistsInput
+    schema:
+      type: object
+      properties:
+        refs:
+          description: The gh api path pop_branch made.
+          type: string
+        ref_filter:
+          description: The gh --jq filter pop_branch made.
+          type: string

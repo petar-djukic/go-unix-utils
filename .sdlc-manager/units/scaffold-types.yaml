@@ -1,0 +1,162 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of scaffold.yaml's words (st017 R1.1). Inputs name every argv
+# field and require none, so a word refuses in its own predicate rather
+# than at the input check (st012).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-scaffold-types
+types:
+  - name: RequestInput
+    schema:
+      type: object
+      properties:
+        tracker: {type: string, description: 'The tracker to seed: gh, bd, or a tracker repository''s remote.'}
+        tracker_branch: {type: string, description: 'The tracker repository''s branch holding the tracker, main when empty.'}
+        group: {type: string, description: The program group whose labels the tracker gets.}
+        prefix: {type: string, description: 'The tracker''s issue prefix; by default from the group.'}
+        system: {type: string, description: 'The system repository a joining repository registers in, as owner/name.'}
+        subsystem: {type: string, description: 'The subsystem SRD it joins, such as srd002-platform.'}
+        repository: {type: string, description: 'The joining repository''s URL; by default its origin.'}
+        path: {type: string, description: 'The path of its component, / by default.'}
+        role: {type: string, description: 'component, scrum, or initiative.'}
+        initiative: {type: string, description: The initiative document an initiative repository holds the epics and features of.}
+        owner: {type: string, description: The owner of a subsystem SRD the registration asks to create.}
+        components: {type: string, description: 'Its components'' names, separated by commas.'}
+        ref: {type: string, description: 'The system repository''s ref to read; its default branch when empty.'}
+        parameters: {type: object, description: A wrapped request.}
+  - name: ScaffoldRequest
+    schema:
+      type: object
+      required: [level, mode]
+      properties:
+        level: {type: string, description: system or subsystem.}
+        mode: {type: string, description: 'init, or doctor, which names itself in a kept file''s reason.'}
+        tracker: {type: string}
+        tracker_branch: {type: string}
+        group: {type: string}
+        prefix: {type: string}
+        system: {type: string}
+        subsystem: {type: string}
+        repository: {type: string}
+        path: {type: string}
+        role: {type: string}
+        initiative: {type: string}
+        owner: {type: string}
+        components: {type: string}
+        ref: {type: string}
+  - name: PlanInput
+    schema:
+      type: object
+      properties:
+        level: {type: string}
+        templates: {type: string}
+        force: {type: string}
+        mode: {type: string}
+        tracker: {type: string}
+        group: {type: string}
+        tracker_branch: {type: string}
+  - name: ScaffoldPlan
+    schema:
+      type: object
+      required: [refusal, level, files, writes]
+      properties:
+        refusal: {type: string, description: 'Why the repository may not be laid down; empty when it may.'}
+        level: {type: string}
+        files: {type: array, items: {type: object}, description: 'Each file, its action, and why.'}
+        writes: {type: array, items: {type: object}, description: Each file to write and its content.}
+        group: {type: string}
+        group_reason: {type: string}
+  - name: ApplyInput
+    schema:
+      type: object
+      properties:
+        dry_run: {description: '"true" writes nothing; read from the request.'}
+  - name: Scaffolded
+    schema:
+      type: object
+      required: [level, dry_run, files]
+      properties:
+        level: {type: string}
+        dry_run: {type: boolean}
+        files: {type: array, items: {type: object}}
+        group: {type: string}
+        group_reason: {type: string}
+  - name: SeedInput
+    schema:
+      type: object
+      properties:
+        tracker: {type: string}
+        tracker_branch: {type: string}
+        group: {type: string}
+        prefix: {type: string}
+        dry_run: {description: '"true" pushes nothing.'}
+  - name: Seed
+    schema:
+      type: object
+      required: [remote, seeded]
+      properties:
+        remote: {type: string}
+        branch: {type: string}
+        seeded: {type: boolean}
+        prefix: {type: string}
+        reason: {type: string}
+  - name: RegistrationInput
+    schema:
+      type: object
+      properties:
+        system: {type: string}
+        subsystem: {type: string}
+        repository: {type: string}
+        path: {type: string}
+        role: {type: string}
+        initiative: {type: string}
+        owner: {type: string}
+        components: {type: string}
+        ref: {type: string}
+        templates: {type: string}
+        dry_run: {description: '"true" files nothing.'}
+  - name: RegistrationPlan
+    schema:
+      type: object
+      required: [refusal, reason, needed]
+      properties:
+        refusal: {type: string, description: 'Why onboard may not proceed; empty when it may.'}
+        reason: {type: string, description: 'Why no registration is needed; empty when one is.'}
+        needed: {type: boolean}
+        system: {type: string}
+        repository: {type: string}
+        title: {type: string}
+        body: {type: string}
+        labels: {type: array, items: {type: string}}
+  - name: Registration
+    schema:
+      type: object
+      required: [filed]
+      properties:
+        filed: {type: boolean}
+        issue: {type: object, description: 'The issue filed: its project, iid, and web_url.'}
+        reason: {type: string}
+  - name: ReportInput
+    schema:
+      type: object
+      properties:
+        scaffold: {type: string}
+        tracker: {type: string}
+        registration: {type: string}
+        skills: {type: string}
+  - name: Report
+    schema:
+      type: object
+      required: [level, files, summary]
+      properties:
+        level: {type: string}
+        dry_run: {type: boolean}
+        files: {type: array, items: {type: object}}
+        tracker: {type: object}
+        registration: {type: object}
+        vendored: {type: object}
+        skills: {type: object}
+        group: {type: string}
+        group_reason: {type: string}
+        summary: {type: string}

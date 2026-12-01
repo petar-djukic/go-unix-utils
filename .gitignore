@@ -72,3 +72,5 @@ bin/
 
 # mage writes its compiled output here; never commit it
 magefiles/magefiles/
+# This host's sdlc-manager settings: its home, and the control checkout and ref
+.sdlc-manager.yaml

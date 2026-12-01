@@ -1,0 +1,175 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: close-completed
+purpose: |-
+  Close an issue no merge on its repository's default branch delivers as
+  completed, commenting the reason the request gives, which names what
+  delivered it: a research issue's finding, as a comment URL, or a merge in
+  another repository, as owner/name@commit (sdlc-manager#292). Use when a
+  person asks to close a research issue whose finding is its deliverable,
+  or an issue another repository's merge delivered.
+
+  This machine has no model state and no sdlc-manager binary (st008,
+  ARCHITECTURE decision 8): close's words look in the run's checkout for a
+  merge on the default branch that cites the issue, and the GitHub rest unit
+  comments the reason on the issue, linking each comment, issue, and commit
+  it names, and closes it with the reason completed. The request names the
+  project, the issue, and the reason; an issue a merge delivers is refused,
+  for close closes it on that merge.
+configuration:
+  machine: plugin/agents/close-completed/machine.yaml
+  tools: plugin/agents/close-completed/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+- An issue closes as completed here only when no merge commit on the default branch cites it; a second close changes nothing
+lifecycle: |-
+  1. Idle → Request (Seed): read_request reads the project and issue
+  2. Request → Reason (RequestRead): completed_note composes the comment from the request's reason, linking what it names
+  3. Reason → Issue (Reasoned): github_get_issue reads the issue
+  4. Issue → Plan (GitHubRead): close_plan names the cite, the pop branch, and where to look
+  5. Plan → Open (Planned): still_open asks whether the issue is open
+  5a. Open → Already (IssueClosed): already_closed reports an issue already closed, changing nothing, and ends in Done
+  6. Open → Base (IssueOpen): default_branch reads where a merge lands
+  7. Base → Here (BaseRead): pop_branch_here asks whether the pop branch is in this checkout
+  8. Here → Merges (BranchHere): merges_of_branch lists the merges citing the issue that bring the branch in
+  9. Here → Merges (NoBranchHere): merges_since_opened lists those made since the issue opened
+  10. Merges → Brought (MergesRead): brought_citing lists the commits a merge the request names brings in that cite the issue (GH-272)
+  10b. Brought → Delivery (BroughtRead): delivered_by names a merge that delivers the issue
+  10a. Delivery → Delivered (Delivered): delivered_refusal refuses it, naming close (DeliveredRefused)
+  11. Delivery → Note (NotDelivered): github_create_comment comments the reason on the issue
+  12. Note → Close (GitHubCreated): github_close_issue closes it as completed
+  13. Close → Report (GitHubWritten): closed_completed reports the issue closed as completed
+  14. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 20
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: read_request reads the run's request.}
+- {name: Reason, meaning: completed_note composes the comment from the reason.}
+- {name: Issue, meaning: github_get_issue reads the issue.}
+- {name: Plan, meaning: close_plan names the cite and the pop branch.}
+- {name: Open, meaning: still_open asks whether the issue is open.}
+- {name: Already, meaning: already_closed reports an issue already closed.}
+- {name: Base, meaning: default_branch reads the default branch.}
+- {name: Here, meaning: pop_branch_here asks whether the pop branch is here.}
+- {name: Merges, meaning: git lists the merges citing the issue.}
+- {name: Brought, meaning: 'brought_citing lists the commits a named merge brings in that cite the issue (GH-272).'}
+- {name: Delivery, meaning: delivered_by asks whether a merge delivers the issue.}
+- {name: Delivered, meaning: 'delivered_refusal refuses a delivered issue, naming close.'}
+- {name: Note, meaning: github_create_comment comments the reason on the issue.}
+- {name: Close, meaning: github_close_issue closes the issue as completed.}
+- {name: Report, meaning: closed_completed reports the issue closed.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The issue is closed: now as completed, with the reason
+    commented on it, or already, which the report's changed false says.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The close was refused, and the signal that ended the run
+    names why: ReasonRefused when the request gives no reason, and
+    DeliveredRefused when a merge commit on the default branch cites the
+    issue, which close closes on that merge.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: The request names no repository or no issue.}
+- {name: Reasoned, trigger: The request gives a reason.}
+- {name: ReasonRefused, trigger: The request gives no reason.}
+- {name: Planned, trigger: The cite and the pop branch are named.}
+- {name: IssueMoved, trigger: 'The issue read answers with another issue (sdlc-manager#291).'}
+- {name: IssueOpen, trigger: The issue is open.}
+- {name: IssueClosed, trigger: The issue is closed.}
+- {name: BaseRead, trigger: The default branch is read.}
+- {name: BaseUnread, trigger: gh could not read the repository.}
+- {name: BranchHere, trigger: The pop branch is in this checkout.}
+- {name: NoBranchHere, trigger: The pop branch is not in this checkout.}
+- {name: MergesRead, trigger: git listed the merges.}
+- {name: BroughtRead, trigger: 'git listed the commits the named merge brings in that cite the issue, or there is no merge named.'}
+- {name: ToolFailed, trigger: 'git could not read the checkout, or it is not one.'}
+- {name: Delivered, trigger: A merge delivers the issue.}
+- {name: NotDelivered, trigger: No merge delivers it.}
+- {name: DeliveredRefused, trigger: 'A merge delivers it, so close, not this word, closes it.'}
+- {name: Reported, trigger: The report is composed.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubCreated, trigger: GitHub posted the comment.}
+- {name: GitHubWritten, trigger: GitHub closed the issue.}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: 'GitHub refused the request''s content.'}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: read_request, label: request}
+- {state: Request, signal: RequestRead, next: Reason, action: completed_note, label: note}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Reason, signal: Reasoned, next: Issue, action: github_get_issue, label: issue}
+- {state: Reason, signal: ReasonRefused, next: Refused}
+- {state: Reason, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Plan, action: close_plan, label: plan}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Plan, signal: Planned, next: Open, action: still_open}
+- {state: Plan, signal: IssueMoved, next: Refused}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Open, signal: IssueOpen, next: Base, action: default_branch, label: base}
+- {state: Open, signal: IssueClosed, next: Already, action: already_closed, label: report, summary: true}
+- {state: Already, signal: Reported, next: Done}
+- {state: Already, signal: CommandError, next: Failed}
+- {state: Open, signal: CommandError, next: Failed}
+- {state: Base, signal: BaseRead, next: Here, action: pop_branch_here, label: here}
+- {state: Base, signal: BaseUnread, next: Refused}
+- {state: Base, signal: CommandError, next: Failed}
+- {state: Here, signal: BranchHere, next: Merges, action: merges_of_branch, label: merges}
+- {state: Here, signal: NoBranchHere, next: Merges, action: merges_since_opened, label: merges}
+- {state: Here, signal: ToolFailed, next: Refused}
+- {state: Here, signal: CommandError, next: Failed}
+- {state: Merges, signal: MergesRead, next: Brought, action: brought_citing, label: brought}
+- {state: Brought, signal: BroughtRead, next: Delivery, action: delivered_by, label: delivery}
+- {state: Brought, signal: ToolFailed, next: Refused}
+- {state: Brought, signal: CommandError, next: Failed}
+- {state: Merges, signal: ToolFailed, next: Refused}
+- {state: Merges, signal: CommandError, next: Failed}
+- {state: Delivery, signal: Delivered, next: Delivered, action: delivered_refusal}
+- {state: Delivered, signal: DeliveredRefused, next: Refused}
+- {state: Delivered, signal: CommandError, next: Failed}
+- {state: Delivery, signal: NotDelivered, next: Note, action: github_create_comment, label: comment}
+- {state: Delivery, signal: CommandError, next: Failed}
+- {state: Note, signal: GitHubCreated, next: Close, action: github_close_issue, label: closed}
+- {state: Note, signal: GitHubMissing, next: Refused}
+- {state: Note, signal: GitHubRejected, next: Refused}
+- {state: Note, signal: GitHubUnauthorized, next: Refused}
+- {state: Note, signal: GitHubForbidden, next: Refused}
+- {state: Note, signal: GitHubUnavailable, next: Failed}
+- {state: Note, signal: GitHubRefused, next: Failed}
+- {state: Note, signal: CommandError, next: Failed}
+- {state: Close, signal: GitHubWritten, next: Report, action: closed_completed, label: report, summary: true}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}
+- {state: Close, signal: GitHubMissing, next: Refused}
+- {state: Close, signal: GitHubRejected, next: Refused}
+- {state: Close, signal: GitHubUnauthorized, next: Refused}
+- {state: Close, signal: GitHubForbidden, next: Refused}
+- {state: Close, signal: GitHubUnavailable, next: Failed}
+- {state: Close, signal: GitHubRefused, next: Failed}
+- {state: Close, signal: CommandError, next: Failed}

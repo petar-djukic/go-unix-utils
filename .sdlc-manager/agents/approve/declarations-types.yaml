@@ -1,0 +1,95 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-approve-declarations-types
+types:
+  - name: Mine
+    schema:
+      type: object
+      required: [assigned]
+      properties:
+        assigned:
+          description: Whether the caller is one of the issue's assignees, true or false.
+          type: string
+  - name: CallerInput
+    schema:
+      type: object
+      properties:
+        me:
+          description: get_user's output, as JSON.
+          type: string
+  - name: PullInput
+    schema:
+      type: object
+      properties:
+        branch:
+          description: The branch to approve.
+          type: string
+        repo:
+          description: The repository holding the branch.
+          type: string
+  - name: Pull
+    schema:
+      type: object
+      required: [number, head]
+      properties:
+        number:
+          description: The branch's pull request's number, as text.
+          type: string
+        head:
+          description: The branch's tip, the commit the reviewer read.
+          type: string
+  - name: PlanInput
+    schema:
+      type: object
+      properties:
+        me:
+          description: get_user's output, as JSON.
+          type: string
+        request:
+          description: read_request's output, as JSON.
+          type: string
+  - name: Plan
+    schema:
+      type: object
+      required: [reviews, reviewed_filter, commit_field]
+      properties:
+        reviews:
+          description: The gh api path of the pull request's reviews.
+          type: string
+        reviewed_filter:
+          description: The gh --jq filter that reads whether the caller approved the head already.
+          type: string
+        commit_field:
+          description: The commit_id field the approval names, commit_id=<head>.
+          type: string
+  - name: ReviewedInput
+    schema:
+      type: object
+      properties:
+        reviews:
+          description: The gh api path of the pull request's reviews.
+          type: string
+        reviewed_filter:
+          description: The gh --jq filter.
+          type: string
+  - name: Reviewed
+    schema:
+      type: object
+      required: [approved]
+      properties:
+        approved:
+          description: Whether the caller approved the head already, true or false.
+          type: string
+  - name: ApprovalInput
+    schema:
+      type: object
+      properties:
+        reviews:
+          description: The gh api path of the pull request's reviews.
+          type: string
+        commit_field:
+          description: commit_id=<head>.
+          type: string

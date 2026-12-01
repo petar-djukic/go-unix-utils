@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of control.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-control-types
+types:
+  - name: ControlInput
+    schema:
+      type: object
+      properties:
+        control:
+          description: The checkout of the program's system repository holding control/; empty finds it in or beside the run's checkout.
+          type: string
+        ref:
+          description: The ref the control files and SRDs are read at; empty reads the checkout's working tree.
+          type: string
+        system:
+          description: The system repository as owner/name; empty is the control checkout's origin.
+          type: string
+  - name: Subsystem
+    schema:
+      description: One subsystem SRD that declares an owner and components (design.md subsystem_srd).
+      type: object
+      required: [id, owner, scrum, components]
+      properties:
+        id: {type: string}
+        owner: {type: string}
+        scrum:
+          description: The context's scrum_repository; empty when the SRD names none.
+          type: string
+        initiative:
+          description: The initiative the context's initiative item names, whose subsystem's repository releases nothing (GH-2811); empty when it names none.
+          type: string
+        components:
+          type: array
+          items:
+            type: object
+            required: [name, repository, path]
+            properties:
+              name: {type: string}
+              repository: {type: string}
+              path: {type: string}
+  - name: Control
+    schema:
+      description: |-
+        What admission and filing read from the program's control files and
+        subsystem SRDs, each value the file's or, absent, the default srd001
+        fixes: the label axes' values, the admission policy, and the
+        components the subsystem SRDs declare.
+      type: object
+      required: [control, ref, system, group, planes, types, kinds, require_ac, rules, require_milestone, management_filers, triage_label, components_read, components, subsystems]
+      properties:
+        control:
+          description: The control checkout read; empty when none was found, and the defaults apply.
+          type: string
+        ref: {type: string}
+        system:
+          description: The system repository as owner/name, or empty.
+          type: string
+        group:
+          description: The program group control/trackers.yaml records, or empty.
+          type: string
+        planes: {type: array, items: {type: string}}
+        types: {type: array, items: {type: string}}
+        kinds: {type: array, items: {type: string}}
+        require_ac:
+          description: The kinds whose issues need Requirements and Acceptance Criteria.
+          type: array
+          items: {type: string}
+        rules:
+          description: The admission rules that apply, a list of names; null applies every rule.
+        require_milestone: {type: boolean}
+        management_filers:
+          description: Who may file a management or control issue; empty or leads checks no one.
+          type: array
+          items: {type: string}
+        triage_label: {type: string}
+        components_read:
+          description: Whether the subsystem SRDs were read; read and empty, the program declares no component yet.
+          type: boolean
+        components: {type: array, items: {type: string}}
+        subsystems:
+          type: array
+          description: The subsystem SRDs that declare an owner and components, each as the Subsystem type reads it.
+          items: {type: object}

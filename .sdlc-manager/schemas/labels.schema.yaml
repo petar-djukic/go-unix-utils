@@ -1,0 +1,69 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# control/labels as YAML (st007): a config document's id and title
+# (design.md config_document), then the settings config format labels names,
+# in its order, as design.md D11 reads them from the Markdown. A document's
+# keys, and its axes', follow the order of properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Label schema
+description: The labels a program creates in its tracker group, so every issue can carry the axes of the process, plane, type, kind, component, op, and state.
+type: object
+required: [id, title, version, axes]
+properties:
+  id: {const: labels}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  version: {$ref: common.schema.yaml#/$defs/config_version}
+  axes:
+    description: One entry per axis, by its name; a newer release may add one, which doctor writes in.
+    type: object
+    required: [plane, type, kind, component, op, state]
+    properties:
+      plane: {$ref: '#/$defs/axis'}
+      type: {$ref: '#/$defs/axis'}
+      kind: {$ref: '#/$defs/axis'}
+      component: {$ref: '#/$defs/axis'}
+      op: {$ref: '#/$defs/axis'}
+      state: {$ref: '#/$defs/axis'}
+    additionalProperties: {$ref: '#/$defs/axis'}
+additionalProperties: false
+$defs:
+  axis:
+    type: object
+    required: [prefix, exclusive, required]
+    properties:
+      prefix:
+        description: The label prefix with the scoped-label separator, such as plane::; the state axis has none, None.
+        type: [string, 'null']
+        pattern: '^[a-z]+::$'
+      exclusive:
+        description: Whether an issue may carry at most one value of the axis.
+        type: boolean
+      required:
+        description: Which issues must carry a value of the axis.
+        enum: [all, data, none]
+      values:
+        description: The axis's labels, one row each.
+        type: array
+        minItems: 1
+        items: {$ref: '#/$defs/value'}
+      values_from:
+        description: Where an axis listing no values takes them, the components the subsystem SRDs declare.
+        $ref: common.schema.yaml#/$defs/name
+      color:
+        description: The color of every label an axis with values_from creates.
+        $ref: common.schema.yaml#/$defs/color
+    additionalProperties: false
+    oneOf:
+    - required: [values]
+    - required: [values_from]
+  value:
+    description: One label, its name, color, and the tracker's description of it; a column the program adds is kept as it reads.
+    type: object
+    required: [name, color, description]
+    properties:
+      name: {$ref: common.schema.yaml#/$defs/name}
+      color: {$ref: common.schema.yaml#/$defs/color}
+      description: {$ref: common.schema.yaml#/$defs/name}
+    additionalProperties:
+      type: [string, integer, boolean, 'null']

@@ -1,0 +1,98 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The install's plan as a machine template (st017 R1.3; srd064): it starts
+# in Request, awaiting install_request (or a variant with other defaults),
+# which the host runs on entering with the label install_request. It finds
+# the release, plans the vendoring and the skills, and refuses before any
+# write, so a host that lays a repository down between this template and
+# install-apply-machine.yaml writes nothing when install would refuse
+# (GH-49). It publishes the labels source, vendor_plan, skills_render, and
+# skills_plan, and reaches Planned on the transition that runs next_action.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-install-plan-machine
+purpose: |-
+  The install plan: it finds the release to vendor, plans each file
+  .sdlc-manager receives and each skill the repository's agents receive,
+  and refuses a missing or older release, a checkout that is no clone, or
+  a repository that names and uses no agent, writing nothing.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Planned.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Request
+states:
+- {name: Request, meaning: 'install_request reads the agents, if_any, force, dry_run, and source.'}
+- {name: Source, meaning: 'install_source finds the release: the request''s or the settings'' source, else the installed home.'}
+- {name: Found, meaning: 'install_found refuses when no release is found.'}
+- {name: VendorPlan, meaning: 'install_vendor_plan decides each file .sdlc-manager receives.'}
+- {name: VendorCheck, meaning: 'install_vendor_allowed refuses a release older than the one vendored.'}
+- {name: Render, meaning: 'install_skills_render renders the roster''s skills from the profiles.'}
+- {name: SkillsPlan, meaning: 'install_skills_plan decides each skill file and the exclude block.'}
+- {name: SkillsCheck, meaning: 'install_skills_allowed refuses a checkout that is no clone or uses no agent.'}
+- name: Planned
+  run_status: succeeded
+  meaning: |
+    Final. The vendoring and the skills are planned and allowed; the host
+    maps it to what follows.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. No release is found, it is older than the one vendored, or the
+    skills have nowhere to go; the signal's operand is the reason, and
+    nothing was written.
+- name: NotPlanned
+  run_status: failed
+  meaning: |
+    Final. The release or the repository could not be read; the output says
+    why, and nothing was written.
+- {name: Failed, run_status: failed, meaning: Final. The run failed outside the word.}
+terminal_states:
+- Planned
+- Refused
+- NotPlanned
+- Failed
+signals:
+- {name: InstallRequested, trigger: 'The request is read.'}
+- {name: SourceRead, trigger: 'The release is looked for.'}
+- {name: SourceFound, trigger: 'A release is found.'}
+- {name: NoSource, trigger: 'None is.'}
+- {name: VendorPlanned, trigger: 'The vendoring is planned.'}
+- {name: VendorUnplanned, trigger: 'It could not be.'}
+- {name: VendorAllowed, trigger: 'The release may be vendored.'}
+- {name: VendorRefused, trigger: 'It is older than the one vendored.'}
+- {name: SkillsRendered, trigger: 'The skills are rendered.'}
+- {name: SkillsUnrendered, trigger: 'They could not be.'}
+- {name: SkillsPlanned, trigger: 'The skills install is planned.'}
+- {name: SkillsUnplanned, trigger: 'It could not be.'}
+- {name: SkillsAllowed, trigger: 'The skills may install.'}
+- {name: SkillsRefused, trigger: 'They have nowhere to go.'}
+- {name: CommandError, trigger: 'Infrastructure-level error.'}
+transitions:
+- {state: Request, signal: InstallRequested, next: Source, action: install_source, label: source}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Source, signal: SourceRead, next: Found, action: install_found}
+- {state: Source, signal: CommandError, next: Failed}
+- {state: Found, signal: SourceFound, next: VendorPlan, action: install_vendor_plan, label: vendor_plan}
+- {state: Found, signal: NoSource, next: Refused}
+- {state: Found, signal: CommandError, next: Failed}
+- {state: VendorPlan, signal: VendorPlanned, next: VendorCheck, action: install_vendor_allowed}
+- {state: VendorPlan, signal: VendorUnplanned, next: NotPlanned}
+- {state: VendorPlan, signal: CommandError, next: Failed}
+- {state: VendorCheck, signal: VendorAllowed, next: Render, action: install_skills_render, label: skills_render}
+- {state: VendorCheck, signal: VendorRefused, next: Refused}
+- {state: VendorCheck, signal: CommandError, next: Failed}
+- {state: Render, signal: SkillsRendered, next: SkillsPlan, action: install_skills_plan, label: skills_plan}
+- {state: Render, signal: SkillsUnrendered, next: NotPlanned}
+- {state: Render, signal: CommandError, next: Failed}
+- {state: SkillsPlan, signal: SkillsPlanned, next: SkillsCheck, action: install_skills_allowed}
+- {state: SkillsPlan, signal: SkillsUnplanned, next: NotPlanned}
+- {state: SkillsPlan, signal: CommandError, next: Failed}
+- {state: SkillsCheck, signal: SkillsAllowed, next: Planned, action: $param(next_action), label: $param(next_label)}
+- {state: SkillsCheck, signal: SkillsRefused, next: Refused}
+- {state: SkillsCheck, signal: CommandError, next: Failed}

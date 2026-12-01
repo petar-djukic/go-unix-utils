@@ -1,0 +1,58 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-pr-create
+imports:
+  - pr-create-types.yaml
+tools:
+  - name: pr_create
+    type: exec
+    binary: gh
+    args:
+      - pr
+      - create
+    description: Open a pull request from a pushed head branch into a base branch and report its URL (srd027 R6.1). gh authenticates from its own configuration.
+    category: boundary
+    side_effects:
+      - kind: external_api
+        target: github
+        description: Creates a pull request.
+    reversibility:
+      classification: compensatable
+    undo:
+      strategy: compensating_action
+      description: Close the pull request this word opened.
+      payload: boundary_compensation
+    signature:
+      input: builtin.Message<exec-pr-create-types.PrCreateInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-pr-create-types.PrCreateOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The new pull request's URL, as gh prints it.
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or gh cannot be started
+        message_shape: 'pr_create: <error>'
+        state_after_failure: GitHub is unchanged
+      - signal: ToolFailed
+        condition: gh is not authenticated, the head is not pushed, or a pull request for the head already exists
+        message_shape: '<captured gh output>'
+        state_after_failure: no pull request is opened
+    argv:
+      - field: base
+        flag: --base
+        position: 1
+      - field: head
+        flag: --head
+        position: 2
+      - field: title
+        flag: --title
+        position: 3
+      - field: body
+        flag: --body
+        position: 4
+      - field: repo
+        flag: --repo

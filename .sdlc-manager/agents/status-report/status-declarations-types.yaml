@@ -1,0 +1,42 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of status-declarations.yaml's tools (srd065): every parameter
+# a child is seeded from, which the model passes, an empty string for one
+# it does not set.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-status-report-status-declarations-types
+types:
+  - name: ReportsWeekInput
+    schema:
+      type: object
+      required: [project, user, date, control]
+      properties:
+        project: {type: string, description: 'The repository the person reports in.'}
+        user: {type: string, description: 'The person; empty is the caller.'}
+        date: {type: string, description: 'A day of the week, YYYY-MM-DD; empty is today.'}
+        control: {type: string, description: 'The system checkout; empty finds it beside the worktree.'}
+  - name: ReportsPreviousInput
+    schema:
+      type: object
+      required: [project, user, date]
+      properties:
+        project: {type: string, description: 'The repository the person reports in.'}
+        user: {type: string, description: 'The person; empty is the caller.'}
+        date: {type: string, description: 'A day of this week, YYYY-MM-DD; empty is today.'}
+  - name: ReportsPathInput
+    schema:
+      type: object
+      required: [user, level, date, dir]
+      properties:
+        user: {type: string, description: 'The person whose report it is; empty with a level.'}
+        level: {type: string, description: 'A rollup''s level instead: program, or the team''s subsystem SRD id; empty for a report.'}
+        date: {type: string, description: 'A day of the week, YYYY-MM-DD; empty is today.'}
+        dir: {type: string, description: 'The worktree the file is written in.'}
+  - name: ReportsValidateInput
+    schema:
+      type: object
+      required: [dir, paths]
+      properties:
+        dir: {type: string, description: 'The worktree holding them.'}
+        paths: {type: string, description: 'The files to check, comma-separated, relative to dir; empty is every one under status/.'}

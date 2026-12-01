@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The issue-lint machine's GitHub client: the unit, the labels to add, the
+# label to drop, and the comment from the plan step.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-issue-lint-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      labels: $from(plan).add
+      label: $from(plan).remove
+      comment_body: $from(plan).note
+      issue_body: $from(body).text
+rest: {}

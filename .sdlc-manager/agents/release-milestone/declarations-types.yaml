@@ -1,0 +1,40 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-release-milestone-declarations-types
+types:
+  - name: Request
+    schema:
+      type: object
+      required: [project, owner, name, system, version, today]
+      properties:
+        project: {description: 'The repository that takes the milestone, owner/name.', type: string}
+        owner: {type: string}
+        name: {type: string}
+        system: {description: 'The program''s system repository, owner/name, whose milestone is copied.', type: string}
+        version: {description: 'The release whose milestone is copied; empty for the open one due soonest.', type: string}
+        today: {description: 'The day the run reads as today, YYYY-MM-DD.', type: string}
+  - name: Aim
+    schema:
+      type: object
+      required: [owner, repo]
+      properties:
+        owner: {type: string}
+        repo: {type: string}
+        milestone_title: {type: string}
+        milestone_description: {type: string}
+        due_on: {type: string}
+  - name: PickInput
+    schema:
+      type: object
+      properties:
+        request: {description: 'milestone_request''s output, as JSON.', type: string}
+  - name: ReportInput
+    schema:
+      type: object
+      properties:
+        request: {description: 'milestone_request''s output, as JSON.', type: string}
+        op: {description: 'milestone_pick''s output, as JSON.', type: string}
+        created: {description: 'github_create_milestone''s answer, as JSON.', type: string}

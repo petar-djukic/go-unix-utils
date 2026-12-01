@@ -1,0 +1,89 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: doctor
+purpose: |-
+  Repair a program repository (srd043 R4): add missing orientation files,
+  refresh managed blocks, and put documents in canonical form. Use when
+  the check skill reports drift and a person asks to repair it; the check
+  skill is the dry run.
+
+  This machine has no model state: words on the stock agent-kernel, with
+  no sdlc-manager binary (design.md D10, D14; st017). The doctor's plan
+  (doctor-machine.yaml) reads the repository's level and the release it
+  vendored, and builds the repaired repository in a mirror: the files the
+  release lays down that are missing, the managed blocks refreshed around
+  the owner's notes, the system's control files and SRD extended with what
+  the release now writes there, and every YAML document's keys in its
+  schema's order, keeping each value and comment a person wrote. Then
+  doctor_apply writes it, or, with dry_run, reports the drift and writes
+  nothing. The run starts in a checkout of the program; a second run
+  changes nothing.
+configuration:
+  machine: plugin/agents/doctor/machine.yaml
+  tools: plugin/agents/doctor/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run before any write
+- A file a person edited is kept, and a value a person set is never replaced
+- A second run on a repaired repository changes nothing
+lifecycle: |-
+  1. Idle → Plan (Seed): doctor_request reads dry_run; the doctor's plan
+     (doctor-machine.yaml) reads the facts and plans the repair
+  2. Plan → Refused: no clone, no program repository, or no release
+  3. Plan → Repair (Planned): doctor_apply writes the repair; Repair → Done
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 30
+states:
+- name: Idle
+  meaning: Initial state before the request is read.
+- name: Request
+  meaning: doctor_request reads dry_run.
+- name: Repair
+  meaning: doctor_apply writes each file the plan changes, or reports the drift on a dry run.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The repository is repaired, or the dry run reported what a run
+    would change; doctor's report is the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. doctor refused - a directory that is no clone, no program
+    repository init or onboard laid down, a corpus still in Markdown, or no
+    release to repair to - and its reason ends the run; nothing was written.
+- name: NotRepaired
+  run_status: failed
+  meaning: Terminal. A file could not be read or written; a rerun finishes the repair.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the words' refusals.
+terminal_states:
+- Done
+- Refused
+- NotRepaired
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: InstallRequested, trigger: The request is read.}
+- {name: Repaired, trigger: The repair is written or reported.}
+- {name: NotRepaired, trigger: A file could not be written.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+compose:
+- template: ../../units/doctor-machine.yaml
+  as: Plan
+  args: {next_action: doctor_apply, next_label: doctor}
+  exit: {Planned: Repair, Refused: Refused, NotPlanned: NotRepaired, Failed: Failed}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: doctor_request, label: install_request}
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Request, signal: InstallRequested, next: PlanFacts, action: doctor_facts, label: source}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Repair, signal: Repaired, next: Done}
+- {state: Repair, signal: NotRepaired, next: NotRepaired}
+- {state: Repair, signal: CommandError, next: Failed}

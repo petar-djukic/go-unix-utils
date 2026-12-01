@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the milestone machine: no model anywhere (sdlc-manager#293).
+kind: tool-selection
+schema_version: 1
+tools:
+  - milestone_request
+  - github_list_milestones
+  - milestone_existing
+  - github_create_milestone
+  - github_create_milestone_undated
+  - milestone_created

@@ -1,0 +1,16 @@
+id: program-vision
+title: Program Vision
+authors: your-tracker-username
+executive_summary: |-
+  An evaluation platform that scores every agent run against a written rubric and returns the scores to the teams that build the agents.
+problem: |-
+  Agents ship without a measure of how well they do their tasks, so a regression reaches users before anyone sees it.
+what_this_does: |-
+  It records each agent run, grades it, and publishes a scorecard per agent and release.
+why_we_build_this: |-
+  A score on every run turns each release into evidence that the agents got better, not a claim.
+success_criteria:
+  scored_runs: every production agent run has a score within a day of the run.
+  scorecard_per_release: each release publishes a scorecard for every agent it ships.
+not:
+  - 'A training framework: models are tuned elsewhere, from the scores this platform publishes.'

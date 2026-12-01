@@ -1,0 +1,181 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: plan
+purpose: |-
+  Plan the next release in the system repository, or a team's sprint in
+  its own. Use when asked to plan the next release, period, or sprint.
+
+  Invoking this profile is the decision to plan the next release. Every step
+  is a word; the model asks only the items, the version, and the end
+  date (design.md D10; srd031 R3, srd034 R3.1, srd045 R5). Each word runs a ported profile as its
+  child on the same agent-kernel — plan-candidates, plan-write, and
+  plan-backlog — so no step names an sdlc-manager binary (st015 R1.5). The
+  input is the system repository, whose latest program rollup plan reads, or
+  the period's reports aggregate where a program still keeps a central
+  reports repository. A question the skill allows is asked in the
+  conversation that invoked it.
+
+  Once the run ends in Done with a release planned, the planning issue's
+  branch is pushed. Finish with runs of their own, each from the planning
+  issue's worktree with its parameters as the top-level fields of its
+  request, the profile <name> run as (st035):
+
+      agent-kernel --profile .sdlc-manager/agents/<name>/profile.yaml --core-root .sdlc-manager/agent-core --directory . --request request.json
+
+  1. merge, with project, issue (the planning issue), control, and
+     clean_up "false": it merges the road map, closes the planning issue,
+     and keeps the worktree for the release.
+  2. Put the worktree on the merge commit by fast-forwarding its branch, so
+     clean-up still finds it on its branch: git fetch -q origin, git merge
+     -q --ff-only origin/HEAD, and git branch --unset-upstream. Then
+     release-gate, then release-tag, each with project, issue, artifact
+     corpus, version, and control. That tag publishes the plan; show it.
+  3. plan-push, with version and end, and system, group, control, and
+     web_base where the run needed them: show the milestone, the sprint
+     issue, the sprint-end issues, the planned events, and anything
+     skipped. Then run tasks for the release.
+  4. Last, clean-up, with an empty request: it removes the planning issue's
+     worktree and its merged branch, here and on origin, and names what it
+     kept (GH-2796).
+
+  Run at top level, none of them has a child's time limit, so checks that
+  run past ten minutes still finish. Sprint Planning merges nothing, so it
+  ends at its run.
+configuration:
+  machine: plugin/agents/plan/machine.yaml
+  tools: plugin/agents/plan/tools.yaml
+  llm_configs: plugin/agents/plan/llm/*.yaml
+invariants:
+- The words rank and write; the model relays the person's choices, and the merge, gate, tag, and push run after the run
+- The model acts only in the Plan state, through the declared tools
+- Nothing is asked of the person but the items, the version, the end date, and an assumed velocity
+- A the word refusal is fed back to the model, which shows its reason and fixes only what it names
+lifecycle: |-
+  1. Idle → Plan (Seed): the model plans through the words
+  2. Plan ↔ Parse: the model loop — invoke_llm, parse_response, $tool
+  3. Parse → Done (TaskCompleted): the model called done with the planning
+     issue, the version, the tag, and the end date, its branch pushed; or
+     with the Sprint Goal Sprint Planning updated
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 100
+  max_consecutive_parse_errors: 5
+states:
+- name: Idle
+  meaning: Initial state before the request is read.
+- name: Plan
+  meaning: |
+    Plan the release through the words, in order; show each word's result.
+    Pass "" for a parameter you leave unset.
+    1. File a plane::management planning issue with specify and take it with
+       pop; work in its worktree.
+    2. Run plan_candidates (it reads the latest program rollup under
+       status/rollups itself; aggregate names a reports aggregate where a
+       program still aggregates a central reports repository).
+    3. Show the ranked items (slipped first) and the held-back items with what
+       they lack. Ask which items enter the release, and confirm or change the
+       recommended version, end date, and tag. Ask nothing else.
+    4. Run plan_write (version, tag, items, issue); show the items it
+       returned for a missing test or environment.
+    5. Commit docs/road-map.yaml (stage_all, commit) and run git_push, which
+       publishes the planning issue's branch.
+    6. Call done naming the planning issue, the version, the tag, and the end
+       date. The merge, the release gate and tag that publish the plan,
+       plan-push, tasks, and the clean-up run after this run, each at top
+       level.
+    Sprint Planning, in a team's repository once tasks filed its Sprint Goal:
+    run plan_candidates and show the backlog — stories by rank with points,
+    the velocity, and the recommended stories, asking the Product Owner for an
+    assumed velocity when none is measured; ask which stories enter the
+    sprint and nothing else; run plan_backlog (project, release, stories) and
+    show the Sprint Goal it updated; run tasks for each chosen story.
+- name: Parse
+  meaning: |
+    The model's response is parsed into one tool call. A parse failure is
+    reported back to the model; the done call ends the run.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The planning issue, the version, the tag, and the end date,
+    its branch pushed for the top-level merge, release, and plan-push that
+    publish the plan; or the updated Sprint Goal (srd031).
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the word's refusals.
+- name: BudgetExceeded
+  run_status: budget_exceeded
+  meaning: Terminal. The iteration or parse-error budget was exhausted.
+terminal_states:
+- Done
+- Failed
+- BudgetExceeded
+signals:
+- name: Seed
+  trigger: Loop initialization.
+- name: LLMResponded
+  trigger: The model returned a response (invoke_llm completed).
+- name: ToolDone
+  trigger: A tool executed successfully.
+- name: ToolFailed
+  trigger: A tool executed but reported failure — for words, a refusal the model fixes.
+- name: ArgumentsRejected
+  trigger: A tool refused its call's arguments before running; the rejection goes back to the model to fix the call.
+- name: ParseFailed
+  trigger: The model response could not be parsed as a valid tool call.
+- name: TaskCompleted
+  trigger: The model called the done tool, declaring the work finished.
+- name: EditDone
+  trigger: A file edit tool completed — triggers a re-read nudge.
+- name: CommandError
+  trigger: Infrastructure-level error (not a tool failure).
+- name: BudgetExhausted
+  trigger: Iteration or parse-error budget limit reached.
+transitions:
+- state: Idle
+  signal: Seed
+  next: Plan
+  action: invoke_llm
+- state: Plan
+  signal: LLMResponded
+  next: Parse
+  action: parse_response
+  label: call
+- state: Parse
+  signal: ToolDone
+  next: Plan
+  action: $tool
+- state: Plan
+  signal: ArgumentsRejected
+  next: Plan
+  action: invoke_llm
+- state: Parse
+  signal: ParseFailed
+  next: Plan
+  action: report_parse_error
+- state: Parse
+  signal: TaskCompleted
+  next: Done
+- state: Plan
+  signal: ToolDone
+  next: Plan
+  action: invoke_llm
+- state: Plan
+  signal: ToolFailed
+  next: Plan
+  action: invoke_llm
+- state: Plan
+  signal: EditDone
+  next: Plan
+  action: nudge_reread
+- state: Plan
+  signal: BudgetExhausted
+  next: BudgetExceeded
+- state: Plan
+  signal: CommandError
+  next: Failed
+- state: Parse
+  signal: CommandError
+  next: Failed

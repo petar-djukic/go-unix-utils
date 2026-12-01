@@ -1,0 +1,437 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The site's request, its publish word, and its scaffold word as declarations
+# (st018, sdlc-manager#96; srd048; tpm ARCHITECTURE decisions 8 and 9). Each is
+# an exec tool over sh, git, yq, and jq; none is an sdlc-manager binary.
+#
+# A site word renders its pages into a stage of its own and says how they
+# publish; site_publish then writes them into the reports checkout's site/
+# folder as internal/site's Write and Publish did. A machine labels the steps
+# site (site_request) and render (every word's render step), and the words
+# and site_publish read those labels.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-site
+imports:
+  - site-types.yaml
+tools:
+  - name: site_request
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        arg() { if [ "$1" = "-" ]; then echo ""; else echo "$1"; fi; }
+        export LC_ALL=C
+        dir=$(arg "$1")
+        today=$(arg "$2")
+        version=$(arg "$3")
+        web_base=$(arg "$4")
+        decrypted=$(arg "$5")
+        cache=$(arg "$6")
+        dry_run=$(arg "$7")
+        control=$(arg "$8")
+        ref=$(arg "$9")
+        # The settings file of the run's checkout carries what a request does
+        # not name, as the Go words read .sdlc-manager.yaml.
+        setting() {
+          if [ -f .sdlc-manager.yaml ]; then yq -r ".$1 // \"\"" .sdlc-manager.yaml || refuse ".sdlc-manager.yaml does not parse as YAML"; fi
+        }
+        [ -n "$dir" ] || dir=$(setting reports)
+        [ -n "$dir" ] || dir=.
+        [ -n "$web_base" ] || web_base=$(setting web_base)
+        [ -n "$cache" ] || cache=$(setting site_cache)
+        [ -n "$decrypted" ] || decrypted=$(setting site_decrypted)
+        # The control checkout as read_control finds it (units/control.yaml):
+        # the request's control and ref, else the settings' control and
+        # control_ref, else the search below (GH-284).
+        if [ -z "$control" ]; then
+          control=$(setting control)
+          if [ -n "$control" ] && [ -z "$ref" ]; then ref=$(setting control_ref); fi
+        fi
+        case $decrypted in true) ;; *) decrypted=false ;; esac
+        case $dry_run in true) ;; *) dry_run=false ;; esac
+        [ -d "$dir" ] || refuse "$dir is no reports repository checkout; name it as dir or reports in .sdlc-manager.yaml"
+        reports=$(cd "$dir" && pwd -P)
+        # The release's site files, vendored beside the profile or in this
+        # repository's own plugin/: in the run's checkout, else the reports'.
+        lib=
+        for d in .sdlc-manager/agents/site/lib plugin/agents/site/lib "$reports/.sdlc-manager/agents/site/lib" "$reports/plugin/agents/site/lib"; do
+          if [ -f "$d/shell.html" ]; then lib=$(cd "$d" && pwd -P); break; fi
+        done
+        [ -n "$lib" ] || refuse "this checkout has no release's site library, in .sdlc-manager/agents/site/lib or plugin/agents/site/lib; vendor the release"
+        if [ -z "$version" ]; then
+          version=dev
+          for m in .sdlc-manager/manifest.json "$reports/.sdlc-manager/manifest.json"; do
+            if [ -f "$m" ]; then
+              r=$(jq -r '.release // ""' "$m" 2> /dev/null || true)
+              if [ -n "$r" ]; then version=$r; break; fi
+            fi
+          done
+        fi
+        if [ -z "$today" ]; then today=$(date -u +%Y-%m-%d); fi
+        echo "$today" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' || refuse "today $today is not YYYY-MM-DD"
+        # The system repository's checkout: the reports checkout's own when it
+        # holds control/trackers, else the one sibling checkout that does, one
+        # per repository, as checkout.FindTrackers finds it.
+        top=$(git -C "$reports" rev-parse --show-toplevel 2> /dev/null || echo "$reports")
+        system=
+        if [ -n "$control" ]; then
+          [ -d "$control" ] || refuse "control $control is no directory; name the checkout of the program's system repository"
+          system=$(cd "$control" && pwd -P)
+        elif [ -f "$top/control/trackers.yaml" ] || [ -f "$top/control/trackers.md" ]; then
+          system=$top
+        else
+          : > "$work/found"
+          for t in "$top"/../*/control/trackers.yaml "$top"/../*/control/trackers.md; do
+            [ -f "$t" ] || continue
+            d=$(cd "$(dirname "$t")/.." && pwd -P)
+            common=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || echo "$d")
+            main=1
+            [ -d "$d/.git" ] || main=2
+            printf '%s\t%s\t%s\n' "$common" "$main" "$d" >> "$work/found"
+          done
+          sort -u "$work/found" | sort -t "$(printf '\t')" -k1,1 -k2,2n | awk -F '\t' '!seen[$1]++ {print $3}' > "$work/repos"
+          n=$(wc -l < "$work/repos" | tr -d ' ')
+          if [ "$n" -gt 1 ]; then
+            refuse "several sibling checkouts hold control/trackers ($(tr '\n' ' ' < "$work/repos" | sed 's/ $//')); run the site from the system repository's checkout"
+          fi
+          system=$(cat "$work/repos")
+        fi
+        [ -n "$system" ] || refuse "no system repository's checkout beside $reports holds control/trackers.yaml; check it out beside the reports repository"
+        # The site words read the checkout's files, so a ref must be the one
+        # it has checked out.
+        if [ -n "$ref" ]; then
+          at=$(git -C "$system" rev-parse --verify -q "$ref^{commit}") || refuse "$system has no ref $ref"
+          head=$(git -C "$system" rev-parse --verify -q "HEAD^{commit}" || true)
+          [ "$at" = "$head" ] || refuse "control $system has not checked out $ref; check it out there, or name the checkout that has"
+        fi
+        [ -f "$system/control/trackers.yaml" ] || [ -f "$system/control/trackers.md" ] || refuse "control $system holds no control/trackers.yaml; name the checkout of the program's system repository"
+        [ -f "$system/control/trackers.yaml" ] || refuse "$system/control/trackers.md is Markdown; convert it to control/trackers.yaml with mage convert"
+        jq -n -c --arg dir "$reports" --arg system "$system" --arg today "$today" --arg version "$version" --arg web_base "$web_base" \
+          --arg decrypted "$decrypted" --arg cache "$cache" --arg dry_run "$dry_run" --arg lib "$lib" \
+          --arg ref "$ref" \
+          '{dir: $dir, system: $system, today: $today, version: $version, web_base: $web_base, decrypted: $decrypted, cache: $cache, dry_run: $dry_run, lib: $lib, ref: $ref}'
+      - site-request
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(params).dir, optional: true, default: "-"}
+      - {field: today, positional: true, position: 2, source: $from(params).today, optional: true, default: "-"}
+      - {field: version, positional: true, position: 3, source: $from(params).version, optional: true, default: "-"}
+      - {field: web_base, positional: true, position: 4, source: $from(params).web_base, optional: true, default: "-"}
+      - {field: decrypted, positional: true, position: 5, source: $from(params).decrypted, optional: true, default: "-"}
+      - {field: cache, positional: true, position: 6, source: $from(params).cache, optional: true, default: "-"}
+      - {field: dry_run, positional: true, position: 7, source: $from(params).dry_run, optional: true, default: "-"}
+      - {field: control, positional: true, position: 8, source: $from(params).control, optional: true, default: "-"}
+      - {field: ref, positional: true, position: 9, source: $from(params).ref, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Read the site's request (srd048): the reports checkout (dir, else the settings' reports, else the run's checkout), the system checkout (the request's control at its ref, else the settings' control and control_ref, else the one beside it holding control/trackers.yaml, as read_control finds it; GH-284), the day the site is drawn on, the stamp's version, the forge's web base, the site cache, whether an encrypted corpus may be copied, and the release's site library, refusing a checkout that is not there."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-site-types.SiteRequest>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: "The request: dir, system, today, version, web_base, decrypted, cache, dry_run, lib, and ref, each a string."
+    side_effects:
+      - {kind: none, target: filesystem, description: Reads the settings and finds the checkouts; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: RequestRefused, condition: 'the reports checkout or the system checkout is not there, several siblings hold control/trackers, the release has no site library, or today is no day', message_shape: '<the reason and its fix>', state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: 'sh, git, yq, or jq cannot run', message_shape: 'site_request: <error>', state_after_failure: nothing was read or written}
+
+  - name: site_publish
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        export LC_ALL=C
+        dir=$1
+        version=$2
+        dry_run=$3
+        cat > "$work/render.json"
+        stage=$(jq -r '.stage // ""' "$work/render.json")
+        : > "$work/pages"
+        sha() { if command -v sha256sum > /dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+        page() { jq -n -c --arg path "$1" --arg action "$2" --arg reason "$3" '{path: $path, action: $action} + (if $reason == "" then {} else {reason: $reason} end)' >> "$work/pages"; }
+        # commented: a Markdown or HTML page carries its stamp as a closing
+        # comment; a JSON fact has its stamp in its folder's .stamps.
+        commented() {
+          case $(printf '%s' "$1" | tr 'A-Z' 'a-z') in *.md|*.html|*.htm) return 0 ;; esac
+          return 1
+        }
+        # A page scrum-master stamped, before the program took the name
+        # sdlc-manager, is the site's too, so a page no one edited since
+        # refreshes (sdlc-manager#300).
+        stamp_re='<!-- (sdlc-manager|scrum-master) site version=[^ ]+ sha256=[0-9a-f]{64} -->$'
+        # stamp_of FILE: ours and edited, 1 or 0, and the body (the file
+        # without its stamp) in $work/body.
+        stamp_of() {
+          ours=0 edited=0
+          if commented "$1"; then
+            last=$(tail -n 1 "$1")
+            if printf '%s\n' "$last" | grep -Eq "$stamp_re"; then
+              ours=1
+              prefix=$(printf '%s\n' "$last" | sed -E 's/<!-- (sdlc-manager|scrum-master) site version=[^ ]+ sha256=[0-9a-f]{64} -->$//')
+              { sed '$d' "$1"; printf '%s' "$prefix"; } > "$work/body"
+              recorded=$(printf '%s\n' "$last" | sed -E 's/.*sha256=([0-9a-f]{64}) -->$/\1/')
+              [ "$(sha < "$work/body")" = "$recorded" ] || edited=1
+            else
+              cp "$1" "$work/body"
+            fi
+          else
+            cp "$1" "$work/body"
+            entry=$(awk -v n="$(basename "$1")" 'NF == 3 && $3 == n {print $1}' "$(dirname "$1")/.stamps" 2> /dev/null || true)
+            if [ -n "$entry" ]; then
+              ours=1
+              [ "$(sha < "$1")" = "$entry" ] || edited=1
+            fi
+          fi
+        }
+        # manifest_set FOLDER NAME [SHA]: record NAME's stamp in FOLDER's
+        # .stamps, or drop it with no SHA.
+        manifest_set() {
+          { [ -f "$1/.stamps" ] && awk -v n="$2" 'NF == 3 && $3 != n {print $3 " " $1 " " $2}' "$1/.stamps"; [ -z "$3" ] || echo "$2 $3 $version"; } | sort > "$work/manifest"
+          { echo "# The site's stamps for the generated files here that cannot carry one: sha256, version, file."
+            awk '{print $2 " " $3 " " $1}' "$work/manifest"; } > "$1/.stamps"
+        }
+        # write_page REL [ACTION REASON]: write one staged page as Write does,
+        # its report's action and reason overridden when named.
+        write_page() {
+          rel=$1 path=$dir/$1
+          cp "$stage/$rel" "$work/text"
+          if [ ! -s "$work/text" ] || [ "$(tail -c 1 "$work/text" | od -An -c | tr -d ' ')" != '\n' ]; then echo >> "$work/text"; fi
+          action=created reason=
+          if [ -e "$path" ]; then
+            stamp_of "$path"
+            if [ "$ours" = 0 ]; then
+              page "$rel" kept "not generated by the site; the site leaves it"; return
+            elif [ "$edited" = 1 ]; then
+              page "$rel" kept "edited by hand; the site keeps it and no longer refreshes it"; return
+            elif cmp -s "$work/body" "$work/text"; then
+              page "$rel" unchanged ""; return
+            fi
+            action=refreshed
+          fi
+          if [ $# -ge 3 ] && [ -n "$2" ]; then action=$2 reason=$3; fi
+          page "$rel" "$action" "$reason"
+          [ "$dry_run" = true ] && return
+          mkdir -p "$(dirname "$path")"
+          if commented "$rel"; then
+            { cat "$work/text"; echo "<!-- sdlc-manager site version=$version sha256=$(sha < "$work/text") -->"; } > "$path"
+          else
+            cp "$work/text" "$path"
+            manifest_set "$(dirname "$path")" "$(basename "$path")" "$(sha < "$work/text")"
+          fi
+        }
+        # publish FOLDER: the staged pages directly in site/FOLDER, sorted,
+        # then each page the site wrote there before and no longer writes
+        # removed, a person's kept (Publish).
+        publish() {
+          f=site/$1
+          : > "$work/staged"
+          if [ -d "$stage/$f" ]; then (cd "$stage/$f" && for p in * .[!.]*; do [ -f "$p" ] && echo "$f/$p"; done) | sort > "$work/staged" || true; fi
+          while IFS= read -r rel; do write_page "$rel"; done < "$work/staged"
+          [ -d "$dir/$f" ] || return 0
+          (cd "$dir/$f" && for p in * .[!.]*; do [ -f "$p" ] && [ "$p" != .stamps ] && echo "$f/$p"; done) | sort > "$work/there" || true
+          while IFS= read -r rel; do
+            grep -qxF "$rel" "$work/staged" && continue
+            stamp_of "$dir/$rel"
+            if [ "$ours" = 0 ]; then
+              page "$rel" kept "not generated by the site; the site leaves it"
+            elif [ "$edited" = 1 ]; then
+              page "$rel" kept "edited by hand; the site keeps it though it no longer generates it"
+            else
+              page "$rel" removed "no longer generated"
+              if [ "$dry_run" != true ]; then
+                rm -f "$dir/$rel"
+                commented "$rel" || manifest_set "$(dirname "$dir/$rel")" "$(basename "$rel")" ""
+              fi
+            fi
+          done < "$work/there"
+        }
+        # tree ROOT: each folder under site/ROOT the stage or the checkout
+        # holds, in order, published on its own, so an emptied one is pruned
+        # too (PublishTree).
+        tree() {
+          { [ -d "$stage/site/$1" ] && (cd "$stage/site" && find "$1" -type f | sed 's|/[^/]*$||');
+            [ -d "$dir/site/$1" ] && (cd "$dir/site" && find "$1" -type d); } | sort -u > "$work/folders.$$" || true
+          while IFS= read -r folder; do publish "$folder"; done < "$work/folders.$$"
+        }
+        jq -c '.ops[]' "$work/render.json" > "$work/ops"
+        while IFS= read -r op; do
+          kind=$(printf '%s' "$op" | jq -r 'keys[0]')
+          case $kind in
+            page) printf '%s' "$op" | jq -c '.page' >> "$work/pages" ;;
+            write) write_page "$(printf '%s' "$op" | jq -r '.write')" "$(printf '%s' "$op" | jq -r '.action // ""')" "$(printf '%s' "$op" | jq -r '.reason // ""')" ;;
+            folder) publish "$(printf '%s' "$op" | jq -r '.folder')" ;;
+            tree) tree "$(printf '%s' "$op" | jq -r '.tree')" ;;
+          esac
+        done < "$work/ops"
+        [ -z "$stage" ] || rm -rf "$stage"
+        jq -s -c --arg dir "$dir" --arg dry_run "$dry_run" --slurpfile render "$work/render.json" '
+          ($render[0].notes // [] | reduce .[] as $n ([]; if index([$n]) then . else . + [$n] end)) as $notes
+          | {dir: $dir, pages: .} + (if ($notes | length) > 0 then {notes: $notes} else {} end) + {dry_run: ($dry_run == "true")}' "$work/pages"
+      - site-publish
+    stdin_source: $from(render).$
+    stdin_max_bytes: 1048576
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(site).dir}
+      - {field: version, positional: true, position: 2, source: $from(site).version}
+      - {field: dry_run, positional: true, position: 3, source: $from(site).dry_run}
+    visibility: internal
+    category: boundary
+    description: "Write a site word's rendered pages into the reports checkout's site/ (srd048 R2.1, R2.2): each Markdown or HTML page closed with the stamp naming the version and its checksum, each JSON fact's stamp in its folder's .stamps; a page the site wrote and no one edited replaced, a page with no stamp or an edited one kept with the reason, and a page the word no longer writes removed from its folder."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone}
+      - {default: CommandError}
+    output:
+      description: "The word's JSON: the reports checkout, each page and what was done to it, created, refreshed, unchanged, removed, or kept with the reason, what the word could not read, and whether it was a dry run."
+    side_effects:
+      - kind: filesystem_write
+        target: repository
+        description: Writes and removes stamped pages under site/ in the reports checkout; nothing is committed.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: The pages are regenerated on every run, the person's to commit or discard.
+    errors:
+      - {signal: CommandError, condition: 'a page cannot be written, or sh, jq, or a checksum tool cannot run', message_shape: 'site_publish: <error>', state_after_failure: the pages before the failing one are written}
+
+  - name: site_scaffold
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        export LC_ALL=C
+        dir=$1
+        lib=$2
+        dry_run=$3
+        stage=$(mktemp -d)
+        sha() { if command -v sha256sum > /dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+        op() { printf '%s\n' "$1" >> "$work/ops"; }
+        : > "$work/ops"
+        stub='# Program site
+
+        The site skill writes the program'"'"'s status, timeline, requirement history,
+        and corpus here; run it to fill this site. This page is yours to edit.'
+        index='# Program site
+
+        The program'"'"'s status, timeline, and requirement history, generated from the corpus and the tracker by the site skill. This page is yours to edit; the site writes it only when it is missing.
+
+        - [Status](status/index.md)
+        - [Timeline](timeline/index.md)
+        - [Requirement history](history/index.md)
+        - [Corpus](corpus/index.md)'
+        printf '%s\n' "$stub" | sed 's/^        //' > "$work/stub"
+        printf '%s\n' "$index" | sed 's/^        //' > "$work/index"
+        # The index: written once when missing, and the program's after; the
+        # placeholder reports init lays down is no index of the program's, so
+        # the first run replaces it (GH-107).
+        if [ -f "$dir/site/index.md" ] && cmp -s "$dir/site/index.md" "$work/stub"; then
+          op '{"page": {"path": "site/index.md", "action": "refreshed", "reason": "replaces the placeholder reports init laid down"}}'
+          [ "$dry_run" = true ] || cp "$work/index" "$dir/site/index.md"
+        elif [ -f "$dir/site/index.md" ]; then
+          op '{"page": {"path": "site/index.md", "action": "kept", "reason": "the index is the program'"'"'s once written"}}'
+        else
+          op '{"page": {"path": "site/index.md", "action": "created"}}'
+          [ "$dry_run" = true ] || { mkdir -p "$dir/site"; cp "$work/index" "$dir/site/index.md"; }
+        fi
+        # The app shell, a generated page; one an earlier release wrote once,
+        # unstamped, is taken back so it refreshes from now on (GH-127).
+        mkdir -p "$stage/site"
+        cp "$lib/shell.html" "$stage/site/index.html"
+        taken=false
+        if [ -f "$dir/site/index.html" ]; then
+          case $(sha < "$dir/site/index.html") in
+            3784317c5b50cc7be07cb01714d46c463e96b4b81bda56499ebd0343f068a36e|8b043aee9b2a5cf1ef9c3220d35a22ca4bfabdc96e7cc132a8dff19b5f9e4cbb)
+              taken=true
+              [ "$dry_run" = true ] || rm -f "$dir/site/index.html" ;;
+          esac
+        fi
+        if [ "$taken" = true ] && [ "$dry_run" = true ]; then
+          op '{"page": {"path": "site/index.html", "action": "refreshed", "reason": "takes back the shell an earlier release wrote once, so it refreshes from now on"}}'
+        elif [ "$taken" = true ]; then
+          op '{"write": "site/index.html", "action": "refreshed", "reason": "takes back the shell an earlier release wrote once, so it refreshes from now on"}'
+        else
+          op '{"write": "site/index.html"}'
+        fi
+        # The shell opens on the overview: until its word runs, a page says
+        # what fills it (GH-128).
+        if [ ! -e "$dir/site/overview.md" ]; then
+          printf '# Overview\n\nNo overview yet: the site'"'"'s overview word writes it, with the program'"'"'s timeline and a tile per initiative.\n' > "$stage/site/overview.md"
+          op '{"write": "site/overview.md"}'
+        fi
+        # Each generated folder's index until its word, or a person, writes it.
+        for f in "status|Status|status" "timeline|Timeline|timeline" "history|Requirement history|history" "corpus|Corpus|corpus pages"; do
+          name=$(echo "$f" | cut -d'|' -f1) title=$(echo "$f" | cut -d'|' -f2) word=$(echo "$f" | cut -d'|' -f3)
+          [ ! -e "$dir/site/$name/index.md" ] || continue
+          mkdir -p "$stage/site/$name"
+          printf '# %s\n\nNo pages yet: the site'"'"'s %s word writes them.\n' "$title" "$word" > "$stage/site/$name/index.md"
+          op "{\"write\": \"site/$name/index.md\"}"
+        done
+        jq -s -c --arg stage "$stage" '{stage: $stage, ops: .}' "$work/ops"
+      - site-scaffold
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(site).dir}
+      - {field: lib, positional: true, position: 2, source: $from(site).lib}
+      - {field: dry_run, positional: true, position: 3, source: $from(site).dry_run}
+    visibility: internal
+    category: word
+    description: "Lay down the site in the reports checkout (srd048 R1.2): the index when missing or when it is reports init's placeholder, the app shell as a generated page, taking back a shell an earlier release wrote once, the overview's placeholder until its word runs, and a page for each generated folder its word has not written yet. site_publish writes what it stages."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteInput>
+      emits:
+        - {signal: Rendered, message: builtin.Message<sdlc-manager-site-types.SiteRender>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Rendered, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The stage the pages are rendered into and how site_publish writes them."
+    side_effects:
+      - kind: filesystem_write
+        target: repository
+        description: Writes site/index.md when it is missing or reports init's placeholder, and removes a shell an earlier release wrote once; stages the other pages for site_publish.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: The index is the program's to edit; the rest is regenerated on every run.
+    errors:
+      - {signal: CommandError, condition: 'the index cannot be written, or sh or jq cannot run', message_shape: 'site_scaffold: <error>', state_after_failure: nothing past the index is written}

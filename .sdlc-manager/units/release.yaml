@@ -1,0 +1,674 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The release words' shared tools (st013; srd015; tpm ARCHITECTURE decision
+# 8): the release request, whether the checkout is clean, the policy's releases and the artifact's gate
+# read with yq from control/policy.yaml (st007's policy schema), the tags in
+# the checkout and on origin, the commits since the latest tag, the
+# candidate release next recommends or the request chooses, HEAD, and the
+# release issue's comments and peer read. They replace internal/release's
+# Recommendation, Next, Choose, LoadPolicy's releases and definition_of_done,
+# and peerRead; no tool is an sdlc-manager binary. An artifact's tags are in
+# its own tag_format when the policy's releases.artifacts gives it one, else
+# in the program's releases.tag_format (GH-163). The control files and the
+# road map stay YAML; read_control reads the subsystem SRDs in Markdown
+# through the corpus unit's view (st004), and release_commits compares a
+# requirement moved between Markdown and YAML by its tree there (st008).
+#
+# The labels they read and publish: request (read_request), release
+# (release_request), control (read_control), policy (release_policy), local
+# (local_tags), remote (agent-core's remote_tags), latest (release_latest),
+# commits (release_commits), candidate (release_recommend or
+# release_chosen), head (head_revision), issue (github_get_issue), comments
+# (issue_comments), reactions (github_list_reactions), and peer (peer_read).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-release
+imports:
+  - release-types.yaml
+  - predicate-types.yaml
+tools:
+  - name: release_request
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        (.artifact // "" | tostring) as $artifact
+        | (.version // "" | tostring | gsub("^\\s+|\\s+$"; "")) as $version
+        | if $artifact == "" then
+            refuse("the request names no artifact: name the artifact the release serves, as the policy's definition_of_done names it")
+          elif ($artifact | test("\\s")) then
+            refuse("the artifact \($artifact | @json) has a space, which no tag or evidence event can carry")
+          elif $version != "" and ($version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$") | not) then
+            refuse("the version must be major.minor.patch, not \($version | @json)")
+          else
+            {
+              artifact: $artifact,
+              version: $version,
+              project: .project,
+              issue: .issue,
+              cite: "\(.project)#\(.issue)"
+            }
+          end
+    stdin_source: $from(request).$
+    visibility: internal
+    category: word
+    description: Read the release's artifact and version from the request read_request read, refusing no artifact, one with a space, or a version that is not major.minor.patch.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ReleaseRead, message: builtin.Message<sdlc-manager-release-types.ReleaseRequest>}
+        - {signal: ReleaseRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ReleaseRead, parse: json}
+      - {exit: 1, signal: ReleaseRefused}
+      - {default: CommandError}
+    output:
+      description: artifact, version, project, issue, and cite.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ReleaseRefused, condition: 'the request names no artifact, one with a space, or a version that is not major.minor.patch', message_shape: <the reason>, state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'release_request: <error>', state_after_failure: nothing was read or written}
+
+  - name: release_policy
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        refuse() { echo "$*"; exit 1; }
+        arg() { if [ "$1" = "-" ]; then echo ""; else echo "$1"; fi; }
+        control=$(arg "$1")
+        ref=$(arg "$2")
+        artifact=$3
+        # read_control's output, whose subsystems' implementation targets
+        # name each artifact's repository; a run of the tool on its own may
+        # leave it out.
+        program=
+        if [ $# -ge 4 ]; then program=$(arg "$4"); fi
+        policy=null
+        if [ -n "$control" ]; then
+          if [ -n "$ref" ]; then
+            if git -C "$control" cat-file -e "$ref:control/policy.yaml" 2> /dev/null; then
+              policy=$(git -C "$control" show "$ref:control/policy.yaml" | yq -o=json -I=0 '.') || refuse "control/policy.yaml in $control at $ref does not parse as YAML"
+            fi
+          elif [ -f "$control/control/policy.yaml" ]; then
+            policy=$(yq -o=json -I=0 '.' "$control/control/policy.yaml") || refuse "control/policy.yaml in $control does not parse as YAML"
+          fi
+        fi
+        printf '%s\n' "$policy" | jq --exit-status --compact-output --arg artifact "$artifact" --arg program "$program" '
+          def refuse($why): ($why + "\n") | halt_error(1);
+          def given($default): if . == null or . == "" then $default else . end;
+          def text: if . == null then "" else tostring end;
+          def test_name:
+            ((.suite | text) as $s | if $s != "" then $s else (.command | text) end) as $detail
+            | if $detail == "" then .kind
+              else .kind + ":" + ($detail | gsub("[^A-Za-z0-9._/-]+"; "-") | sub("^-+"; "") | sub("-+$"; "")) end;
+          # A repository as an implementation target names it, without its
+          # scheme, user, .git, or case, so the https and ssh URLs of one
+          # repository are the same.
+          def repository:
+            text | ascii_downcase | gsub("^\\s+|\\s+$"; "") | sub("/+$"; "") | sub("\\.git$"; "")
+            | sub("^[a-z][a-z0-9+.-]*://"; "") | sub("^[^@/]*@"; "") | sub("^(?<host>[^/:]+):"; "\(.host)/");
+          (. // {}) as $p
+          | ($p.releases // {}) as $r
+          | ($p.definition_of_done // {}) as $declared
+          # The artifact tags in its own format when the policy gives it one
+          # (GH-163), else in the program format.
+          | ($r.artifacts // {}) as $artifacts
+          | (if ($artifacts | type) == "object" then $artifacts[$artifact] else null end) as $own
+          | ($r.tag_format | given("{artifact}/v{version}")) as $program_format
+          | (if $own == null then {format: $program_format, field: "releases.tag_format"}
+             else {format: ($own | if type == "object" then .tag_format else null end), field: "releases.artifacts.\($artifact).tag_format"} end) as $tag
+          # The other implementation targets in the repository of the
+          # artifact, whose tags a format without {artifact} would not tell
+          # apart from its own.
+          | (($program | fromjson? // {}) | [(.subsystems // [])[]? | (.components // [])[]? | {name: (.name | text), repository: (.repository | text)}]) as $targets
+          | [$targets[] | select(.name == $artifact) | . + {at: (.repository | repository)} | select(.at != "")] as $homes
+          | [$targets[] | select(.name != $artifact) | . + {at: (.repository | repository)} | . as $t | select(.at != "" and any($homes[]; .at == $t.at))] as $sharing
+          | (if ($declared | length) > 0 then $declared
+             else {default: [{kind: "tests", environment: "local", suite: "unit", command: "go test ./..."}]} end) as $gates
+          | (if $gates[$artifact] != null then $artifact elif $gates.default != null then "default" else "" end) as $gate
+          | {
+              scheme: ($r.scheme | given("semver")),
+              breaking: ($r.breaking | given("major-and-minor-before-1.0")),
+              tag_format: $tag.format,
+              gate: $gate,
+              checks: [(if $gate == "" then [] else $gates[$gate] end)[] | {
+                kind: (.kind | text),
+                environment: (.environment | text),
+                suite: (.suite | text),
+                command: (.command | text),
+                consumers: (.consumers | text),
+                against: (.against | text),
+                threshold: (.threshold | text)
+              } | . + {test: test_name}]
+            }
+          | if (.checks | length) == 0 then .gate = "" else . end
+          | if .scheme != "semver" then refuse("control/policy.yaml: releases.scheme must be semver, not \(.scheme | @json)")
+            elif (.breaking | IN("major", "major-and-minor-before-1.0") | not) then
+              refuse("control/policy.yaml: releases.breaking must be major or major-and-minor-before-1.0, not \(.breaking | @json)")
+            elif ($program_format | (type != "string") or (contains("{version}") | not)) then
+              refuse("control/policy.yaml: releases.tag_format must hold {version}, not \($program_format | @json)")
+            elif ($artifacts | type) != "object" then
+              refuse("control/policy.yaml: releases.artifacts must map each artifact to its own tag_format, not \($artifacts | @json)")
+            elif (.tag_format | type) != "string" then
+              refuse("control/policy.yaml: releases.artifacts.\($artifact) must hold its tag_format, a string, not \($own | @json)")
+            elif (.tag_format | contains("{version}") | not) then
+              refuse("control/policy.yaml: \($tag.field) must hold {version}, not \(.tag_format | @json)")
+            elif (.tag_format | contains("{artifact}") | not) and ($sharing | length) > 0 then
+              refuse("control/policy.yaml: \($tag.field) \(.tag_format | @json) has no {artifact}, but \($artifact) shares its repository \([$homes[] | select(.at == $sharing[0].at) | .repository][0]) with \([$sharing[].name] | unique | join(", ")) among the implementation targets of the subsystem SRDs, so a tag of that form would not say which of them it releases; put {artifact} in the format")
+            elif any(.checks[]; .kind | IN("tests", "contract-tests", "scorecard", "peer-read", "custom") | not) then
+              refuse("control/policy.yaml: definition_of_done.\(.gate) declares a check of kind \([.checks[].kind | select(IN("tests", "contract-tests", "scorecard", "peer-read", "custom") | not)][0] | @json), which policy.schema.yaml does not admit")
+            else . end'
+      - release-policy
+    argv:
+      - {field: control, positional: true, position: 1, source: $from(control).control, optional: true, default: "-"}
+      - {field: ref, positional: true, position: 2, source: $from(control).ref, optional: true, default: "-"}
+      - {field: artifact, positional: true, position: 3, source: $from(release).artifact}
+      - {field: program, positional: true, position: 4, source: $from(control).$, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Read the policy's releases and the artifact's gate, its own definition_of_done entry or default's, from control/policy.yaml in the control checkout read_control found, srd001's defaults where the file or a field is absent, refusing a value policy.schema.yaml does not admit. The artifact's tag_format is its own under releases.artifacts, else the program's (GH-163); one without {artifact} is refused, naming both, for an artifact whose repository another implementation target of the subsystem SRDs names."
+    signature:
+      input: builtin.Message<sdlc-manager-release-types.PolicyInput>
+      emits:
+        - {signal: PolicyRead, message: builtin.Message<sdlc-manager-release-types.ReleasePolicy>}
+        - {signal: PolicyRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PolicyRead, parse: json}
+      - {exit: 1, signal: PolicyRefused}
+      - {default: CommandError}
+    output:
+      description: scheme, breaking, the artifact's tag_format, which gate applies, and its checks, each with its evidence name.
+    side_effects:
+      - {kind: none, target: control files, description: Reads control/policy.yaml; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: PolicyRefused, condition: 'control/policy.yaml does not parse, holds a releases value or check kind its schema does not admit, or gives the artifact a tag_format without {artifact} although another implementation target names its repository', message_shape: <the reason>, state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: 'sh, git, yq, or jq cannot run', message_shape: 'release_policy: <error>', state_after_failure: nothing was read or written}
+
+  - name: local_tags
+    type: exec
+    binary: git
+    args: [tag, --list]
+    precondition: git_repo
+    visibility: internal
+    category: word
+    description: The checkout's tags, one a line; release next and tag read them with origin's, as RepoTags did.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: TagsRead, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: TagsRead}
+      - {exit: [1, 128, 129], signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: The tag names.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads refs.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the run's directory is not a git checkout, message_shape: <git's output>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: git cannot start, message_shape: 'local_tags: <error>', state_after_failure: nothing was written}
+
+  - name: release_latest
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        set -eu
+        # Origin's tags come on stdin and the checkout's from git, not as
+        # arguments: both grow with the history, past what the OS takes as
+        # an argument (GH-280). local_tags, before this word, refuses a run
+        # outside a checkout.
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        cat > "$work/remote"
+        git tag --list > "$work/local" 2> /dev/null || : > "$work/local"
+        jq -n --compact-output --arg artifact "$1" --argjson policy "$2" --rawfile local "$work/local" --slurpfile remote "$work/remote" '
+          def ver: capture("^(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)$") | [(.a | tonumber), (.b | tonumber), (.c | tonumber)];
+          def text: map(tostring) | join(".");
+          def breaking($rule; $from; $to):
+            $to[0] > $from[0] or ($rule == "major-and-minor-before-1.0" and $from[0] == 0 and $to[0] == 0 and $to[1] > $from[1]);
+          ($local | split("\n")) as $local
+          | ($remote[0].tags // []) as $remote
+          | ($policy.tag_format | gsub("\\{artifact\\}"; $artifact)) as $named
+          | def tagname($v): $named | gsub("\\{version\\}"; $v | text);
+            ($policy.tag_format | split("{artifact}") | if length > 1 then .[0] + $artifact + (.[1:] | join("{artifact}")) else .[0] end
+              | split("{version}") | {pre: .[0], post: (.[1:] | join("{version}")), any: (length > 1)}) as $f
+          | [($local + $remote)[] | gsub("^\\s+|\\s+$"; "")
+              | select($f.any and startswith($f.pre) and endswith($f.post) and length >= ($f.pre | length) + ($f.post | length))
+              | .[($f.pre | length):(length - ($f.post | length))]
+              | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) | ver] as $versions
+          | ($versions | max) as $latest
+          | ($latest // [0, 0, 0]) as $from
+          | {
+              artifact: $artifact,
+              latest: (if $latest == null then "" else $latest | text end),
+              latest_tag: (if $latest == null then "" else tagname($latest) end),
+              candidates: [
+                {bump: "patch", v: [$from[0], $from[1], $from[2] + 1]},
+                {bump: "minor", v: [$from[0], $from[1] + 1, 0]},
+                {bump: "major", v: [$from[0] + 1, 0, 0]}
+              ] | map({bump, version: (.v | text), tag: tagname(.v),
+                       class: (if breaking($policy.breaking; $from; .v) then "breaking" else "compatible" end)})
+            }'
+      - release_latest
+    stdin_source: $from(remote).$
+    stdin_max_bytes: 67108864
+    argv:
+      - {field: artifact, positional: true, position: 1, source: $from(release).artifact}
+      - {field: policy, positional: true, position: 2, source: $from(policy).$}
+    visibility: internal
+    category: word
+    description: The artifact's latest version among the checkout's and origin's tags of the form its tag_format gives, its own in the policy or the program's (GH-163), and the next patch, minor, and major versions with their class under its breaking rule (srd015 R3.1); an artifact with no tag starts from 0.0.0.
+    signature:
+      input: builtin.Message<sdlc-manager-release-types.LatestInput>
+      emits:
+        - {signal: LatestRead, message: builtin.Message<sdlc-manager-release-types.Latest>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: LatestRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: artifact, latest and latest_tag (empty when there is none), and the candidates.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the policy and the tags.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'sh, git, or jq cannot start, or a step''s output is not JSON', message_shape: 'release_latest: <error>', state_after_failure: nothing was written}
+
+  - name: release_commits
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        refuse() { echo "$*"; exit 1; }
+        tag=$1
+        [ "$tag" = "-" ] && tag=
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        range=HEAD
+        [ -n "$tag" ] && range="$tag..HEAD"
+        git log --format=%H "$range" > "$work/hashes" 2> "$work/err" || refuse "read the commits since $tag: $(cat "$work/err")"
+        # Status paths: a repository's weekly status written in place, no
+        # artifact's content (GH-2774), as Markdown or YAML.
+        status=0
+        : > "$work/messages"
+        while IFS= read -r hash; do
+          if [ -n "$tag" ]; then
+            git diff --name-only "$hash^" "$hash" > "$work/files" 2> "$work/err" || refuse "read the paths $hash changes: $(cat "$work/err")"
+            only=no
+            if [ -s "$work/files" ]; then
+              only=yes
+              while IFS= read -r f; do
+                case "$f" in
+                  status/*|control/reports.md|control/reports.yaml) ;;
+                  *) only=no ;;
+                esac
+              done < "$work/files"
+            fi
+            if [ "$only" = yes ]; then
+              status=$((status + 1))
+              continue
+            fi
+          fi
+          git log -1 --format=%B "$hash" | jq -Rs . >> "$work/messages"
+        done < "$work/hashes"
+        # A corpus whose requirements no commit since the tag changed is a
+        # republish (srd015 R3.1); a checkout with no SRDs never is. A
+        # requirement document is Markdown with marker tags, else YAML, and the
+        # road map stays YAML (st008, ARCHITECTURE decision 17): when every
+        # change since the tag is a document moved between its forms, as the
+        # move back converts them, each is unchanged when its tree is, read at
+        # the tag and at HEAD through the corpus unit's view, its links to
+        # corpus documents read without their extension.
+        unchanged=false
+        if [ -n "$tag" ] && [ -d docs/specs/software-requirements ]; then
+          if git diff --quiet "$tag..HEAD" -- docs/specs/software-requirements docs/specs/initiatives docs/specs/objectives docs/road-map.md docs/road-map.yaml 2> "$work/err"; then
+            unchanged=true
+          else
+            rc=$?
+            [ "$rc" -eq 1 ] || refuse "compare the requirements with $tag: $(cat "$work/err")"
+            git diff --no-renames --name-status "$tag..HEAD" -- docs/specs/software-requirements docs/specs/initiatives docs/specs/objectives > "$work/changed" 2> "$work/err" \
+              || refuse "compare the requirements with $tag: $(cat "$work/err")"
+            if git diff --quiet "$tag..HEAD" -- docs/road-map.md docs/road-map.yaml 2> /dev/null && awk -F '\t' '
+                $2 !~ /^docs\/specs\/.*[.](md|yaml)$/ || ($1 != "D" && $1 != "A") { bad = 1; next }
+                { stem = $2; sub(/[.](md|yaml)$/, "", stem); ext = $2; sub(/^.*[.]/, "", ext); n[stem]++; if ($1 == "D") del[stem] = ext; else add[stem] = ext }
+                END {
+                  if (bad) exit 1
+                  for (s in n) if (n[s] != 2 || del[s] == "" || add[s] == "" || del[s] == add[s]) exit 1
+                  for (s in n) print s
+                }' "$work/changed" > "$work/moved"; then
+              agents=$(printenv SDLC_MANAGER_AGENTS || true)
+              if [ -z "$agents" ]; then
+                for d in .sdlc-manager/agents plugin/agents; do
+                  if [ -f "$d/corpus-view/profile.yaml" ]; then agents=$(cd "$d" && pwd -P); break; fi
+                done
+              fi
+              [ -n "$agents" ] && [ -f "$agents/corpus-view/profile.yaml" ] || refuse "the requirements moved between Markdown and YAML since $tag, and no corpus-view profile is vendored here to compare them; take the release that reads Markdown with the upgrade"
+              command -v agent-kernel > /dev/null || refuse "the requirements moved between Markdown and YAML since $tag, and agent-kernel is not on PATH to compare them"
+              for at in "$tag" HEAD; do
+                jq -R . "$work/moved" | jq -s -c --arg dir "$(pwd -P)" --arg ref "$at" --arg out "$work/view-$at" --arg agents "$agents" \
+                  '{dir: $dir, ref: $ref, paths: ., out: $out, profiles: $agents}' > "$work/view.json"
+                agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$(pwd -P)" --request "$work/view.json" > "$work/view.out" 2> "$work/view.err" \
+                  || refuse "the requirements do not read at $at: $(jq -r '.refused // [] | join("; ")' "$work/view.out" 2> /dev/null || head -c 400 "$work/view.out")"
+              done
+              unchanged=true
+              while IFS= read -r stem; do
+                if [ ! -f "$work/view-$tag/$stem.yaml" ] || [ ! -f "$work/view-HEAD/$stem.yaml" ] || ! jq -e -n --slurpfile a "$work/view-$tag/$stem.yaml" --slurpfile b "$work/view-HEAD/$stem.yaml" '
+                    def bare: walk(if type == "string" then gsub("(?<d>docs/[^ ()#\"]*)[.](md|yaml)"; "\(.d)") else . end);
+                    ($a[0] | bare) == ($b[0] | bare)' > /dev/null; then
+                  unchanged=false
+                fi
+              done < "$work/moved"
+            fi
+          fi
+        fi
+        jq -s --compact-output --argjson status "$status" --argjson unchanged "$unchanged" \
+          '{messages: (map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))), status: $status, requirements_unchanged: $unchanged}' "$work/messages"
+      - release-commits
+    precondition: git_repo
+    argv:
+      - {field: latest_tag, positional: true, position: 1, source: $from(latest).latest_tag, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: The messages of the commits since the latest tag, or of every commit when there is none, leaving out a commit that changes only status/ or control/reports and counting it, and whether a corpus's requirements are unchanged since the tag, a document moved between Markdown and YAML compared by its tree through the corpus unit's view (srd015 R3.1, GH-2774, st008).
+    signature:
+      input: builtin.Message<sdlc-manager-release-types.CommitsInput>
+      emits:
+        - {signal: CommitsRead, message: builtin.Message<sdlc-manager-release-types.Commits>}
+        - {signal: CommitsUnread, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: CommitsRead, parse: json}
+      - {exit: 1, signal: CommitsUnread}
+      - {default: CommandError}
+    output:
+      description: messages, status, and requirements_unchanged.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads history.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommitsUnread, condition: 'git cannot read the history since the tag, as when the tag is only on origin, or a requirement moved between Markdown and YAML does not read at the tag or at HEAD', message_shape: <the reason and git's output>, state_after_failure: nothing was written}
+      - {signal: ToolFailed, condition: the run's directory is not a git checkout, message_shape: <the precondition's reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, or jq cannot start', message_shape: 'release_commits: <error>', state_after_failure: nothing was written}
+
+  - name: release_recommend
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def drop_empty($keys): with_entries(select(((.key | IN($keys[])) | not) or .value != ""));
+        # The commits since the tag come on stdin: their messages grow with
+        # the history, past what the OS takes as an argument (GH-280).
+        . as $c
+        | ($ARGS.positional[0] | fromjson) as $l
+        | ($ARGS.positional[1] | gsub("\\s"; "")) as $chosen
+        | ($c.messages | length) as $n
+        | (if $l.latest == "" then {rec: "minor", reason: "no \($l.artifact) tag yet: the first release is minor"}
+           elif $n == 0 then {rec: "", reason: "no commit since \($l.latest_tag): nothing to release"}
+           elif any($c.messages[]; contains("BREAKING CHANGE")) then {rec: "major", reason: "a commit since \($l.latest_tag) says BREAKING CHANGE"}
+           elif all($c.messages[]; ascii_downcase | startswith("fix")) then {rec: "patch", reason: "all \($n) commits since \($l.latest_tag) fix something"}
+           elif $c.requirements_unchanged then {rec: "patch", reason: "\($n) commits since \($l.latest_tag) change no requirement: a republish"}
+           else {rec: "minor", reason: "\($n) commits since \($l.latest_tag) change more than fixes"} end) as $r
+        | (if $n == 0 and $c.status > 0 then
+             "no commit since \($l.latest_tag) changes \($l.artifact), only \($c.status) status commits: nothing to release"
+           else $r.reason end) as $reason
+        | ([$l.candidates[] | select(.bump == $r.rec) | .version] | first // "") as $recommended
+        | ([$l.candidates[] | select(.version == $chosen)] | first) as $pick
+        | if $chosen != "" and $pick == null then
+            refuse("\($chosen) is not a candidate for \($l.artifact); choose one of \([$l.candidates[].version] | join(", "))")
+          else
+            (if $chosen == "" then {version: $recommended, reason: $reason, chosen: ""}
+             elif $recommended == "" then {version: $chosen, reason: "\($reason); chosen: \($pick.bump) \($chosen)", chosen: $chosen}
+             elif $recommended != $chosen then {version: $chosen, reason: "\($reason); chosen: \($pick.bump) \($chosen) over the recommended \($recommended)", chosen: $chosen}
+             else {version: $chosen, reason: $reason, chosen: $chosen} end) as $v
+            | if $v.version == "" then refuse("nothing to release for \($l.artifact): \($v.reason)")
+              else
+                {
+                  artifact: $l.artifact,
+                  latest: $l.latest,
+                  latest_tag: $l.latest_tag,
+                  candidates: $l.candidates,
+                  recommended: $r.rec,
+                  recommended_version: $v.version,
+                  reason: $v.reason,
+                  chosen: $v.chosen,
+                  tag: ([$l.candidates[] | select(.version == $v.version) | .tag] | first)
+                } | drop_empty(["latest", "latest_tag", "recommended", "chosen"])
+              end
+          end
+      - --args
+    stdin_source: $from(commits).$
+    stdin_max_bytes: 67108864
+    argv:
+      - {field: latest, positional: true, position: 1, source: $from(latest).$}
+      - {field: chosen, positional: true, position: 2, source: $from(release).version, optional: true, default: " "}
+    visibility: internal
+    category: word
+    description: 'release next (srd015 R3.1): recommend the bump the commits since the latest tag call for — a first release is minor, BREAKING CHANGE is major, all fixes or a republish of unchanged requirements is a patch, any other change is minor — or take the candidate the request chose, refusing one that is not a candidate and a release with nothing to gate (GH-47, GH-64).'
+    signature:
+      input: builtin.Message<sdlc-manager-release-types.RecommendInput>
+      emits:
+        - {signal: Recommended, message: builtin.Message<sdlc-manager-release-types.ReleaseCandidate>}
+        - {signal: NothingToRelease, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Recommended, parse: json}
+      - {exit: 1, signal: NothingToRelease}
+      - {default: CommandError}
+    output:
+      description: 'release next''s report: the latest version and tag, the candidates, the recommendation and its reason, the chosen candidate, and recommended_version and its tag, which the gate and the tag read.'
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the tags and commits.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: NothingToRelease, condition: 'no commit since the latest tag changes the artifact and the request chose nothing, or the chosen version is no candidate', message_shape: 'nothing to release for <artifact>: <reason>, or <version> is not a candidate', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'release_recommend: <error>', state_after_failure: nothing was written}
+
+  - name: release_chosen
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        $ARGS.positional[0] as $format
+        | . as $r
+        | if $r.version == "" then refuse("the version must be major.minor.patch, not \"\": name the version the release gates and tags")
+          else {
+            artifact: $r.artifact,
+            recommended_version: $r.version,
+            reason: "the request names \($r.version)",
+            tag: ($format | gsub("\\{artifact\\}"; $r.artifact) | gsub("\\{version\\}"; $r.version))
+          } end
+      - --args
+    stdin_source: $from(release).$
+    argv:
+      - {field: tag_format, positional: true, position: 1, source: $from(policy).tag_format}
+    visibility: internal
+    category: word
+    description: The candidate the request names by its version, for a gate or a tag run on its own, with its tag in the artifact's tag_format, its own in the policy or the program's (GH-163); a request with no version is refused.
+    signature:
+      input: builtin.Message<sdlc-manager-release-types.ChosenInput>
+      emits:
+        - {signal: Recommended, message: builtin.Message<sdlc-manager-release-types.ReleaseCandidate>}
+        - {signal: NothingToRelease, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Recommended, parse: json}
+      - {exit: 1, signal: NothingToRelease}
+      - {default: CommandError}
+    output:
+      description: artifact, recommended_version, and tag, as release_recommend reports them.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the request and the policy.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: NothingToRelease, condition: the request names no version, message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'release_chosen: <error>', state_after_failure: nothing was written}
+
+  - name: head_revision
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        rev=$(git rev-parse HEAD)
+        jq -nc --arg rev "$rev" '{revision: $rev, short: $rev[:12]}'
+      - head-revision
+    precondition: git_repo
+    visibility: internal
+    category: word
+    description: HEAD's commit, which the gate runs at and the tag tags, and its first twelve characters.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: HeadRead, message: builtin.Message<sdlc-manager-release-types.Revision>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: HeadRead, parse: json}
+      - {exit: [1, 128], signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: revision and short.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads HEAD.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ToolFailed, condition: 'the run''s directory is not a git checkout, or has no commit', message_shape: <git's output>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, or jq cannot start', message_shape: 'head_revision: <error>', state_after_failure: nothing was written}
+
+  - name: issue_comments
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        gh api --paginate --jq '[.[] | {author: (.user.login // ""), body: (.body // "")}]' "repos/$1/issues/$2/comments?per_page=100"
+      - issue-comments
+    argv:
+      - {field: project, positional: true, position: 1, source: $from(request).project}
+      - {field: issue, positional: true, position: 2, source: $from(request).issue}
+    visibility: internal
+    category: boundary
+    description: The release issue's comments, every page, each its author and body, a JSON array a page; the gate evidence and the peer reads are among them.
+    signature:
+      input: builtin.Message<sdlc-manager-release-types.CommentsInput>
+      emits:
+        - {signal: CommentsRead, message: builtin.Message<builtin.Text>}
+        - {signal: CommentsUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: CommentsRead}
+      - {exit: 1, signal: CommentsUnread}
+      - {default: CommandError}
+    output:
+      description: The comments, oldest first.
+    side_effects:
+      - {kind: external_api, target: github.issue.comments, state: read_only, description: 'Reads the release issue''s comments.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommentsUnread, condition: 'gh cannot read the release issue''s comments', message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: 'sh or gh cannot start', message_shape: 'issue_comments: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: tree_clean
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the checkout is clean, as a gate runs and a tag is cut only on committed work; agent-core's tree_status reads it.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: TreeClean, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: TreeDirty, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(tree).dirty
+      op: eq
+      right: "no"
+      operand_type: string
+      satisfied: TreeClean
+      unsatisfied: TreeDirty
+
+
+  - name: peer_read
+    type: exec
+    binary: jq
+    args:
+      - --slurp
+      - --compact-output
+      - |-
+        ($ARGS.positional[0] | fromjson? // []) as $reactions
+        | $ARGS.positional[1] as $author
+        | (add // []) as $notes
+        | ([$notes | to_entries[]
+            | select((.value.body | contains("<!-- sdlc-manager release tagged -->")) or (.value.body | startswith("Tagged ")))
+            | .key] | last // -1) as $last
+        | (if $last < 0 then
+             [$reactions[] | select(.content == "+1" and (.user.login // "") != $author) | .user.login] | first // ""
+           else "" end) as $award
+        | (if $award != "" then $award
+           else [$notes[($last + 1):][]
+                 | select(.author != $author and .author != "" and (.body | contains("<!-- sdlc-manager release peer-read -->")))
+                 | .author] | first // "" end) as $by
+        | if $by != "" then {by: $by, result: "pass", reason: "approved by \($by)."}
+          else {by: "", result: "pending", reason: "waiting for a thumbs-up or a peer read, the peer-read skill, from someone other than \($author)."} end
+      - --args
+    stdin_source: $from(comments).$
+    argv:
+      - {field: reactions, positional: true, position: 1, source: $from(reactions).mapped.items, optional: true, default: "[]"}
+      - {field: author, positional: true, position: 2, source: $from(issue).mapped.author}
+    visibility: internal
+    category: word
+    description: 'Who other than the release issue''s author read it (srd015 R1.2): a thumbs-up, or a peer-read comment; once the issue carries a Tagged comment only a peer-read comment after it counts, since one before was for the release that tag cut (GH-68).'
+    signature:
+      input: builtin.Message<sdlc-manager-release-types.PeerInput>
+      emits:
+        - {signal: PeerRead, message: builtin.Message<sdlc-manager-release-types.PeerRead>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PeerRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: by, the peer-read check's result, and its reason.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the issue, its comments, and its reactions.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'peer_read: <error>', state_after_failure: nothing was written}

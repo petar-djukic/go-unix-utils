@@ -1,0 +1,182 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of query.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-otlp-query-types
+types:
+  - name: SpoolGetMetricOutput
+    schema:
+      properties:
+        data_point_count:
+          type: integer
+        metric_name:
+          type: string
+        offset:
+          type: integer
+        page_record_count:
+          type: integer
+        page_size:
+          type: integer
+        record_count:
+          type: integer
+        records:
+          items:
+            properties:
+              data_point_count:
+                type: integer
+              metric:
+                type: object
+              name:
+                type: string
+              resource:
+                items:
+                  type: object
+                type: array
+              service:
+                type: string
+              type:
+                type: string
+              unit:
+                type: string
+            type: object
+          type: array
+        skipped_lines:
+          type: integer
+        storage_status:
+          type: string
+        total:
+          type: integer
+      required:
+        - metric_name
+        - records
+        - record_count
+        - page_record_count
+        - total
+        - data_point_count
+        - offset
+        - page_size
+        - skipped_lines
+        - storage_status
+      type: object
+  - name: SpoolGetTraceOutput
+    schema:
+      properties:
+        skipped_lines:
+          type: integer
+        span_count:
+          type: integer
+        spans:
+          items:
+            properties:
+              attributes:
+                type: array
+              end_time:
+                type: string
+              name:
+                type: string
+              parent_span_id:
+                type: string
+              service:
+                type: string
+              span_id:
+                type: string
+              start_time:
+                type: string
+              status:
+                properties:
+                  code:
+                    type: integer
+                  description:
+                    type: string
+                type: object
+            type: object
+          type: array
+        storage_status:
+          type: string
+        trace_id:
+          type: string
+      required:
+        - trace_id
+        - spans
+        - span_count
+        - skipped_lines
+        - storage_status
+      type: object
+  - name: SpoolListMetricsOutput
+    schema:
+      properties:
+        metrics:
+          items:
+            properties:
+              data_point_count:
+                type: integer
+              name:
+                type: string
+              record_count:
+                type: integer
+              services:
+                type: array
+              type:
+                type: string
+              unit:
+                type: string
+            type: object
+          type: array
+        offset:
+          type: integer
+        page_size:
+          type: integer
+        skipped_lines:
+          type: integer
+        storage_status:
+          type: string
+        total:
+          type: integer
+      required:
+        - metrics
+        - total
+        - offset
+        - page_size
+        - skipped_lines
+        - storage_status
+      type: object
+  - name: SpoolListTracesOutput
+    schema:
+      properties:
+        offset:
+          type: integer
+        page_size:
+          type: integer
+        skipped_lines:
+          type: integer
+        storage_status:
+          description: complete, partial, or unavailable; a bucket outage never labels WAL-only history complete (srd042 R6).
+          type: string
+        total:
+          type: integer
+        traces:
+          items:
+            properties:
+              duration_ms:
+                type: integer
+              root_service:
+                type: string
+              root_span_name:
+                type: string
+              span_count:
+                type: integer
+              start_time:
+                type: string
+              trace_id:
+                type: string
+            type: object
+          type: array
+      required:
+        - traces
+        - total
+        - offset
+        - page_size
+        - skipped_lines
+        - storage_status
+      type: object

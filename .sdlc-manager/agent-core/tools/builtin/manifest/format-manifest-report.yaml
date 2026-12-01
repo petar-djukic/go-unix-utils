@@ -1,0 +1,34 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: builtin-manifest-format-manifest-report
+imports:
+  - ../../units/types-core.yaml
+tools:
+  - name: format_manifest_report
+    type: builtin
+    init: format_manifest_report
+    category: word
+    visibility: internal
+    description: Render the checked blob set as the operator's report, grouped by file with the statement each diagnostic cites, and emit the verdict; warnings never fail it.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ReportValid, message: builtin.Message<builtin-types-core.Text>}
+        - {signal: ReportInvalid, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The plain-text report, header through verdict.
+    side_effects:
+      - kind: stderr_write
+        target: process_stderr
+        state: read_only
+        description: Prints the report to stderr so the operator reads it whatever the exit.
+    errors:
+      - signal: CommandError
+        condition: the checked blob set is not in command state under the declared label
+        message_shape: '<tool>: input <selector> did not resolve'
+        state_after_failure: nothing was printed
+    config:
+      input_from: $from(checked).$

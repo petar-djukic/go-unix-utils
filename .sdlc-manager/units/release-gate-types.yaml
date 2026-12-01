@@ -1,0 +1,111 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of release-gate.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-release-gate-types
+types:
+  - name: GateRunInput
+    schema:
+      type: object
+      properties:
+        policy:
+          description: release_policy's output, whose checks the gate runs.
+          type: string
+        peer:
+          description: peer_read's output, a peer-read check's result.
+          type: string
+  - name: CheckResult
+    schema:
+      description: How one declared check ended.
+      type: object
+      required: [test, kind, environment, result, reason, output]
+      properties:
+        test:
+          type: string
+        kind:
+          type: string
+        environment:
+          description: Where it ran; none when the policy names no environment.
+          type: string
+        result:
+          enum: [pass, fail, pending]
+        reason:
+          description: Why it did not pass, or who approved a peer read; empty for a command that passed.
+          type: string
+        output:
+          description: The end of a command's output.
+          type: string
+  - name: GateRun
+    schema:
+      type: object
+      required: [run, checks]
+      properties:
+        run:
+          description: The run's id, its UTC start time as YYYYMMDDTHHMMSSZ.
+          type: string
+        checks:
+          type: array
+          items: {type: object, description: One CheckResult.}
+  - name: GateReportInput
+    schema:
+      type: object
+      properties:
+        candidate:
+          type: string
+        head:
+          type: string
+        release:
+          type: string
+        state:
+          description: The release issue's state, open or closed.
+          type: string
+  - name: GateReport
+    schema:
+      description: What release gate reports (srd015 R1), and the evidence comments it posts.
+      type: object
+      required: [project, issue, artifact, version, tag, revision, run, passed, awaiting_peer_read, issue_closed, outcome, checks, comments]
+      properties:
+        project: {type: string}
+        issue: {type: string}
+        artifact: {type: string}
+        version: {type: string}
+        tag: {type: string}
+        revision: {type: string}
+        run: {type: string}
+        passed:
+          type: boolean
+        awaiting_peer_read:
+          description: Every check but a pending peer read passed, the state before a reviewer's peer read, not a failure (srd015 R1.3).
+          type: boolean
+        issue_closed:
+          description: The release issue is closed, as a planning or sprint-end issue is once its merge landed; the evidence is recorded there all the same (GH-20).
+          type: boolean
+        outcome:
+          enum: [passed, awaiting_peer_read, failed]
+        checks:
+          type: array
+          items: {type: object, description: One CheckResult without its output.}
+        comments:
+          description: One evidence comment a check, a sentence and the evidence event's marker (srd006 R9).
+          type: array
+          items: {type: string}
+  - name: PostInput
+    schema:
+      type: object
+      properties:
+        project:
+          type: string
+        issue:
+          type: string
+        report:
+          description: gate_report's output.
+          type: string
+  - name: Posted
+    schema:
+      type: object
+      required: [posted]
+      properties:
+        posted:
+          description: How many evidence comments were posted.
+          type: integer

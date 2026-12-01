@@ -1,0 +1,70 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The comment machine's words (st008, GH-7): the request, the comment's text,
+# and the GitHub rest unit's create_comment. No word is an sdlc-manager
+# binary: the text is jq over the request, and the post is a rest call.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-comment-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/request.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: comment_text
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        (.body // "" | tostring) as $body
+        | (.body_file // "" | tostring) as $file
+        | if $body != "" and $file != "" then refuse("give body or body_file, not both")
+          else (if $file != "" then $named else $body end) as $text
+          | if ($text | test("^\\s*$")) then refuse("the comment needs a non-empty body or body_file")
+            else {text: $text} end
+          end
+      - --rawfile
+      - named
+    stdin_source: $from(request).$
+    argv:
+      - field: body_file
+        positional: true
+        source: $from(request).body_file
+        optional: true
+        default: /dev/null
+    visibility: internal
+    category: word
+    description: The comment's text, the request's body or the file body_file names, refusing neither, both, or an empty one.
+    signature:
+      input: builtin.Message<sdlc-manager-comment-declarations-types.CommentTextInput>
+      emits:
+        - {signal: TextRead, message: builtin.Message<sdlc-manager-comment-declarations-types.CommentText>}
+        - {signal: TextRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: TextRead, parse: json}
+      - {exit: [1, 2], signal: TextRefused}
+      - {default: CommandError}
+    output:
+      description: The comment's text as text.
+    side_effects:
+      - kind: none
+        target: request
+        description: Reads the request and the file it names; nothing is written.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: TextRefused
+        condition: the request gives both body and body_file, neither, an empty text, or a file jq cannot read
+        message_shape: <the reason>
+        state_after_failure: nothing was written
+      - signal: CommandError
+        condition: jq cannot start
+        message_shape: 'comment_text: <error>'
+        state_after_failure: nothing was written

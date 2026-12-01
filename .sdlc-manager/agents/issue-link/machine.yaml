@@ -1,0 +1,140 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: issue-link
+purpose: |-
+  Name the story or epic a filed issue implements, and lint it again
+  (srd007 R6.6). Use when a person asks to link an issue to a story or an
+  epic.
+
+  This machine has no model state and no sdlc-manager binary (st012,
+  ARCHITECTURE decision 8): jq checks the target as an Implements line
+  must name it, gh finds the document that holds it, pinned at the newest
+  tag of the team's scrum repository when the issue's repository holds no
+  such document, jq writes the body's one Implements line, the GitHub rest
+  unit saves it when it changed, and issue lint runs again as a child. The
+  request names the project, the issue, and the story or epic, and
+  optionally force, a tag, and the control checkout.
+configuration:
+  machine: plugin/agents/issue-link/machine.yaml
+  tools: plugin/agents/issue-link/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it, before the body changes
+- An issue names at most one story or epic; another is replaced only with force
+lifecycle: |-
+  1. Idle → Request (Seed): read_request reads the project and issue
+  2. Request → Control (RequestRead): read_control reads the control files
+  3. Control → Target (ControlRead): link_target checks the story or epic
+  4. Target → Resolve (TargetRead): link_resolve finds the document that holds it
+  5. Resolve → Issue (Resolved): github_get_issue reads the issue
+  6. Issue → Body (GitHubRead): link_body writes its one Implements line
+  7. Body → Editing (BodyRead): link_changes asks whether the body changed
+  8. Editing → Edit (EditNeeded): github_update_issue_body saves it
+  9. Editing or Edit → Lint: lint_again runs issue lint on it
+  10. Lint → Verdict (ToolDone): lint_result reads the verdict
+  11. Verdict → Report (Reported): link_report reports the link and the verdict
+  12. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 12m
+  max_iterations: 16
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: read_request reads the run's request.}
+- {name: Control, meaning: read_control reads the program's control files.}
+- {name: Target, meaning: link_target checks the story or epic the request names.}
+- {name: Resolve, meaning: link_resolve finds the document that holds it.}
+- {name: Issue, meaning: github_get_issue reads the issue.}
+- {name: Body, meaning: link_body writes the body's one Implements line.}
+- {name: Editing, meaning: link_changes compares the body with the issue's.}
+- {name: Edit, meaning: github_update_issue_body saves the body.}
+- {name: Lint, meaning: lint_again runs issue lint on the issue.}
+- {name: Verdict, meaning: lint_result reads the lint's verdict.}
+- {name: Report, meaning: link_report composes the run's report.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The issue names the story or epic and is linted; the run's
+    output is the link and the lint's verdict.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The link was refused, and the signal that ended the run names
+    why.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: The request names no repository or no issue.}
+- {name: ControlRead, trigger: The control files are read.}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or still in Markdown.'}
+- {name: TargetRead, trigger: The story or epic is one an Implements line may name.}
+- {name: TargetRefused, trigger: 'The request names both, neither, or a target no Implements line may name.'}
+- {name: Resolved, trigger: A repository holds the document.}
+- {name: ResolveRefused, trigger: No repository holds it at the ref the line would name.}
+- {name: BodyRead, trigger: The body is written.}
+- {name: BodyRefused, trigger: The issue implements another story or epic.}
+- {name: EditNeeded, trigger: The body changed.}
+- {name: EditNotNeeded, trigger: The body names the target already.}
+- {name: ToolDone, trigger: The lint ran.}
+- {name: ToolFailed, trigger: The lint refused or failed.}
+- {name: Reported, trigger: The verdict or the report is read.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubWritten, trigger: GitHub saved the body.}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the body.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: read_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Target, action: link_target, label: target}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Target, signal: TargetRead, next: Resolve, action: link_resolve, label: resolved}
+- {state: Target, signal: TargetRefused, next: Refused}
+- {state: Target, signal: CommandError, next: Failed}
+- {state: Resolve, signal: Resolved, next: Issue, action: github_get_issue, label: issue}
+- {state: Resolve, signal: ResolveRefused, next: Refused}
+- {state: Resolve, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Body, action: link_body, label: body}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Body, signal: BodyRead, next: Editing, action: link_changes}
+- {state: Body, signal: BodyRefused, next: Refused}
+- {state: Body, signal: CommandError, next: Failed}
+- {state: Editing, signal: EditNeeded, next: Edit, action: github_update_issue_body, label: edited}
+- {state: Editing, signal: EditNotNeeded, next: Lint, action: lint_again, label: lint}
+- {state: Editing, signal: CommandError, next: Failed}
+- {state: Edit, signal: GitHubWritten, next: Lint, action: lint_again, label: lint}
+- {state: Edit, signal: GitHubMissing, next: Refused}
+- {state: Edit, signal: GitHubUnauthorized, next: Refused}
+- {state: Edit, signal: GitHubForbidden, next: Refused}
+- {state: Edit, signal: GitHubRejected, next: Refused}
+- {state: Edit, signal: GitHubUnavailable, next: Failed}
+- {state: Edit, signal: GitHubRefused, next: Failed}
+- {state: Edit, signal: CommandError, next: Failed}
+- {state: Lint, signal: ToolDone, next: Verdict, action: lint_result, label: verdict}
+- {state: Lint, signal: ToolFailed, next: Refused}
+- {state: Lint, signal: CommandError, next: Failed}
+- {state: Verdict, signal: Reported, next: Report, action: link_report, label: report, summary: true}
+- {state: Verdict, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

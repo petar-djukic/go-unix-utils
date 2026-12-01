@@ -1,0 +1,131 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: pop
+purpose: |-
+  Claim an issue and open its own branch and worktree. Use when a person
+  asks to take or pop one issue into its own worktree.
+
+  This machine has no model state: a pop is deterministic, words all
+  the way down (design.md D10, D14; GH-201, GH-204). Each word is a
+  declaration on the stock agent-kernel (st009, ARCHITECTURE decision 8), a
+  machine template this one composes, and no sdlc-manager binary runs: the
+  claim reads the issue and the caller with the GitHub rest unit, GH_TOKEN
+  holding gh's credential, and refuses as value predicates; the branch opens
+  with git and gh; the worktree opens with git; and the skills install copies
+  the checkout's installed skills. The run starts in the project's clone.
+  The issue parameter names the issue; with none named, the run takes
+  nothing and its reason lists what the person can take, for them to choose
+  from. The project parameter defaults to the project the clone's origin
+  names. When the run is done, work continues in the worktree path it
+  reports, from the current session: change into it, on a remote host as
+  on a local one. It needs no new editor or window. When the context-size
+  hook reports the session over 300k tokens after the pop, a fresh
+  session costs less than this one's history (GH-200): the person
+  continues the issue in a fresh session started in that worktree, from
+  the issue, and this session stops there (GH-225). A refusal from the
+  claim — a closed issue, someone else's, a data issue admission has not
+  admitted — ends the run in Refused on the signal that names it; a word
+  that fails after the claim ends in a partial state a re-run finishes,
+  since every word reuses what is already in place.
+configuration:
+  machine: plugin/agents/pop/machine.yaml
+  tools: plugin/agents/pop/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- Only the claim assigns, and only the caller (srd041 R9.1); the later words
+  touch no assignee
+- The branch, the worktree, and the skills each reuse what exists, so a
+  re-run of the whole machine changes nothing
+- A failure after the claim is an explicit partial state naming what a
+  re-run finishes, never a buried error
+lifecycle: |-
+  1. Idle → Claim (Seed): the claim (claim-machine.yaml) reads the request,
+     the caller, and the issue, refuses a closed issue, a tracking issue,
+     someone else's, and a data issue admission has not admitted, assigns
+     the caller, and names the branch
+  2. Claim → Branch (Claimed): open-branch (open-branch-machine.yaml)
+     creates or reuses the issue's branch from the default branch and finds
+     or opens its draft pull request
+  3. Claim → Refused (a refusal): its signal ends the run
+  4. Branch → Worktree (Opened): add-worktree (add-worktree-machine.yaml)
+     opens or reuses the sibling worktree on the branch
+  5. Worktree → Install (Added): install-skills (install-skills-machine.yaml)
+     copies the checkout's installed skills into the worktree
+  6. Install → Done (Installed); Install → SkillsNotInstalled (NotInstalled):
+     the pop stands, the reason is reported, as the one command behaves
+  7. Branch → ClaimedOnly (NotOpened), Worktree → NoWorktree (NotAdded):
+     partial states a re-run finishes
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 60
+compose:
+- template: ../../units/claim-machine.yaml
+  as: Claim
+  args: {next_action: branch_base, next_label: base}
+  enter: {from: Idle, on: Seed, action: claim_origin, label: origin}
+  exit: {Claimed: BranchBase, Refused: Refused, Failed: Failed}
+- template: ../../units/open-branch-machine.yaml
+  as: Branch
+  args: {next_action: worktree_place, next_label: place}
+  exit: {Opened: WorktreePlace, NotOpened: ClaimedOnly, Failed: Failed}
+- template: ../../units/add-worktree-machine.yaml
+  as: Worktree
+  args: {next_action: skills_copy, next_label: skills}
+  exit: {Added: InstallCopy, NotAdded: NoWorktree, Failed: Failed}
+- template: ../../units/install-skills-machine.yaml
+  as: Install
+  exit: {Installed: Done, NotInstalled: SkillsNotInstalled, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the claim.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The issue is claimed, its branch and worktree are open, and
+    the skills are in place; the worktree path is the run's report, and work
+    continues there from the current session (srd013 R7), or in a fresh
+    session started there when the context-size hook reports this one over
+    300k tokens (GH-225).
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The claim refused — no project or issue, a closed issue, a
+    tracking issue, someone else's, or a data issue admission has not
+    admitted — and the signal that ended the run names why. Nothing was
+    assigned. A pop that names no issue ends here too, its reason the issues
+    the person can take.
+- name: ClaimedOnly
+  run_status: failed
+  meaning: |
+    Terminal. The issue is claimed but its branch or its pull request did
+    not open; a re-run finishes the pop, reusing the claim (GH-204).
+- name: NoWorktree
+  run_status: failed
+  meaning: |
+    Terminal. The issue is claimed and its branch is open, but the worktree
+    did not; a re-run finishes the pop, reusing both (GH-204).
+- name: SkillsNotInstalled
+  run_status: succeeded
+  meaning: |
+    Terminal. The pop stands — claimed, branch, worktree — but the skills
+    did not install; the reason is reported and does not undo the pop, as
+    sdlc-manager issue pop behaves (srd036 R2.3).
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- ClaimedOnly
+- NoWorktree
+- SkillsNotInstalled
+- Failed
+signals:
+- name: Seed
+  trigger: Loop initialization.
+transitions: []

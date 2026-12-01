@@ -1,0 +1,1146 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The merge gates' tools (st011 R1.1; srd013 R5.3, R5.5, R11.2): what issue
+# merge --dry-run checked in Go, as declarations over git, gh, jq, yq, the
+# GitHub rest unit, and the ported backlog check, with no sdlc-manager binary.
+# The request, the caller, the issue, the closes, the branch, the policy, and
+# the pull request's reviews are each read once; merge_facts compares them, and
+# each refusal is a value predicate merge-gate-machine.yaml routes to Refused,
+# merge_why printing the reason. Nothing here merges, pushes, or writes the
+# tracker: the branch read fetches origin's refs and no more. A profile that
+# composes the gates imports this file beside github-words.yaml and
+# control.yaml, and its rest definition expands github.yaml with no arguments.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-merge-gate
+imports:
+  - merge-gate-types.yaml
+  - predicate-types.yaml
+tools:
+  - name: merge_origin
+    type: exec
+    binary: git
+    args: [remote, get-url, origin]
+    visibility: internal
+    category: word
+    description: The run's checkout's origin, which names the project when the request names none.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: OriginRead, message: builtin.Message<builtin.Text>}
+        - {signal: NoOrigin, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: OriginRead}
+      - {exit: [2, 128], signal: NoOrigin}
+      - {default: CommandError}
+    output:
+      description: The origin's URL, as git prints it.
+    side_effects:
+      - {kind: none, target: git_checkout, description: Reads the checkout's remote.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: NoOrigin, condition: 'the run is in no git checkout, or one with no origin', message_shape: '<git''s output>', state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: git cannot start, message_shape: 'merge_origin: <error>', state_after_failure: nothing was read or written}
+
+  - name: merge_request
+    type: exec
+    binary: jq
+    args:
+      - --null-input
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def repository: test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+        def trim: gsub("^\\s+|\\s+$"; "");
+        def flag($default): (trim | ascii_downcase) as $v
+          | if $v == "" then $default elif $v == "true" or $v == "false" then $v else null end;
+        ($ARGS.positional | map(trim)) as [$url, $named, $ref, $issue_project, $branch, $closes_text, $schemas, $control, $at, $system, $dry_text, $clean_text]
+        | ($url | capture("^(https?://[^/]+/|ssh://[^/]+/|[^@/]+@[^:]+:)(?<p>[^/]+/[^/]+?)(\\.git)?/?$").p // "") as $origin
+        | (if $named == "" then $origin else $named end) as $branch_project
+        | ($ref | capture("^(?<project>[^#]*)#(?<number>.*)$") // {project: "", number: $ref}) as $c
+        | ([$c.project, $issue_project, $branch_project] | map(select(. != "")) | first // "") as $project
+        | ($closes_text | split(",") | map(trim) | map(select(. != ""))
+           | reduce .[] as $x ([]; if index($x) then . else . + [$x] end)) as $closes
+        | ([$closes[] | select(test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$") | not)] | first) as $bad
+        | ($dry_text | flag("false")) as $dry
+        | ($clean_text | flag("true")) as $clean
+        | if ($branch_project | repository | not) then
+            refuse("merge needs the project as owner/name, or a checkout whose origin names one: project is \($branch_project | @json)")
+          elif ($project | repository | not) then
+            refuse("the issue's repository is not owner/name: \($project | @json)")
+          elif ($c.number | test("^[1-9][0-9]*$") | not) then
+            refuse("merge needs the issue's number: issue is \($ref | @json)")
+          elif $bad != null then
+            refuse("closes \($bad | @json) is not project#iid")
+          elif $dry == null then
+            refuse("dry_run is \($dry_text | @json), not true or false")
+          elif $clean == null then
+            refuse("clean_up is \($clean_text | @json), not true or false")
+          else {
+            project: $project, owner: ($project | split("/")[0]), name: ($project | split("/")[1]),
+            issue: $c.number, cite: "\($project)#\($c.number)",
+            branch_project: $branch_project,
+            issue_project: (if $project == $branch_project then "" else $project end),
+            branch: $branch, closes: $closes, closes_text: ($closes | join(",")),
+            schemas: $schemas, control: $control, ref: $at, system: $system,
+            dry_run: $dry, clean_up: $clean
+          } end
+      - --args
+    # The request's fields, each optional and each a string; a space stands
+    # for one the request leaves out, so the positions hold.
+    argv:
+      - {field: origin, positional: true, position: 1, source: $from(origin).$, optional: true, default: " "}
+      - {field: project, positional: true, position: 2, source: $from(seed).project, optional: true, default: " "}
+      - {field: issue, positional: true, position: 3, source: $from(seed).issue, optional: true, default: " "}
+      - {field: issue_project, positional: true, position: 4, source: $from(seed).issue_project, optional: true, default: " "}
+      - {field: branch, positional: true, position: 5, source: $from(seed).branch, optional: true, default: " "}
+      - {field: closes, positional: true, position: 6, source: $from(seed).closes, optional: true, default: " "}
+      - {field: schemas, positional: true, position: 7, source: $from(seed).schemas, optional: true, default: " "}
+      - {field: control, positional: true, position: 8, source: $from(seed).control, optional: true, default: " "}
+      - {field: ref, positional: true, position: 9, source: $from(seed).ref, optional: true, default: " "}
+      - {field: system, positional: true, position: 10, source: $from(seed).system, optional: true, default: " "}
+      - {field: dry_run, positional: true, position: 11, source: $from(seed).dry_run, optional: true, default: " "}
+      - {field: clean_up, positional: true, position: 12, source: $from(seed).clean_up, optional: true, default: " "}
+    visibility: internal
+    category: word
+    description: 'Read the merge''s request, each field a string: the issue (a number, or project#number), its repository and the one the branch is in (project, the one the checkout''s origin names by default), the branch, the closes (comma-separated project#number), the schemas, control, ref, and system, and dry_run and clean_up (true or false), refusing one that is not well formed.'
+    signature:
+      input: builtin.Message<sdlc-manager-merge-gate-types.RequestInput>
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-merge-gate-types.MergeRequest>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: The request, every field a string but closes, the issue's repository as project, owner, and name.
+    side_effects:
+      - {kind: none, target: request, description: Reads the run's request; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: RequestRefused, condition: 'the request names no repository and the origin names none, no issue number, a closes entry that is not project#iid, or a flag that is not true or false', message_shape: <the reason>, state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: 'jq cannot start, or a request field is not a string', message_shape: 'merge_request: <error>', state_after_failure: nothing was read or written}
+
+  - name: merge_closes
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -gt 1 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        req=$(cat)
+        printf '%s' "$req" | jq -r '.closes[]' > "$work/refs"
+        : > "$work/open"
+        : > "$work/closed"
+        while IFS= read -r ref; do
+          p=$(printf '%s' "$ref" | cut -d'#' -f1)
+          n=$(printf '%s' "$ref" | cut -d'#' -f2)
+          if ! state=$(gh api "repos/$p/issues/$n" --jq .state 2> "$work/err"); then
+            echo "closes $ref: $(tail -n 1 "$work/err")"
+            exit 1
+          fi
+          if [ "$state" = closed ]; then echo "$ref" >> "$work/closed"; else echo "$ref" >> "$work/open"; fi
+        done < "$work/refs"
+        jq -nc --rawfile open "$work/open" --rawfile closed "$work/closed" \
+          '{open: ($open | split("\n") | map(select(. != ""))), closed: ($closed | split("\n") | map(select(. != "")))}'
+      - merge_closes
+    stdin_source: $from(request).$
+    visibility: internal
+    category: boundary
+    description: 'Each closes reference''s state on GitHub: open, to close on the merge, or closed by another merge first, which the merge reports and does not cite, refusing one GitHub does not have (GH-22).'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ClosesRead, message: builtin.Message<sdlc-manager-merge-gate-types.Closes>}
+        - {signal: ClosesRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ClosesRead, parse: json}
+      - {exit: 1, signal: ClosesRefused}
+      - {default: CommandError}
+    output:
+      description: The closes references still open, and those already closed.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: Reads each closes issue's state.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ClosesRefused, condition: 'GitHub has no such issue, or does not answer', message_shape: 'closes <project#iid>: <gh''s output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'merge_closes: <error>', state_after_failure: nothing was written}
+
+  - name: merge_branch_facts
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -gt 1 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        refuse() { echo "$*"; exit 1; }
+        req=$(cat)
+        field() { printf '%s' "$req" | jq -r --arg f "$1" '.[$f] // "" | tostring'; }
+        project=$(field branch_project)
+        issue=$(field issue)
+        cite=$(field cite)
+        branch=$(field branch)
+        common=$(git rev-parse --path-format=absolute --git-common-dir 2>&1) || refuse "merge needs a local checkout of $project: $common"
+        case "$common" in */.git) main=$(dirname "$common") ;; *) main=$common ;; esac
+        if [ -z "$branch" ]; then
+          branch=$(git rev-parse --abbrev-ref HEAD 2>&1) || refuse "merge needs a local checkout of $project: $branch"
+          case "$branch" in
+            "$issue"-*) ;;
+            *) refuse "$(pwd -P) is checked out on $branch, not the issue's $issue-<slug> branch; run from the issue's worktree, or name its branch" ;;
+          esac
+        fi
+        base=$(git -C "$main" symbolic-ref --short -q refs/remotes/origin/HEAD | sed 's|^origin/||')
+        [ -n "$base" ] || base=$(gh api "repos/$project" --jq .default_branch 2>/dev/null) || base=
+        [ -n "$base" ] || refuse "merge cannot read $project's default branch: the checkout has no origin/HEAD, and GitHub did not answer"
+        # The base is what origin holds now: the main checkout's own branch may
+        # be behind it, and a diff against that would count others' merges as
+        # this branch's changes.
+        git -C "$main" fetch -q origin "$base" || true
+        upstream=refs/heads/$base
+        git -C "$main" rev-parse --verify -q "refs/remotes/origin/$base" > /dev/null && upstream=refs/remotes/origin/$base
+        ref= tip= is_base=false merged=false commit= has_work=false docs=false code=false sdlc_manager_changed=false why=
+        reason="no docs/ change"
+        # The facts carry no list of the changed paths: a branch can change
+        # tens of thousands of files, and every word after this one is handed
+        # these facts (GH-280). A word that needs the paths asks git for them
+        # from main, upstream, and ref.
+        : > "$work/paths"
+        if [ "$branch" = "$base" ]; then
+          # Merging the default branch into itself would find it already merged
+          # and take an earlier merge citing the issue for this one's (GH-22).
+          is_base=true
+          why="$branch is the default branch; merge the issue's own branch, from its worktree or by naming it"
+        else
+          # A branch this checkout never held, as roll's upgrades are, is read
+          # where origin holds it (GH-2906).
+          if git -C "$main" rev-parse --verify -q "refs/heads/$branch" > /dev/null; then
+            ref=refs/heads/$branch
+          elif git -C "$main" fetch -q origin "$branch" && git -C "$main" rev-parse --verify -q "refs/remotes/origin/$branch" > /dev/null; then
+            ref=refs/remotes/origin/$branch
+          else
+            refuse "$branch is neither a branch here nor on origin"
+          fi
+          tip=$(git -C "$main" rev-parse "$ref")
+          if git -C "$main" merge-base --is-ancestor "$ref" "$upstream"; then
+            # The merge, among those on the base citing the issue, that brought
+            # the branch in: its second parent's history holds the tip and its
+            # first parent's does not (GH-2801). project#1 must not match
+            # project#12.
+            merged=true
+            re=$(printf '%s' "$cite" | sed 's/\./\\./g')
+            for c in $(git -C "$main" rev-list --merges -E "--grep=$re([^0-9]|\$)" "$upstream"); do
+              git -C "$main" merge-base --is-ancestor "$tip" "$c^2" || continue
+              git -C "$main" merge-base --is-ancestor "$tip" "$c^1" && continue
+              commit=$c
+              break
+            done
+            if [ -n "$commit" ]; then has_work=true; else why="$branch has no commits over $base; commit the work first"; fi
+          else
+            git -C "$main" diff --name-only "$upstream...$ref" > "$work/paths"
+            if git -C "$main" diff --quiet "$upstream...$ref"; then
+              why="$branch has no commits over $base that change anything; commit the work first"
+            else
+              has_work=true
+            fi
+            # An upgrade moves the format pin and no document, so it is not held
+            # to problems it did not cause (GH-2889).
+            grep -qx 'docs/external-pins.yaml' "$work/paths" && reason="only the format pin changed in docs/"
+            # Every docs/ directory is a corpus, the top-level one and each one
+            # below the root, such as applications/docs/ (GH-153): each path
+            # names the corpus its first docs/ segment roots.
+            grep -vx 'docs/external-pins.yaml' "$work/paths" \
+              | awk -F/ '{ for (i = 1; i < NF; i++) if ($i == "docs") { s = $1; for (j = 2; j <= i; j++) s = s "/" $j; print s "/"; break } }' \
+              | sort -u > "$work/corpora"
+            if [ -s "$work/corpora" ]; then
+              docs=true
+              reason="$(awk 'NR > 1 { printf ", " } { printf "%s", $0 } END { print " changed" }' "$work/corpora")"
+            fi
+            # Anything outside every corpus is code the policy's merge checks test.
+            grep -qvE '(^|/)docs/' "$work/paths" && code=true
+            grep -q '^\.sdlc-manager/' "$work/paths" && sdlc_manager_changed=true
+            # git-crypt stores an empty file as a 22-byte blob, its header and
+            # nonce, which git counts as changed for good in every checkout
+            # and which locks the merge out (sdlc-manager#289): a branch that
+            # adds or keeps one is refused, naming each.
+            git -C "$main" ls-tree -r -l "$ref" | awk -F '\t' '{ split($1, f, " "); if (f[2] == "blob" && f[4] == 22) print f[3] "\t" $2 }' > "$work/small"
+            : > "$work/empty"
+            while IFS="$(printf '\t')" read -r sha path; do
+              [ "$(git -C "$main" cat-file blob "$sha" | head -c 9 | tail -c 8)" = GITCRYPT ] && printf '%s\n' "$path" >> "$work/empty"
+            done < "$work/small"
+            if [ -s "$work/empty" ]; then
+              refuse "$branch holds empty files under git-crypt, which git counts as changed for good and which lock the merge out (sdlc-manager#289), so nothing merged: $(awk 'NR > 1 { printf ", " } { printf "%s", $0 }' "$work/empty"); give each a line, or remove it, and merge again"
+            fi
+          fi
+        fi
+        jq -nc --arg main "$main" --arg base "$base" --arg upstream "$upstream" --arg branch "$branch" --arg ref "$ref" \
+          --arg tip "$tip" --arg is_base "$is_base" --arg merged "$merged" --arg commit "$commit" --arg has_work "$has_work" \
+          --arg docs "$docs" --arg code "$code" --arg reason "$reason" --arg why "$why" --arg sdlc "$sdlc_manager_changed" \
+          '{main: $main, base: $base, upstream: $upstream, branch: $branch, ref: $ref, tip: $tip, is_base: $is_base,
+            merged: $merged, commit: $commit, has_work: $has_work, docs: $docs, code: $code, audit_reason: $reason,
+            sdlc_manager_changed: $sdlc, why: $why}'
+      - merge_branch_facts
+    stdin_source: $from(request).$
+    visibility: internal
+    category: word
+    description: 'What git says of the branch before anything merges: the main checkout, the default branch at origin, the branch and its tip, whether the base already holds it and by which merge, whether it changes anything, and whether it changes a corpus, the top-level docs/ or one below the root, beyond the format pin (srd013 R5.3, GH-153).'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: BranchRead, message: builtin.Message<sdlc-manager-merge-gate-types.BranchFacts>}
+        - {signal: BranchRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BranchRead, parse: json}
+      - {exit: 1, signal: BranchRefused}
+      - {default: CommandError}
+    output:
+      description: main, base, upstream, branch, ref, tip, is_base, merged, commit, has_work, docs, code, audit_reason, sdlc_manager_changed, and why; never the changed paths, which grow with the branch (GH-280).
+    side_effects:
+      - kind: filesystem_read
+        target: git_checkout
+        state: read_only
+        description: Reads the checkout, and fetches origin's default branch and the branch into its remote-tracking refs; no branch, worktree, or tracker changes.
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing a merge depends on.}
+    errors:
+      - {signal: BranchRefused, condition: 'the run is in no checkout, on a branch not the issue''s, or names a branch neither here nor on origin, or the default branch cannot be read, or the branch holds an empty file under git-crypt (sdlc-manager#289)', message_shape: <the reason>, state_after_failure: nothing merged; the worktree and the tracker are unchanged}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'merge_branch_facts: <error>', state_after_failure: nothing was written}
+
+  - name: merge_policy
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -gt 1 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/control.json"
+        project=$1
+        dir=$(jq -r '.control // ""' "$work/control.json")
+        ref=$(jq -r '.ref // ""' "$work/control.json")
+        echo null > "$work/policy.json"
+        echo null > "$work/people.json"
+        if [ -n "$dir" ]; then
+          # Read at the control checkout's origin default branch unless a ref is
+          # named, so a branch cannot change the policy that gates it.
+          [ -n "$ref" ] || ref=$(git -C "$dir" symbolic-ref -q refs/remotes/origin/HEAD || true)
+          for f in policy people; do
+            if [ -n "$ref" ]; then
+              if git -C "$dir" cat-file -e "$ref:control/$f.yaml" 2> /dev/null; then
+                git -C "$dir" show "$ref:control/$f.yaml" | yq -o=json -I=0 '.' > "$work/$f.json" || { echo "control/$f.yaml at $ref in $dir does not parse as YAML"; exit 1; }
+              fi
+            elif [ -f "$dir/control/$f.yaml" ]; then
+              yq -o=json -I=0 '.' "$dir/control/$f.yaml" > "$work/$f.json" || { echo "control/$f.yaml in $dir does not parse as YAML"; exit 1; }
+            fi
+          done
+        fi
+        jq -nc --arg project "$project" --slurpfile control "$work/control.json" \
+          --slurpfile policy "$work/policy.json" --slurpfile people "$work/people.json" '
+          def project_path:
+            sub("/$"; "") | sub("\\.git$"; "")
+            | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+              elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+              else . end
+            | gsub("^/+|/+$"; "");
+          def trim: gsub("^\\s+|\\s+$"; "");
+          ($policy[0].admission // {}) as $a
+          | ($control[0].group // "" | tostring) as $group
+          | ([($control[0].subsystems // [])[]
+              | select(((.scrum // "") | project_path) == $project or any(.components[]?; ((.repository // "") | project_path) == $project))]
+             | first) as $sub
+          | (if $sub == null then ""
+             elif ($sub.scrum // "") != "" then $sub.scrum | project_path
+             else ($sub.components[0].repository // "") | project_path end) as $scrum_repository
+          | (if $group != "" and ($scrum_repository | startswith($group + "/")) then $scrum_repository | ltrimstr($group + "/") else $scrum_repository end) as $scrum
+          | ([($people[0].people // [])[]? | select($scrum != "" and ((.reviews // "") | tostring | split(",") | map(trim) | index($scrum)) != null) | .username] | first // "") as $reviewer
+          # The check is the corpus gate of the program (sdlc-manager#321):
+          # the audit_command and audit_commands of a policy run nothing, and
+          # are accepted with a warning for one release, so the policies of
+          # members keep parsing.
+          | ([("audit_command", "audit_commands") as $k | select($a | has($k))
+              | "control/policy.yaml admission.\($k) is ignored: the check is the corpus gate the merge runs on a docs/ change, and a code gate is one of admission.merge_checks; remove it before the next release, which refuses it (sdlc-manager#321)"]) as $warnings
+          | ($a.default_reviewer // "" | tostring | trim) as $default
+          # The checks for the repository of the branch, else the default ones.
+          | ($a.merge_checks // {}) as $all
+          | (if ($all | type) != "object" then null else ($all[$project] // $all.default // []) end) as $checks
+          | if ($a.require_approval != null and ($a.require_approval | type) != "boolean") then
+              {refused: "control/policy.yaml admission.require_approval is \($a.require_approval | @json), not true or false"}
+            elif ($checks | type) != "array"
+              or ($checks | any(type != "object" or (.name | type) != "string" or (.command | type) != "string")) then
+              {refused: "control/policy.yaml admission.merge_checks for \($project) is not a list of checks, each a name and a command"}
+            else {
+              require_approval: ($a.require_approval == true | tostring),
+              default_reviewer: (if ($default | ascii_downcase) == "none" then "" else $default end),
+              scrum: $scrum,
+              scrum_reviewer: $reviewer,
+              merge_checks: [$checks[] | {name, command}],
+              warnings: $warnings
+            } end' > "$work/out"
+        if jq -e 'has("refused")' "$work/out" > /dev/null; then jq -r .refused "$work/out"; exit 1; fi
+        cat "$work/out"
+      - merge_policy
+    stdin_source: $from(control).$
+    argv:
+      - {field: project, positional: true, source: $from(request).branch_project}
+    visibility: internal
+    category: word
+    description: 'What the program''s control files say of a merge, read at the control checkout''s default branch: whether it needs another person''s approval, who signs off by default and on the branch''s scrum (srd013 R11.1), and the merge checks for the branch''s repository; a warning for each audit setting it ignores (sdlc-manager#321).'
+    signature:
+      input: builtin.Message<sdlc-manager-merge-gate-types.PolicyInput>
+      emits:
+        - {signal: PolicyRead, message: builtin.Message<sdlc-manager-merge-gate-types.Policy>}
+        - {signal: PolicyRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PolicyRead, parse: json}
+      - {exit: 1, signal: PolicyRefused}
+      - {default: CommandError}
+    output:
+      description: require_approval, default_reviewer, scrum, scrum_reviewer, merge_checks, and warnings.
+    side_effects:
+      - {kind: filesystem_read, target: control files, description: 'Reads control/policy.yaml and control/people.yaml in the control checkout.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: PolicyRefused, condition: 'a control file does not parse, require_approval is not true or false, or merge_checks is not a list of checks', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'merge_policy: <error>', state_after_failure: nothing was written}
+
+  - name: merge_reviews
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -gt 1 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        owner=$(printf '%s' "$1" | cut -d/ -f1)
+        if ! gh api "repos/$1/pulls?state=open&head=$owner:$2" > "$work/pulls" 2> "$work/err"; then
+          echo "the pull requests of $2 in $1 do not read: $(tail -n 1 "$work/err")"
+          exit 1
+        fi
+        n=$(jq -r '.[0].number // ""' "$work/pulls")
+        if [ -z "$n" ]; then
+          echo '{"pull":"","reviews":[]}'
+          exit 0
+        fi
+        if ! gh api --paginate "repos/$1/pulls/$n/reviews" > "$work/reviews" 2> "$work/err"; then
+          echo "the reviews of $1#$n do not read: $(tail -n 1 "$work/err")"
+          exit 1
+        fi
+        jq -sc --arg n "$n" '{pull: $n, reviews: [(add // [])[] | {login: (.user.login // ""), state: (.state // ""), commit: (.commit_id // "")}]}' "$work/reviews"
+      - merge_reviews
+    argv:
+      - {field: project, positional: true, position: 1, source: $from(request).branch_project}
+      - {field: branch, positional: true, position: 2, source: $from(branch).branch}
+    visibility: internal
+    category: boundary
+    description: 'The branch''s open pull request and its reviews, oldest first: where GitHub records who approved which commit (srd013 R5.5).'
+    signature:
+      input: builtin.Message<sdlc-manager-merge-gate-types.ReviewsInput>
+      emits:
+        - {signal: ReviewsRead, message: builtin.Message<sdlc-manager-merge-gate-types.Reviews>}
+        - {signal: ReviewsUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ReviewsRead, parse: json}
+      - {exit: 1, signal: ReviewsUnread}
+      - {default: CommandError}
+    output:
+      description: The pull request's number, empty with none open, and each review's login, state, and commit.
+    side_effects:
+      - {kind: external_api, target: github.pulls, state: read_only, description: Reads the branch's pull request and its reviews.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ReviewsUnread, condition: GitHub does not answer, message_shape: 'the pull requests of <branch> in <project> do not read: <gh''s output>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'merge_reviews: <error>', state_after_failure: nothing was written}
+
+  - name: merge_document_reviewers
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        # The reviewer of each planning document the branch changes (srd013
+        # R11.1; GH-95), as the Go lookup found it: the document's own
+        # reviewer, else its parents' up to its epic. A document is read at
+        # the default branch, so a branch cannot name its own reviewer; one the
+        # branch adds has no earlier version and is read from the branch. A
+        # change to the issues record or the people block alone (authors,
+        # reviewer) is no change to what was agreed. A document whose chain
+        # names no one is listed with no person; merge_facts gives it the
+        # scrum's or the program's default reviewer.
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        project=$1
+        cat > "$work/b"
+        get() { jq -r --arg f "$1" '.[$f] // "" | tostring' "$work/b"; }
+        main=$(get main)
+        upstream=$(get upstream)
+        ref=$(get ref)
+        : > "$work/docs.ndjson"
+        if [ "$(get merged)" != true ] && [ "$(get docs)" = true ]; then
+          # The paths come from git, not the facts, which carry no list of them
+          # (GH-280).
+          git -C "$main" diff --name-only "$upstream...$ref" > "$work/paths" || exit 2
+          signed() {
+            case "$1" in *.md|*.yaml) ;; *) return 1 ;; esac
+            case "$1" in
+              docs/VISION.md|docs/VISION.yaml|docs/ARCHITECTURE.md|docs/ARCHITECTURE.yaml|docs/road-map.md|docs/road-map.yaml) return 0 ;;
+            esac
+            case "$(basename "$1")" in README.*) return 1 ;; esac
+            case "$(dirname "$1")" in
+              docs/specs/software-requirements|docs/specs/objectives|docs/specs/use-cases|docs/specs/themes|docs/specs/initiatives|docs/specs/epics|docs/specs/features|docs/specs/stories) return 0 ;;
+            esac
+            return 1
+          }
+          at() { git -C "$main" cat-file --textconv "$1:$2" 2> /dev/null; }
+          # What was agreed: the document less its issues record and its people.
+          agreed() {
+            case "$1" in
+              *.yaml) yq -o=json -I=0 'del(.issues) | del(.context.issue) | del(.context.issue_url) | del(.authors) | del(.reviewer)' 2> /dev/null ;;
+              *) awk 'NR == 1 && /^---$/ { fm = 1; print; next }
+                      fm && /^---$/ { fm = 0; print; next }
+                      fm && /^[A-Za-z_]+:/ { key = $1 }
+                      fm && (key == "authors:" || key == "reviewer:") { next }
+                      /^<!-- field: / { ctx = ($0 ~ /^<!-- field: context/); skip = ($0 ~ /^<!-- field: issues/) }
+                      ctx && (/^- issue:/ || /^- issue_url:/) { next }
+                      !skip { print }' ;;
+            esac
+          }
+          # The reviewer on its first line, the parent on its second.
+          fields() {
+            case "$1" in
+              *.yaml) yq -r '(.reviewer // "") + "\n" + (.context.parent // "")' 2> /dev/null ;;
+              *) awk 'NR == 1 && /^---$/ { fm = 1; next }
+                      fm && /^---$/ { fm = 0; next }
+                      fm && /^reviewer:/ { sub(/^reviewer:[ \t]*/, ""); gsub(/^"|"$/, ""); r = $0 }
+                      !fm && p == "" && /^- parent:/ { sub(/^- parent:[ \t]*/, ""); gsub(/^"|"$/, ""); p = $0 }
+                      END { print r; print p }' ;;
+            esac
+          }
+          # A document of another repository, at its default branch.
+          remote() { gh api "repos/$1/contents/$2" -H 'Accept: application/vnd.github.raw' 2> /dev/null; }
+          dir_of() {
+            case "$1" in
+              th[0-9]*) echo docs/specs/themes ;; in[0-9]*) echo docs/specs/initiatives ;; ep[0-9]*) echo docs/specs/epics ;;
+              ft[0-9]*) echo docs/specs/features ;; st[0-9]*) echo docs/specs/stories ;; *) echo ;;
+            esac
+          }
+          # read PROJECT FILE: the document's text at its default branch.
+          read_doc() {
+            if [ "$1" = "$project" ]; then at "$upstream" "$2"; else remote "$1" "$2"; fi
+          }
+          has() { git -C "$main" cat-file -e "$1:$2" 2> /dev/null; }
+          # A document is its stem, so X.yaml and X.md are one document and a
+          # conversion between the forms pairs the deleted with the added:
+          # each stem, its path at the default branch, and its path at the
+          # branch, either empty where it has none.
+          while IFS= read -r path; do
+            signed "$path" || continue
+            printf '%s\n' "$path" | sed -E 's/[.](md|yaml)$//'
+          done < "$work/paths" | sort -u | while IFS= read -r stem; do
+            bp= ap=
+            for e in md yaml; do
+              if [ -z "$bp" ] && has "$upstream" "$stem.$e"; then bp=$stem.$e; fi
+              if [ -z "$ap" ] && has "$ref" "$stem.$e"; then ap=$stem.$e; fi
+            done
+            printf '%s|%s|%s\n' "$stem" "$bp" "$ap"
+          done > "$work/stems"
+          # A document held at both ends in one form whose agreed text is the
+          # same is unchanged; any other held at both ends is read through
+          # the corpus view.
+          : > "$work/view"
+          while IFS='|' read -r stem bp ap; do
+            [ -n "$bp" ] && [ -n "$ap" ] || continue
+            if [ "$bp" = "$ap" ] && [ "$(at "$upstream" "$bp" | agreed "$bp")" = "$(at "$ref" "$ap" | agreed "$ap")" ]; then continue; fi
+            printf '%s\n' "$stem" >> "$work/view"
+          done < "$work/stems"
+          # The corpus view reads each such document at both ends, and it is
+          # unchanged when both parse to the same tree less its issues record
+          # and its people, its links to corpus documents read without their
+          # extension: the comparison the corpus audit makes within the
+          # format pin, so a conversion between Markdown and YAML, or a
+          # re-format, changes nothing agreed. With no view to read them, or
+          # a side that does not parse, a difference is a change.
+          same() { return 1; }
+          if [ -s "$work/view" ]; then
+            agents=$(printenv SDLC_MANAGER_AGENTS || true)
+            if [ -z "$agents" ]; then
+              for d in .sdlc-manager/agents plugin/agents "$main/.sdlc-manager/agents"; do
+                if [ -f "$d/corpus-view/profile.yaml" ]; then agents=$(cd "$d" && pwd -P); break; fi
+              done
+            fi
+            if [ -n "$agents" ] && [ -f "$agents/corpus-view/profile.yaml" ] && command -v agent-kernel > /dev/null; then
+              for side in upstream ref; do
+                if [ "$side" = upstream ]; then end=$upstream; else end=$ref; fi
+                jq -R . "$work/view" | jq -s -c --arg dir "$main" --arg ref "$end" --arg out "$work/view-$side" --arg agents "$agents" \
+                  '{dir: $dir, ref: $ref, paths: ., out: $out, profiles: $agents}' > "$work/view-$side.json"
+                agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$main" --request "$work/view-$side.json" > /dev/null 2>&1 || true
+              done
+              same() {
+                [ -f "$work/view-upstream/$1.yaml" ] && [ -f "$work/view-ref/$1.yaml" ] \
+                  && jq -e -n --slurpfile a "$work/view-upstream/$1.yaml" --slurpfile b "$work/view-ref/$1.yaml" '
+                    def bare: walk(if type == "string" then gsub("(?<d>docs/[^ ()#\"]*)[.](md|yaml)"; "\(.d)") else . end);
+                    def agreed: del(.issues) | del(.context.issue) | del(.context.issue_url) | del(.authors) | del(.reviewer) | bare;
+                    ($a[0] | agreed) == ($b[0] | agreed)' > /dev/null 2>&1
+              }
+            fi
+          fi
+          # Each changed document is listed at its path on the branch, or at
+          # the default branch where the branch deletes it, and its reviewer
+          # read from its version at the default branch, or from the branch
+          # for a document it adds.
+          while IFS='|' read -r stem bp ap; do
+            added=no
+            if [ -z "$bp" ] && [ -z "$ap" ]; then
+              continue
+            elif [ -z "$bp" ]; then
+              added=yes path=$ap start=$ap
+            elif [ -z "$ap" ]; then
+              path=$bp start=$bp
+            else
+              grep -qxF "$stem" "$work/view" || continue
+              same "$stem" && continue
+              path=$ap start=$bp
+            fi
+            p=$project f=$start depth=0 person= why=
+            while [ -n "$f" ] && [ "$depth" -lt 8 ]; do
+              if [ "$depth" -eq 0 ] && [ "$added" = yes ]; then text=$(at "$ref" "$f"); else text=$(read_doc "$p" "$f"); fi
+              printf '%s\n' "$text" | fields "$f" > "$work/fields"
+              r=$(sed -n 1p "$work/fields")
+              parent=$(sed -n 2p "$work/fields")
+              if [ -n "$r" ]; then
+                person=$r
+                if [ "$p" = "$project" ]; then why="the reviewer of $f"; else why="the reviewer of $p:$f"; fi
+                break
+              fi
+              case "$(basename "$f")" in st[0-9]*|ft[0-9]*) ;; *) break ;; esac
+              case "$parent" in
+                "") break ;;
+                *://*)
+                  # A pinned URL: https://host/owner/name/blob/ref/path, or
+                  # GitLab's /-/blob/.
+                  np=$(printf '%s' "$parent" | sed -nE 's#^[a-z]+://[^/]+/([^/]+/[^/]+)/(-/)?blob/[^/]+/.+$#\1#p')
+                  nf=$(printf '%s' "$parent" | sed -nE 's#^[a-z]+://[^/]+/[^/]+/[^/]+/(-/)?blob/[^/]+/(.+)$#\2#p')
+                  [ -n "$np" ] && [ -n "$nf" ] || break
+                  p=$np f=$nf ;;
+                *)
+                  d=$(dir_of "$parent")
+                  [ -n "$d" ] || break
+                  f=$d/$parent.md
+                  [ -n "$(read_doc "$p" "$f")" ] || f=$d/$parent.yaml ;;
+              esac
+              depth=$((depth + 1))
+            done
+            jq -nc --arg path "$path" --arg person "$person" --arg why "$why" --arg added "$added" \
+              '{path: $path, person: $person, why: $why, added: ($added == "yes")}' >> "$work/docs.ndjson"
+          done < "$work/stems"
+        fi
+        jq -sc '{documents: .}' "$work/docs.ndjson"
+      - merge_document_reviewers
+    argv:
+      - {field: project, positional: true, position: 1, source: $from(request).branch_project}
+    stdin_source: $from(branch).$
+    visibility: internal
+    category: word
+    description: 'The reviewer of each planning document the branch changes beyond its issues record and its people: its own, else its parents'' up to its epic, read at the default branch, or from the branch for a document it adds; a document moved between YAML and Markdown, or re-formatted, is unchanged when both ends parse to the same tree through the corpus view (srd013 R11.1, GH-95).'
+    signature:
+      input: builtin.Message<sdlc-manager-merge-gate-types.DocumentsInput>
+      emits:
+        - {signal: DocumentsRead, message: builtin.Message<sdlc-manager-merge-gate-types.DocumentReviewers>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: DocumentsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: documents, each a path with the person who reviews it, why, and whether the branch adds it; a document whose chain names no one has no person.
+    side_effects:
+      - {kind: filesystem_read, target: git_checkout, state: read_only, description: 'Reads the documents at the default branch and the branch in the main checkout.'}
+      - {kind: external_api, target: github.contents, state: read_only, description: "Reads a parent held in another repository at its default branch."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'sh, git, yq, or jq cannot run', message_shape: 'merge_document_reviewers: <error>', state_after_failure: nothing was written}
+
+  - name: merge_facts_input
+    type: builtin
+    init: compose
+    visibility: internal
+    category: word
+    description: "Put the earlier words' outputs into the one document merge_facts reads from stdin, since together they can be longer than the OS takes as arguments (GH-280)."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Composed, message: builtin.Message<builtin.Text>}
+    output:
+      description: A JSON object of the request, the issue, the branch, the policy, the reviews, the caller, and the documents.
+    side_effects:
+      - {kind: none, target: command_state, description: "Writes the earlier words' outputs into one document merge_facts reads."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A document changes nothing.}
+    # The kernel fills each key in turn, so a later key's placeholder in an
+    # earlier value, an issue body quoting a template, would be filled too;
+    # the keys are names no such text holds.
+    config:
+      template: '{"request": {{ gh280_request }}, "issue": {{ gh280_issue }}, "branch": {{ gh280_branch }}, "policy": {{ gh280_policy }}, "reviews": {{ gh280_reviews }}, "caller": {{ gh280_caller }}, "documents": {{ gh280_documents }}}'
+      inputs:
+        gh280_request: $from(request).$
+        gh280_issue: $from(issue).$
+        gh280_branch: $from(branch).$
+        gh280_policy: $from(policy).$
+        gh280_reviews: $from(reviews).$
+        gh280_caller: $from(caller).$
+        gh280_documents: $from(documents).$
+
+  - name: merge_report_input
+    type: builtin
+    init: compose
+    visibility: internal
+    category: word
+    description: "Put the earlier words' outputs into the one document merge_gate_report reads from stdin, since together they can be longer than the OS takes as arguments (GH-280)."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Composed, message: builtin.Message<builtin.Text>}
+    output:
+      description: A JSON object of the request, the closes, the branch, the gates' facts, the policy, and the caller.
+    side_effects:
+      - {kind: none, target: command_state, description: "Writes the earlier words' outputs into one document merge_gate_report reads."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A document changes nothing.}
+    # The kernel fills each key in turn, so a later key's placeholder in an
+    # earlier value, an issue body quoting a template, would be filled too;
+    # the keys are names no such text holds.
+    config:
+      template: '{"request": {{ gh280_request }}, "closes": {{ gh280_closes }}, "branch": {{ gh280_branch }}, "facts": {{ gh280_gate_facts }}, "policy": {{ gh280_policy }}, "caller": {{ gh280_caller }}}'
+      inputs:
+        gh280_request: $from(request).$
+        gh280_closes: $from(closes).$
+        gh280_branch: $from(branch).$
+        gh280_gate_facts: $from(gate_facts).$
+        gh280_policy: $from(policy).$
+        gh280_caller: $from(caller).$
+
+  - name: merge_facts
+    type: exec
+    binary: jq
+    args:
+      - --null-input
+      - --compact-output
+      - |-
+        def short: .[0:12];
+        def trim: gsub("^\\s+|\\s+$"; "");
+        def reviewer_line:
+          [split("\n")[] | trim | select(startswith("Reviewer:")) | ltrimstr("Reviewer:") | trim | select(. != "")] | first // "";
+        # One document on stdin, which merge_facts_input composes, holds the
+        # earlier words' outputs; none is an argument, which the OS caps
+        # (GH-280).
+        input as {request: $req, issue: $issue, branch: $b, policy: $pol, reviews: $rev, caller: $caller, documents: $docs}
+        | ($issue.mapped // {}) as $i
+        | ($caller.mapped.login // "") as $me
+        | ($b.branch) as $branch
+        | ($b.tip) as $tip
+        | [($i.assignees // [])[] | if type == "object" then .login else . end] as $assignees
+        | (if ($assignees | length) > 0 then $assignees else [$me] end) as $excluded
+        # A reviewer's latest review is what counts, at the commit it names;
+        # comments and pending reviews count for nothing.
+        | (reduce ($rev.reviews[] | select(.state != "COMMENTED" and .state != "PENDING")) as $r ({order: [], latest: {}};
+             (if .latest[$r.login] == null then .order += [$r.login] else . end) | .latest[$r.login] = $r)) as $seen
+        | [$seen.order[] | $seen.latest[.]] as $latest
+        | [$latest[] | select(.state == "APPROVED" and .commit == $tip) | .login] as $at
+        | ([$latest[] | select(.state == "APPROVED" and .commit != $tip) | {key: .login, value: .commit}] | from_entries) as $stale
+        # Who signs off (srd013 R11.1): the issue's Reviewer line, else the
+        # reviewer of the branch's scrum, else the program's default reviewer.
+        | (($i.body // "") | reviewer_line) as $line
+        | (if $line != "" then [{person: $line, why: "the issue's Reviewer line", own: true}]
+           elif ($pol.scrum_reviewer // "") != "" then [{person: $pol.scrum_reviewer, why: "the reviewer of the scrum \($pol.scrum)"}]
+           elif ($pol.default_reviewer // "") != "" then [{person: $pol.default_reviewer, why: "the program's default reviewer"}]
+           else [] end) as $issue_required
+        # Beside the issue's, the reviewer of each planning document the branch
+        # changes, else the scrum's or the program's default; a document's
+        # reviewer is added, never replaced by the issue's, and each person is
+        # required once (GH-95).
+        | ([($docs.documents // [])[]
+             | if .person != "" then {person, why}
+               elif ($pol.scrum_reviewer // "") != "" then {person: $pol.scrum_reviewer, why: "the reviewer of the scrum \($pol.scrum), for \(.path)"}
+               elif ($pol.default_reviewer // "") != "" then {person: $pol.default_reviewer, why: "the program's default reviewer, for \(.path)"}
+               else empty end]) as $doc_required
+        | (reduce ($issue_required + $doc_required)[] as $s ([]; if any(.[]; .person == $s.person) then . else . + [$s] end)) as $required
+        # A reviewer running the merge signs off by doing it; otherwise only a
+        # required person's approval counts for them, and for a reviewer who
+        # wrote the work anyone but the authors may approve (srd013 R11.2).
+        | (reduce $required[] as $s ({approvers: [], missing: [], anyone: false};
+             if $s.person == $me then .approvers += [$s.person]
+             elif ($excluded | index($s.person)) != null then .anyone = true
+             elif ($at | index($s.person)) != null then .approvers += [$s.person]
+             elif $stale[$s.person] != null then .missing += ["\($s.person), \($s.why), approved \($stale[$s.person] | short) and \($branch) is now at \($tip | short)"]
+             else .missing += ["\($s.person), \($s.why), has not approved \($branch) at \($tip | short)"] end)) as $so0
+        | (if $so0.anyone and ($so0.approvers | length) == 0 then
+             ([$at[] | select(. as $l | ($excluded | index($l)) == null)] | first) as $other
+             | if $other != null then $so0 | .approvers += [$other]
+               else $so0 | .missing += ["someone other than \($excluded | join(", ")) has not approved \($branch) at \($tip | short)"] end
+           else $so0 end) as $so
+        # Another person's approval of the tip, which require_approval holds
+        # every merge to; naming yourself does not get round it (srd013 R5.5).
+        | [$latest[] | select(.state == "APPROVED" and (.login as $l | $excluded | index($l)) == null)] as $others
+        | ([$others[] | select(.commit == $tip) | .login] | first) as $by
+        | ([$others[] | select(.commit != $tip) | .commit] | last) as $stale_by
+        | (if $rev.pull == "" then "no open pull request for \($branch) in \($req.branch_project); ask a reviewer to approve its pull request with the approve skill (srd013 R5.5)"
+           elif $stale_by != null then "the review of \($branch) approved \($stale_by | short), and it is now at \($tip | short); ask for a new approval with the approve skill (srd013 R5.5)"
+           else "no approval of \($branch) at \($tip | short) from someone other than \($excluded | join(", ")); ask a reviewer to approve it with the approve skill (srd013 R5.5)" end) as $approval_why
+        | ($pol.require_approval == "true") as $require
+        | (if ($required | length) > 0 then
+             if ($so.missing | length) > 0 then
+               {ok: false, by: [], why: "\($branch) needs sign-off (srd013 R11.2): \($so.missing | join("; ")); ask them to approve with the approve skill, or change who reviews it"}
+             elif $require and $by == null then {ok: false, by: [], why: $approval_why}
+             else {ok: true, why: "", by: ($so.approvers + (if $require and ($so.approvers | index($by)) == null then [$by] else [] end))} end
+           elif $by != null then {ok: true, why: "", by: [$by]}
+           elif $require then {ok: false, by: [], why: $approval_why}
+           else {ok: true, why: "", by: []} end) as $approval
+        | ($i.state // "") as $state
+        | {
+            is_base: $b.is_base,
+            issue_open: ($state == "open" | tostring),
+            has_work: $b.has_work,
+            merged: $b.merged,
+            docs: $b.docs,
+            run_checks: ($b.merged != "true" and $b.code == "true" and (($pol.merge_checks // []) | length) > 0 | tostring),
+            approved: ($approval.ok | tostring),
+            approved_by: $approval.by,
+            required: $required,
+            why: (if $b.is_base == "true" then $b.why
+                  elif $state != "open" then
+                    (if $b.merged == "true" and $b.commit != "" then
+                       "\($req.cite) is already delivered: \($branch) merged on \($b.commit | short) and the issue is closed; nothing would merge or close"
+                     else "\($req.cite) is closed" end)
+                  elif $b.has_work != "true" then $b.why
+                  elif $b.merged == "true" then ""
+                  elif ($approval.ok | not) then $approval.why
+                  else "" end)
+          }
+    stdin_source: $from(facts_input).$
+    stdin_max_bytes: 67108864
+    visibility: internal
+    category: word
+    description: 'What the gates compare: the branch is not the default, the issue is open, the branch has work or the merge that delivered it, a corpus changed, and every sign-off and approval the policy requires is given at the tip, with why the first gate that refuses does.'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: FactsRead, message: builtin.Message<sdlc-manager-merge-gate-types.GateFacts>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FactsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: is_base, issue_open, has_work, merged, docs, run_checks, approved, approved_by, required, and why.
+    side_effects:
+      - {kind: none, target: command_state, description: Compares what the earlier words read.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A comparison changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or an earlier word''s output is not JSON', message_shape: 'merge_facts: <error>', state_after_failure: nothing was written}
+
+  - name: merge_not_base
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the branch is not the default branch, which a merge never merges into itself (GH-22).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NotBase, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: IsBase, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(gate_facts).is_base, op: eq, right: "false", operand_type: string, satisfied: NotBase, unsatisfied: IsBase}
+
+  - name: merge_issue_open
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the issue is open; a closed one is refused, and so is a delivered one whose branch is merged (GH-20).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: IssueOpen, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: IssueClosed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(gate_facts).issue_open, op: eq, right: "true", operand_type: string, satisfied: IssueOpen, unsatisfied: IssueClosed}
+
+  - name: merge_has_work
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the branch has commits over the base that change something, or the merge that delivered them; a branch with nothing over the base is refused.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: HasWork, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NothingToMerge, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(gate_facts).has_work, op: eq, right: "true", operand_type: string, satisfied: HasWork, unsatisfied: NothingToMerge}
+
+  - name: merge_unmerged
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the branch is not merged yet; a merged one with its issue open passes, so a re-run finishes a partial delivery (GH-20).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NotMerged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: AlreadyMerged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(gate_facts).merged, op: eq, right: "false", operand_type: string, satisfied: NotMerged, unsatisfied: AlreadyMerged}
+
+  - name: merge_docs_changed
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the branch changes a corpus, the top-level docs/ or one below the root, beyond the format pin, which the backlog check then gates (srd013 R5.3, GH-153).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: DocsChanged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoDocsChanged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(gate_facts).docs, op: eq, right: "true", operand_type: string, satisfied: DocsChanged, unsatisfied: NoDocsChanged}
+
+  - name: merge_check
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: 'The schema and hierarchy check on a corpus change: the ported backlog check run as a child in the branch''s worktree, which holds every planning document and sprint-end summary to its schema and the documents to the hierarchy''s rules (srd045 R6.1).'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The backlog check's report, its findings when it fails.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, state: read_only, description: 'Runs the backlog-check machine, which writes nothing.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: The check writes nothing.}
+    errors:
+      - {signal: ToolFailed, condition: 'the check finds something to fix, or cannot find the schemas', message_shape: '<the check''s report>', state_after_failure: nothing merged}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: nothing merged}
+    config:
+      profile: ../agents/backlog-check/profile.yaml
+      seed:
+        parameters:
+          dir: "."
+          schemas: $from(request).schemas
+
+  - name: merge_approved
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether every sign-off and approval the merge needs is given at the tip (srd013 R5.5, R11.2).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Approved, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NotApproved, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(gate_facts).approved, op: eq, right: "true", operand_type: string, satisfied: Approved, unsatisfied: NotApproved}
+
+  - name: merge_checks_wanted
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the branch changes code the policy names merge checks for, which then run on the branch merged with the default branch (sdlc-manager#87).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: CodeChanged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoCodeChecks, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(gate_facts).run_checks, op: eq, right: "true", operand_type: string, satisfied: CodeChanged, unsatisfied: NoCodeChecks}
+
+  - name: merge_code_checks
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trial=
+        trap 'status=$?; if [ -n "$trial" ]; then git -C "$1" worktree remove --force "$trial" > /dev/null 2>&1; rm -rf "$trial"; fi; if [ "$status" -gt 1 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/policy.json"
+        # The trial merge: origin's default branch with the branch merged in,
+        # in a worktree beside the main checkout, so a check that reads a
+        # sibling checkout, as a module's tests may, finds it, and so two
+        # branches that pass alone but break together are refused. It is
+        # removed when the checks end, and no branch or ref moves.
+        trial=$(mktemp -d "$(dirname "$1")/$(basename "$1")-merge-check.XXXXXX")
+        # Added without a checkout, so a git-crypt repository's key is linked
+        # into the trial's own git dir before its smudge filter runs, as
+        # add-worktree's worktree_key does (sdlc-manager#288).
+        if ! out=$(git -C "$1" worktree add -q --no-checkout --detach "$trial" "$2" 2>&1); then
+          echo "the merge checks cannot open a trial worktree at $trial: $out"
+          exit 1
+        fi
+        common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)
+        if [ -d "$common/git-crypt" ]; then
+          own=$(git -C "$trial" rev-parse --path-format=absolute --git-dir)
+          [ -e "$own/git-crypt" ] || ln -s "$common/git-crypt" "$own/git-crypt"
+        fi
+        if ! out=$(git -C "$trial" checkout -q 2>&1); then
+          echo "the merge checks cannot open a trial worktree at $trial: $out"
+          exit 1
+        fi
+        if ! out=$(git -C "$trial" -c user.name=merge-gates -c user.email=merge-gates@localhost merge -q --no-ff --no-edit "$3" 2>&1); then
+          echo "$4 does not merge cleanly with $2, so nothing merged: $out"
+          echo "merge the default branch into $4, resolve it there, push it, and merge again"
+          exit 1
+        fi
+        : > "$work/passed"
+        n=$(jq '.merge_checks | length' "$work/policy.json")
+        i=0
+        while [ "$i" -lt "$n" ]; do
+          name=$(jq -r --argjson i "$i" '.merge_checks[$i].name' "$work/policy.json")
+          command=$(jq -r --argjson i "$i" '.merge_checks[$i].command' "$work/policy.json")
+          if ! (cd "$trial" && sh -c "$command") > "$work/out" 2>&1; then
+            echo "the merge check $name failed on $4 merged with $2, so nothing merged: $command"
+            tail -n 20 "$work/out"
+            exit 1
+          fi
+          echo "$name" >> "$work/passed"
+          i=$((i + 1))
+        done
+        jq -nc --rawfile passed "$work/passed" --arg trial "$(git -C "$trial" rev-parse HEAD)" \
+          '{passed: ($passed | split("\n") | map(select(. != ""))), trial: $trial}'
+      - merge_code_checks
+    stdin_source: $from(policy).$
+    argv:
+      - {field: main, positional: true, position: 1, source: $from(branch).main}
+      - {field: upstream, positional: true, position: 2, source: $from(branch).upstream}
+      - {field: ref, positional: true, position: 3, source: $from(branch).ref}
+      - {field: branch, positional: true, position: 4, source: $from(branch).branch}
+    visibility: internal
+    category: boundary
+    description: 'The policy''s merge checks for the branch''s repository, in order, each run with sh from the root of a trial merge of the branch into origin''s default branch, a temporary worktree beside the main checkout, with the repository''s git-crypt key linked where it has one, removed when they end; a branch that does not merge cleanly, or a check that fails, is refused with its output (sdlc-manager#87).'
+    signature:
+      input: builtin.Message<sdlc-manager-merge-gate-types.ChecksInput>
+      emits:
+        - {signal: ChecksPassed, message: builtin.Message<sdlc-manager-merge-gate-types.ChecksPassed>}
+        - {signal: ChecksFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ChecksPassed, parse: json}
+      - {exit: 1, signal: ChecksFailed}
+      - {default: CommandError}
+    output:
+      description: The checks that passed and the trial merge's commit.
+    side_effects:
+      - {kind: child_process, target: a temporary worktree, state: read_only, description: 'Runs the checks in a trial merge it removes after; no branch, ref, or tracker changes.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: The trial worktree is removed when the checks end.}
+    errors:
+      - {signal: ChecksFailed, condition: 'the branch does not merge cleanly with the default branch, or a check exits non-zero', message_shape: 'the merge check <name> failed on <branch> merged with <base>, so nothing merged: <command> <its last lines>', state_after_failure: nothing merged; the trial worktree is removed}
+      - {signal: CommandError, condition: 'sh cannot start, or the trial directory cannot be made', message_shape: 'merge_code_checks: <error>', state_after_failure: nothing merged}
+
+  - name: merge_why
+    type: exec
+    binary: jq
+    args: [--null-input, --raw-output, '$ARGS.positional[0]', --args]
+    argv:
+      - {field: why, positional: true, source: $from(gate_facts).why}
+    visibility: internal
+    category: word
+    description: Why the gate refuses, as the run's report.
+    signature:
+      input: builtin.Message<sdlc-manager-merge-gate-types.WhyInput>
+      emits:
+        - {signal: Explained, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Explained}
+      - {default: CommandError}
+    output:
+      description: The reason.
+    side_effects:
+      - {kind: none, target: command_state, description: Prints what merge_facts found.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A print changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'merge_why: <error>', state_after_failure: nothing was written}
+
+  - name: merge_gate_report
+    type: exec
+    binary: jq
+    args:
+      - --null-input
+      - --compact-output
+      - |-
+        # One document on stdin, which merge_report_input composes, holds the
+        # earlier words' outputs; none is an argument, which the OS caps
+        # (GH-280).
+        input as {request: $req, closes: $closes, branch: $b, facts: $f, policy: $pol, caller: $caller}
+        | ($caller.mapped.login // "") as $me
+        | ($b.merged == "true") as $merged
+        | (if $merged then [] else $f.approved_by end) as $approvers
+        # A reference already closed is reported, not cited: the merge closes
+        # only what is open, and every cited reference reads as closed by it.
+        | ($req.cite + ([$closes.open[] | ", closes " + .] | join(""))) as $cite
+        | {
+            project: $req.branch_project, issue_project: $req.project, issue: $req.issue, cite: $req.cite,
+            branch: $b.branch, base: $b.base, upstream: $b.upstream, main: $b.main, ref: $b.ref, tip: $b.tip,
+            merged: $b.merged, commit: $b.commit,
+            audit_run: ($b.docs == "true" and ($merged | not)),
+            corpus_gate: (if $b.docs == "true" and ($merged | not) then "backlog check" else "" end),
+            audit_reason: $b.audit_reason,
+            checks: (if $f.run_checks == "true" then [$pol.merge_checks[].name] else [] end),
+            approved_by: $approvers,
+            closes: $req.closes, already_closed: $closes.closed,
+            message: ("Merge \($b.branch) (\($cite))\n\nMerged-by: \($me)" + ([$approvers[] | "\nApproved-by: " + .] | join(""))),
+            require_approval: ($pol.require_approval // "false"),
+            warnings: ($pol.warnings // []),
+            dry_run: ($req.dry_run == "true")
+          }
+    stdin_source: $from(report_input).$
+    stdin_max_bytes: 67108864
+    visibility: internal
+    category: word
+    description: 'The gates'' report: what merge-branch merges and with which message, citing the issue and each closes still open and carrying a Merged-by and an Approved-by trailer for each approval (srd013 R11.3), and what close-delivered closes.'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GateReported, message: builtin.Message<sdlc-manager-merge-gate-types.GateReport>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: GateReported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The branch, base, main checkout, tip, the merge that delivered it when merged, the corpus gate it ran, the approvals, the closes, the message, and the policy's warnings.
+    side_effects:
+      - {kind: none, target: command_state, description: Writes what the earlier words read into one report.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or an earlier word''s output is not JSON', message_shape: 'merge_gate_report: <error>', state_after_failure: nothing was written}

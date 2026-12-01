@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-labels-declarations-types
+types:
+  - name: LabelsInput
+    schema:
+      description: The request labels reads, its fields at the top level or under parameters.
+      properties:
+        control:
+          description: The checkout of the program's system repository holding control/; empty finds it in or beside the run's checkout, else the defaults apply.
+          type: string
+        ref:
+          description: The ref control/labels.yaml is read at; empty reads the working tree.
+          type: string
+        group:
+          description: A repository, owner/name, or an owner whose program repositories take the labels; empty is the group control/trackers.yaml records.
+          type: string
+        update:
+          description: Also rewrite the color and description of labels that differ.
+          type: boolean
+        parameters:
+          description: The same fields, when a runner wraps them.
+          type: object
+      type: object
+  - name: LabelsRequest
+    schema:
+      type: object
+      required: [group, control, ref, system, update]
+      properties:
+        group: {type: string}
+        control: {type: string}
+        ref: {type: string}
+        system: {type: string}
+        update: {description: "true or false, as text.", type: string}
+  - name: PlanInput
+    schema:
+      type: object
+      required: [update, control]
+      properties:
+        control_dir: {type: string}
+        ref: {type: string}
+        group: {type: string}
+        update: {type: string}
+        control: {description: "The control files as read_control read them.", type: string}
+  - name: LabelsPlan
+    schema:
+      description: What labels does to the group, as program.SyncLabels decided it.
+      type: object
+      required: [results, creates, updates, repositories]
+      properties:
+        results:
+          description: Each wanted label's action, created, updated, unchanged, or differs.
+          type: array
+          items: {type: object}
+        creates:
+          description: The labels to create, one per repository that lacks one.
+          type: array
+          items:
+            type: object
+            properties:
+              owner: {type: string}
+              repo: {type: string}
+              name: {type: string}
+              color: {description: "Six hex digits, without the hash.", type: string}
+              description: {type: string}
+        updates:
+          description: The labels to rewrite, one per repository that holds one.
+          type: array
+          items:
+            type: object
+            properties:
+              owner: {type: string}
+              repo: {type: string}
+              name: {type: string}
+              color: {type: string}
+              description: {type: string}
+        repositories: {type: array, items: {type: string}}
+  - name: ReportInput
+    schema:
+      type: object
+      required: [plan]
+      properties:
+        plan: {description: "The plan labels_plan made.", type: string}

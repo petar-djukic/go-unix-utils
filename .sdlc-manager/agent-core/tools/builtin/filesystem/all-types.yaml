@@ -1,0 +1,53 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of all.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-filesystem-all-types
+types:
+  - name: ListResourceOutput
+    schema:
+      items:
+        properties:
+          category:
+            type: string
+          extension:
+            type: string
+          name:
+            type: string
+          path:
+            type: string
+          size:
+            type: integer
+        type: object
+      type: array
+  - name: ReadResourceInput
+    schema:
+      properties:
+        path:
+          description: Resource-relative document path.
+          type: string
+        resource:
+          description: Configured resource name.
+          type: string
+      required:
+        - resource
+        - path
+      type: object
+  - name: ReadResourceOutput
+    schema:
+      properties:
+        content_type:
+          type: string
+        extension:
+          type: string
+        parsed:
+          # Undecided: the parsed document decides its own shape.
+          description: The document parsed by its extension; its fields are the document's.
+        path:
+          type: string
+        raw:
+          type: string
+        size:
+          type: integer
+      type: object

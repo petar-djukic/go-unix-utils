@@ -1,0 +1,99 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The critic's ref_check scan, ported (st013). The script writes no brace
+# parameter expansion, since agent-kernel expands each dollar-brace
+# reference in a declaration before the shell reads it: rg's arguments are
+# the positional parameters, set in turn. The reference directory is listed
+# from inside it with find and sed, as BSD and GNU find both run, where the
+# critic's find -printf runs on GNU find alone.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-audit-ref-scan
+imports:
+  - ref-scan-types.yaml
+tools:
+  - name: jurist_ref_scan
+    type: exec
+    binary: bash
+    args:
+      - -c
+      - |
+        set -eu
+        query=$1
+        path=$2
+        shift 2
+        include=
+        exclude=
+        ref_file=
+        ref_dir=
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --include) include=$2; shift 2 ;;
+            --exclude) exclude=$2; shift 2 ;;
+            --reference-file) ref_file=$2; shift 2 ;;
+            --reference-directory) ref_dir=$2; shift 2 ;;
+            *) printf 'unknown ref scan argument: %s\n' "$1" >&2; exit 2 ;;
+          esac
+        done
+        printf '@@TARGET@@\n'
+        set -- --json --line-number --no-ignore --hidden --text --threads 1 --sort path
+        [ -z "$include" ] || set -- "$@" --glob "$include"
+        [ -z "$exclude" ] || set -- "$@" --glob "$exclude"
+        set +e
+        rg "$@" -- "$query" "$path"
+        rc=$?
+        set -e
+        [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || exit "$rc"
+        printf '@@REFERENCE_FILE@@\n'
+        [ -z "$ref_file" ] || cat -- "$ref_file"
+        printf '@@REFERENCE_DIRECTORY@@\n'
+        if [ -n "$ref_dir" ]; then
+          (cd "$ref_dir" && find -P . -type f) | sed 's|^\./||' | LC_ALL=C sort
+        fi
+      - jurist-ref-scan
+    visibility: internal
+    signature:
+      input: builtin.Message<sdlc-manager-corpus-audit-ref-scan-types.JuristRefScanInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<sdlc-manager-corpus-audit-ref-scan-types.JuristRefScanOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.ExecResult>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Externally scan one ref_check target and its declared inventories.
+    category: boundary
+    output:
+      description: Marked rg JSON evidence plus file and directory inventory data.
+      mode: structured
+    output_cap: 2097152
+    side_effects:
+      - {kind: child_process, target: bash/rg/find, state: read_only}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: Scanning changes nothing.}
+    errors:
+      - signal: CommandError
+        condition: bash, rg, find, or cat cannot execute the declared scan.
+        state_after_failure: No validation state changes.
+    argv:
+      - field: exclude_glob
+        flag: --exclude
+        position: 4
+        source: $from(ref_check).body.exclude_glob
+      - field: include_glob
+        flag: --include
+        position: 3
+        source: $from(ref_check).body.include_glob
+      - field: path
+        position: 2
+        positional: true
+        source: $from(ref_check).body.path
+      - field: query
+        position: 1
+        positional: true
+        source: $from(ref_check).body.query
+      - field: reference_dir
+        flag: --reference-directory
+        position: 6
+        source: $from(ref_check).body.reference_dir
+      - field: reference_file
+        flag: --reference-file
+        position: 5
+        source: $from(ref_check).body.reference_file

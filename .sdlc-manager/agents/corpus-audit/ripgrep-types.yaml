@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of ripgrep.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-audit-ripgrep-types
+types:
+  - name: JuristRgInput
+    schema:
+      properties:
+        exclude_glob:
+          type: string
+        include_glob:
+          type: string
+        path:
+          type: string
+        query:
+          type: string
+      required:
+        - query
+        - path
+      type: object
+  - name: JuristRgOutput
+    schema:
+      properties:
+        exit_code:
+          type: integer
+        output:
+          type: string
+      required:
+        - output
+        - exit_code
+      type: object

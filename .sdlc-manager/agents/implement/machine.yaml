@@ -1,0 +1,254 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: implement
+purpose: |-
+  Work an issue or a story's issues from their worktree to the merge that
+  closes them. Use when asked to work, take, or pop an issue or story, or
+  to merge it.
+
+  Invoking this profile takes the work. The pop profile, run as a child of
+  the stock agent-kernel (st011 R1.5), decides whether it can be taken; the
+  model acts only in the Work state and closes nothing itself (design.md
+  D10, srd036). The run starts in the issue's worktree and ends once git
+  push publishes the branch; a word's refusal ends it in Refused with its
+  report.
+
+  Once the run ends in Done, finish with the merge profile, run from the
+  issue's worktree as its own top-level run with the same request (st035),
+  with no check or backlog-check run by hand first: merge's gate runs them
+  where they apply (GH-236). Where control/policy.yaml names this
+  repository under admission.merge_checks, the gate runs those checks on
+  the branch merged with the default branch, so build and run only the
+  tests the change touches, and do not rerun the suite or the audit by hand
+  before the merge (GH-248). Where it names none, run the repository's
+  tests before the merge, as before:
+
+      agent-kernel --profile .sdlc-manager/agents/merge/profile.yaml --core-root .sdlc-manager/agent-core --directory . --request request.json
+
+  It gates (under require_approval, only a tip another person approved),
+  merges, pushes, closes each issue, records the close into the story's
+  issues record (srd045 R4.4), and removes the worktree; its refusal is
+  its report. Run at top level it has its own command budget and no child's
+  time limit, so merge checks that run past ten minutes still merge.
+
+  At the pop and at the merge, the context-size hook reports a session
+  over 300k tokens, past which a fresh session costs less than its history
+  (GH-200). After the pop, the person then continues the issue in a fresh
+  session started in the worktree, from the issue. After the merge, the
+  issue's session ends, and the next issue starts in a fresh session from
+  that issue, its story and AGENTS.md (GH-225).
+
+  Mid-issue, when the hook reports the session past 400k tokens, the work
+  is handed off before the reset (GH-226): a comment on the issue, with the
+  comment word, says what was done and tried, what failed and why, what is
+  left against the requirements, the next step, and the branch, worktree,
+  and anything uncommitted. The person then continues in a fresh session
+  started in the worktree, which reads the issue's latest hand-off comment
+  first. A reset after a merge needs none: the merge closed the issue.
+configuration:
+  machine: plugin/agents/implement/machine.yaml
+  tools: plugin/agents/implement/tools.yaml
+  llm_configs: plugin/agents/implement/llm/*.yaml
+invariants:
+- The words decide admission, assignment, approval, and closing; the model never does
+- The model acts only in the Work state, through the declared tools
+- A word's refusal is terminal, with the word's report as the run's last output
+- Every tool result is fed back to the model before the next reasoning step
+- File edits trigger a re-read nudge to prevent stale context
+- The done tool hands control back to the machine, which pushes; the merge runs after, at top level
+lifecycle: |-
+  1. Idle → Origin → Request (Seed): merge_origin and merge_request read the
+     request as the merge reads it
+  2. Request → Pop (RequestRead): the pop profile takes the issue, reusing the
+     branch and the worktree the run started in
+  3. Pop → Work (ToolDone): the model builds the change in the worktree
+  4. Pop → Refused (ToolFailed): the pop refused; its report ends the run
+  5. Work ↔ Parse: the model loop — invoke_llm, parse_response, $tool dispatch
+  6. Parse → Push (TaskCompleted): the model called done; git push publishes
+     the branch
+  7. Push → Done (ToolDone): the branch is pushed; the merge profile runs
+     next as its own top-level run
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 100
+  max_consecutive_parse_errors: 5
+states:
+- name: Idle
+  meaning: Initial state before the issue is taken.
+- name: Origin
+  meaning: merge_origin reads the checkout's origin.
+- name: Request
+  meaning: merge_request reads the request.
+- name: Pop
+  meaning: |
+    Take the issue: the pop profile assigns only the caller and creates or
+    reuses the branch <iid>-<slug>, its pull request, and its worktree, the
+    one the run started in (srd013 R7). The pop, not the model, decides
+    whether the issue can be taken (srd036 R2.1, R4.1).
+- name: Work
+  meaning: |
+    Build the change in the worktree, and only there. The issue's Requirements
+    are the steps and its Acceptance Criteria what must hold; a question they
+    ask is part of the work (srd036 R4.1). Commit each issue separately, its
+    message holding its Requirements and Acceptance Criteria and ending
+    Closes <project#iid>. This is the only state where the model acts
+    (design.md D10): it reads, writes, edits, stages, and commits through the
+    declared tools, and calls done when the work satisfies the criteria.
+- name: Parse
+  meaning: |
+    The model's response is parsed into one tool call. A parse failure is
+    reported back to the model; the done call hands control back to the
+    machine.
+- name: Push
+  meaning: |
+    Publish the branch: git push -u origin HEAD. Under require_approval a
+    reviewer, not the author, reads the pushed tip against the Acceptance
+    Criteria and approves its pull request with the approve skill (srd036
+    R3.1); the merge refuses an unapproved or outdated approval.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The branch is pushed; the merge, run next as its own top-level
+    run, gates, merges, closes, records, and cleans up (srd036 R3, st035).
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. A word refused a step — a request that is not well formed, the
+    pop of an inadmissible issue — and its report is the run's last output
+    (srd036 R2.1, R4.2).
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the word's refusals.
+- name: BudgetExceeded
+  run_status: budget_exceeded
+  meaning: Terminal. The iteration or parse-error budget was exhausted.
+terminal_states:
+- Done
+- Refused
+- Failed
+- BudgetExceeded
+signals:
+- name: Seed
+  trigger: Loop initialization.
+- name: LLMResponded
+  trigger: The model returned a response (invoke_llm completed).
+- name: ToolDone
+  trigger: A tool executed successfully.
+- name: ToolFailed
+  trigger: A tool executed but reported failure — for the words, a refusal.
+- name: OriginRead
+  trigger: git read the checkout's origin.
+- name: NoOrigin
+  trigger: The run is in no checkout with an origin.
+- name: RequestRead
+  trigger: The request is well formed.
+- name: RequestRefused
+  trigger: The request is not.
+- name: ArgumentsRejected
+  trigger: A tool refused its call's arguments before running; the rejection goes back to the model to fix the call.
+- name: ParseFailed
+  trigger: The model response could not be parsed as a valid tool call.
+- name: TaskCompleted
+  trigger: The model called the done tool, declaring the work finished.
+- name: EditDone
+  trigger: A file edit tool completed — triggers a re-read nudge.
+- name: CommandError
+  trigger: Infrastructure-level error (not a tool failure).
+- name: BudgetExhausted
+  trigger: Iteration or parse-error budget limit reached.
+transitions:
+- state: Idle
+  signal: Seed
+  next: Origin
+  action: merge_origin
+  label: origin
+- state: Origin
+  signal: OriginRead
+  next: Request
+  action: merge_request
+  label: request
+- state: Origin
+  signal: NoOrigin
+  next: Request
+  action: merge_request
+  label: request
+- state: Origin
+  signal: CommandError
+  next: Failed
+- state: Request
+  signal: RequestRead
+  next: Pop
+  action: issue_pop
+  label: popped
+  summary: true
+- state: Request
+  signal: RequestRefused
+  next: Refused
+- state: Request
+  signal: CommandError
+  next: Failed
+- state: Pop
+  signal: ToolDone
+  next: Work
+  action: invoke_llm
+- state: Pop
+  signal: ToolFailed
+  next: Refused
+- state: Work
+  signal: LLMResponded
+  next: Parse
+  action: parse_response
+- state: Parse
+  signal: ToolDone
+  next: Work
+  action: $tool
+- state: Work
+  signal: ArgumentsRejected
+  next: Work
+  action: invoke_llm
+- state: Parse
+  signal: ParseFailed
+  next: Work
+  action: report_parse_error
+- state: Parse
+  signal: TaskCompleted
+  next: Push
+  action: git_push
+- state: Work
+  signal: ToolDone
+  next: Work
+  action: invoke_llm
+- state: Work
+  signal: ToolFailed
+  next: Work
+  action: invoke_llm
+- state: Work
+  signal: EditDone
+  next: Work
+  action: nudge_reread
+- state: Push
+  signal: ToolDone
+  next: Done
+- state: Push
+  signal: ToolFailed
+  next: Failed
+- state: Work
+  signal: BudgetExhausted
+  next: BudgetExceeded
+- state: Pop
+  signal: CommandError
+  next: Failed
+- state: Work
+  signal: CommandError
+  next: Failed
+- state: Parse
+  signal: CommandError
+  next: Failed
+- state: Push
+  signal: CommandError
+  next: Failed

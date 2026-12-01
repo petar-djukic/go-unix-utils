@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of format-issue.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-format-issue-types
+types:
+  - name: FormatIssueOutput
+    schema:
+      properties:
+        body_file:
+          type: string
+        content:
+          type: string
+        deps:
+          type: string
+        directory:
+          type: string
+        path:
+          type: string
+        title:
+          type: string
+      required:
+        - title
+        - path
+        - body_file
+        - content
+        - directory
+        - deps
+      type: object

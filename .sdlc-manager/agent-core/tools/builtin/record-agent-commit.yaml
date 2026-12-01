@@ -1,0 +1,36 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: tool-declaration
+schema_version: 1
+unit: builtin-record-agent-commit
+imports:
+  - record-agent-commit-types.yaml
+tools:
+  - name: record_agent_commit
+    type: builtin
+    init: record_agent_commit
+    visibility: internal
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: AgentCommitRecorded, message: builtin.Message<builtin-record-agent-commit-types.RecordAgentCommitOutput>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Record a configured rev_parse result in the current point context.
+    category: stateful_internal
+    side_effects:
+      - kind: state_mutation
+        target: point_context
+        state: agent_commit_recorded
+        description: Stores commit provenance from the configured rev_parse exec word.
+    undo:
+      strategy: point_context_restore
+      description: Restore PointContext from the persisted pre-command receipt.
+      payload: point_context_snapshot
+      captures: [point_context]
+    errors:
+      - signal: CommandError
+        condition: point state is unavailable
+        message_shape: 'record_agent_commit: <error>'
+        state_after_failure: previous point context is preserved
+    output:
+      description: Normalized commit provenance value.

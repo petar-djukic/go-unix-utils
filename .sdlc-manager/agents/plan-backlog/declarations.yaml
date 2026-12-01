@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The plan-backlog machine's words (st015, sdlc-manager#69): the planning
+# request and the corpus (plan.yaml), the control files (control.yaml), the
+# backlog's facts and report (plan-backlog.yaml), the push's write table
+# (plan-push.yaml), and the GitHub rest unit's issue and comment writes. No
+# word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-plan-backlog-declarations
+imports:
+  - ../../units/plan.yaml
+  - ../../units/plan-backlog.yaml
+  - ../../units/plan-push.yaml
+  - ../../units/control.yaml
+  - ../../units/github-words.yaml
+tools: []

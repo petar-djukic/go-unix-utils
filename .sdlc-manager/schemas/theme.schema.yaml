@@ -1,0 +1,35 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# A theme as YAML (st006): the fields and context items tpm's
+# docs/constitutions/design.md lists for the level, in its order. A
+# document's keys, and its context's, follow the order of properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Theme
+description: A strategic goal area for months to years, owned by the technical program manager; initiatives name it as their parent.
+type: object
+required: [id, title, status, context, problem, goals, requirements, non_goals, acceptance_criteria]
+properties:
+  id:
+    type: string
+    pattern: '^th[0-9]{3}-[a-z0-9-]+$'
+  title: {$ref: common.schema.yaml#/$defs/name}
+  status: {$ref: common.schema.yaml#/$defs/hierarchy_status}
+  authors: {$ref: common.schema.yaml#/$defs/authors}
+  reviewer: {$ref: common.schema.yaml#/$defs/name}
+  context:
+    type: object
+    required: [owner, horizon]
+    properties:
+      owner: {$ref: common.schema.yaml#/$defs/name}
+      horizon: {$ref: common.schema.yaml#/$defs/horizon}
+      relates_to: {$ref: common.schema.yaml#/$defs/references}
+      architecture: {$ref: common.schema.yaml#/$defs/references}
+    additionalProperties: false
+  problem: {$ref: common.schema.yaml#/$defs/text}
+  goals: {$ref: common.schema.yaml#/$defs/goals}
+  requirements: {$ref: common.schema.yaml#/$defs/requirements}
+  non_goals: {$ref: common.schema.yaml#/$defs/non_goals}
+  acceptance_criteria: {$ref: common.schema.yaml#/$defs/evidenced_criteria}
+  issues: {$ref: common.schema.yaml#/$defs/issues}
+additionalProperties: false

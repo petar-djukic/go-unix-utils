@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the close-released machine: no model anywhere (st013).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - release_plan
+  - remote_tag
+  - published_release
+  - release_check
+  - release_link
+  - github_get_issue
+  - still_open
+  - already_closed
+  - github_create_comment
+  - github_close_issue
+  - closed_released

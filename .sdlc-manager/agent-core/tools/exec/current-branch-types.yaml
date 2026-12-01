@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of current-branch.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-current-branch-types
+types:
+  - name: CurrentBranchOutput
+    schema:
+      properties:
+        branch:
+          type: string
+      required:
+        - branch
+      type: object

@@ -1,0 +1,386 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The merge machine's words (GH-201, srd013 R5.7; st011): the gates and
+# merge-branch, whose tools are plugin/units' merge-gate.yaml and
+# merge-branch.yaml, then close-delivered (st008), backlog-record (st010),
+# and clean-up (st009), each the ported profile run by agent-kernel as this
+# run's child, and the report. The commit and the closes flow from
+# merge-branch's report, labelled deliver, into the children's seeds, so
+# nothing is retyped between steps. No word here names an sdlc-manager
+# binary; a grandchild, as close-delivered runs close, finds agent-kernel on
+# PATH.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-merge-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/github-words.yaml
+  - ../../units/control.yaml
+  - ../../units/merge-gate.yaml
+  - ../../units/merge-branch.yaml
+tools:
+  - name: merge_dry_run
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the run only gates, as issue merge --dry-run did; a dry run writes nothing and its report is the gates'.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: DryRunAsked, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NotDryRun, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(request).dry_run, op: eq, right: "true", operand_type: string, satisfied: DryRunAsked, unsatisfied: NotDryRun}
+
+  - name: close_delivered
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run close-delivered on the merge commit merge-branch reported, closing the issue and each closes and reporting complete each closed Sprint Goal (srd013 R5.7, srd038 R2.2).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: close-delivered's report.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the close-delivered machine, which comments on each issue and closes it.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: A re-run changes nothing; a closed issue stays closed on its commit.}
+    errors:
+      - {signal: ToolFailed, condition: a close does not land, message_shape: '<close-delivered''s report>', state_after_failure: the merge stands; a re-run of close-delivered with the same commit finishes the delivery}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the merge stands}
+    config:
+      profile: ../close-delivered/profile.yaml
+      seed:
+        parameters:
+          project: $from(deliver).issue_project
+          issue: $from(deliver).issue
+          commit: $from(deliver).commit
+          closes: $from(deliver).closes
+
+  - name: merge_partial
+    type: exec
+    binary: jq
+    args:
+      - --null-input
+      - --raw-output
+      - |-
+        ($ARGS.positional[0] | fromjson) as $d
+        | ($ARGS.positional[1] // "" | gsub("^\\s+|\\s+$"; "")) as $raw
+        # GitHub's own reason when the child's output is its response, else
+        # the output in full: close-delivered names each target that did not
+        # close and the close word's reason (GH-272).
+        | ((try ($raw | fromjson | [.body.message?, (.body.errors[]?.message?)] | map(select(type == "string" and . != "")) | join(": ")) catch "")
+           | if . == "" then $raw else . end) as $why
+        | "merged \($d.branch) into \($d.base) on \($d.commit), but not everything it closes closed"
+          + (if $why == "" then "" else ": " + $why end)
+          + "\nre-run close-delivered with project \($d.issue_project), issue \($d.issue), and commit \($d.commit) to finish the delivery"
+      - --args
+    dir: /
+    argv:
+      - {field: deliver_json, positional: true, position: 1, source: $from(deliver).$}
+      - {field: closed_text, positional: true, position: 2, source: $from(closed).$, optional: true, default: " "}
+    visibility: internal
+    category: word
+    description: What merged and what a re-run of close-delivered finishes, for a delivery whose closes did not all land.
+    signature:
+      input: builtin.Message<sdlc-manager-merge-declarations-types.PartialInput>
+      emits:
+        - {signal: Explained, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Explained}
+      - {default: CommandError}
+    output:
+      description: The merge commit and the re-run that finishes the delivery.
+    side_effects:
+      - {kind: none, target: command_state, description: Says what the earlier words did.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'merge_partial: <error>', state_after_failure: the merge stands}
+
+  - name: backlog_record
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run backlog-record with push and the control, ref, and system the gates read, writing the close into the story's issues record — who worked on each issue and when it opened and closed — on the default branch of the scrum repository's main checkout, and pushing it (srd045 R4.4; GH-176).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: backlog-record's report — each story swept, the refs its record holds, and the commit that recorded it.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-record machine, which commits the recorded story documents and pushes them.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The record is regenerated on every run.}
+    errors:
+      - {signal: ToolFailed, condition: 'the record cannot find the scrum repository''s checkout or read GitHub', message_shape: '<backlog-record''s report>', state_after_failure: 'the stories are as they were; the run still finishes, and reconcile files the drift (srd036 R3.4)'}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the stories are as they were; the run still finishes}
+    config:
+      profile: ../backlog-record/profile.yaml
+      seed:
+        parameters:
+          push: "true"
+          control: $from(control).control
+          ref: $from(control).ref
+          system: $from(control).system
+
+  - name: merge_clean_up_wanted
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the run removes what pop opened once delivered; a skill that runs words in the worktree after its merge turns it off and runs clean-up last (GH-2796).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: CleanUp, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: KeepWorktree, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config: {left: $from(request).clean_up, op: eq, right: "true", operand_type: string, satisfied: CleanUp, unsatisfied: KeepWorktree}
+
+  - name: clean_up
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run clean-up on the merged branch, removing the issue's worktree, its branch in the main checkout, and the branch on origin, keeping a worktree with changes and an unmerged branch, each with its reason (GH-2796).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: clean-up's report — the worktree, the branch, and origin's branch, each removed, kept with its reason, or none.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the clean-up machine, which removes the worktree and deletes the merged branch here and on origin.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The branch is merged into the default branch; pop opens a new worktree when one is needed.}
+    errors:
+      - {signal: ToolFailed, condition: 'clean-up cannot read the repository the worktree belongs to', message_shape: '<clean-up''s reason>', state_after_failure: the delivery stands; the worktree and branches are as they were}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the delivery stands}
+    config:
+      profile: ../clean-up/profile.yaml
+      seed:
+        parameters:
+          branch: $from(deliver).branch
+
+  - name: merge_skills_back
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        # When the merge changed .sdlc-manager, the issue's worktree holds the
+        # skills its upgrade installed: copy them, the files install's block
+        # in the clone's shared exclude lists, into the main checkout the
+        # merge moved to the merged commit, where they differ, so the check
+        # there reads no drift and pop copies current skills (GH-158). git
+        # ignores them; nothing tracked is written, and nothing through a
+        # symlink: a path in the main checkout that is a symlink, lies under
+        # one, or that git tracks is kept and named (GH-311). The
+        # .claude/settings.json is never copied: the worktree's sdlc-manager
+        # hook entries are merged into the main checkout's, every other key
+        # and hook kept, as install merges them (GH-224). A skill the upgrade
+        # removed, stamped by an install, unedited, and no longer in the block
+        # or the worktree, is removed from the main checkout too, so it is not
+        # left there untracked (GH-174); one a person edited, or one no
+        # install wrote, is kept and named.
+        set -eu
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        # The branch facts come on stdin, not as an argument the OS caps; they
+        # say whether .sdlc-manager changed rather than list the paths, which
+        # grow with the branch (GH-280).
+        cat > "$work/branch.json"
+        main=$(jq -r '.main // ""' "$work/branch.json")
+        touched=$(jq -r 'if .sdlc_manager_changed == "true" then 1 else 0 end' "$work/branch.json")
+        here=$(git rev-parse --show-toplevel)
+        sum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+        # stamp FILE: "ours edited", as install reads an install's stamp.
+        stamp() {
+          n=$(grep -n -m1 -E '^<!-- (skill|tpm) install version=[^ ]+ sha256=[0-9a-f]{64} -->$' "$1" | cut -d: -f1)
+          if [ -z "$n" ]; then echo "false false"; return; fi
+          recorded=$(sed -n "$n"p "$1" | sed -E 's/^.* sha256=([0-9a-f]{64}) -->$/\1/')
+          actual=$(sed "$n"d "$1" | sum | cut -d' ' -f1)
+          if [ "$recorded" = "$actual" ]; then echo "true false"; else echo "true true"; fi
+        }
+        : > "$work/copied"
+        : > "$work/removed"
+        : > "$work/kept"
+        : > "$work/files"
+        if [ -n "$main" ] && [ "$main" != "$here" ] && [ "$touched" -gt 0 ]; then
+          exclude=$(git -C "$here" rev-parse --path-format=absolute --git-path info/exclude)
+          if [ -f "$exclude" ]; then
+            sed -n -e '/^# skill install: /,/^# end skill install$/p' "$exclude" | grep '^/' > "$work/files" || true
+            root=$(cd "$main" && pwd -P)
+            while IFS= read -r file; do
+              [ -f "$here$file" ] || continue
+              if [ -L "$main$file" ]; then
+                jq -cn --arg p "$file" --arg to "$(readlink "$main$file")" '{path: $p, reason: ("a symlink to " + $to + "; nothing is written through it")}' >> "$work/kept"
+                continue
+              fi
+              # The nearest directory on the path that exists must be the path
+              # itself, not one a symlink puts elsewhere.
+              rel=${file#/} dir=$(dirname "$rel")
+              while [ "$dir" != . ] && [ ! -e "$main/$dir" ]; do dir=$(dirname "$dir"); done
+              if [ "$dir" != . ] && { [ ! -d "$main/$dir" ] || [ "$(cd "$main/$dir" && pwd -P)" != "$root/$dir" ]; }; then
+                jq -cn --arg p "$file" --arg d "/$dir" '{path: $p, reason: ($d + " is a symlink or no directory; nothing is written through it")}' >> "$work/kept"
+                continue
+              fi
+              if git -C "$main" ls-files --error-unmatch -- "$rel" > /dev/null 2>&1; then
+                jq -cn --arg p "$file" '{path: $p, reason: "tracked by git; nothing tracked is written"}' >> "$work/kept"
+                continue
+              fi
+              if [ "$file" = /.claude/settings.json ]; then
+                if [ -f "$main$file" ] && ! jq -e . "$main$file" > /dev/null 2>&1; then
+                  jq -cn --arg p "$file" '{path: $p, reason: "not JSON; kept"}' >> "$work/kept"
+                  continue
+                fi
+                if [ -f "$main$file" ]; then jq -c . "$main$file" > "$work/have.json"; else echo null > "$work/have.json"; fi
+                jq -e . "$here$file" > "$work/want.json" 2> /dev/null || continue
+                jq -n --indent 2 --slurpfile have "$work/have.json" --slurpfile want "$work/want.json" '
+                  def ours: (.command // "") | tostring | contains(".claude/hooks/sdlc-manager-");
+                  def only(f): with_entries(.value |= [.[] | .hooks |= [(. // [])[] | select(ours | f)] | select((.hooks | length) > 0)]);
+                  ($have[0] // {}) as $h
+                  | ((($want[0] // {}).hooks // {}) | only(.)) as $w
+                  | (reduce ($w | to_entries[]) as $e (($h.hooks // {}) | only(not); .[$e.key] = ((.[$e.key] // []) + $e.value))
+                     | with_entries(select((.value | length) > 0))) as $hooks
+                  | if ($hooks | length) > 0 then $h + {hooks: $hooks} else $h | del(.hooks) end' > "$work/settings.json"
+                if [ -f "$main$file" ] && [ "$(jq -cS . "$work/settings.json")" = "$(jq -cS . "$main$file")" ]; then continue; fi
+                src=$work/settings.json
+              else
+                cmp -s "$here$file" "$main$file" && continue
+                src=$here$file
+              fi
+              mkdir -p "$(dirname "$main$file")"
+              # A rename replaces the path itself; it never follows a link.
+              cp "$src" "$main$file.sdlc-manager-$$"
+              mv -f "$main$file.sdlc-manager-$$" "$main$file"
+              printf '%s\n' "$file" >> "$work/copied"
+            done < "$work/files"
+          fi
+          for dir in .claude/skills .cursor/skills .github/skills; do
+            for f in "$main/$dir"/*/SKILL.md; do
+              [ -f "$f" ] || continue
+              rel=/$dir/$(basename "$(dirname "$f")")/SKILL.md
+              if grep -qxF "$rel" "$work/files" || [ -f "$here$rel" ]; then continue; fi
+              set -- $(stamp "$f")
+              if [ "$1" != true ]; then
+                jq -cn --arg p "$rel" '{path: $p, reason: "no install wrote it; kept"}' >> "$work/kept"
+              elif [ "$2" = true ]; then
+                jq -cn --arg p "$rel" '{path: $p, reason: "no longer shipped but edited since an install wrote it; remove it by hand"}' >> "$work/kept"
+              else
+                rm "$f"
+                rmdir "$(dirname "$f")" 2> /dev/null || true
+                printf '%s\n' "$rel" >> "$work/removed"
+              fi
+            done
+          done
+        fi
+        jq -nc --arg main "$main" --argjson touched "$touched" --rawfile copied "$work/copied" --rawfile removed "$work/removed" --slurpfile kept "$work/kept" \
+          '{checkout: $main, sdlc_manager_changed: ($touched > 0), refreshed: ($copied | split("\n") | map(select(. != ""))),
+            removed: ($removed | split("\n") | map(select(. != ""))), kept: $kept}'
+      - merge_skills_back
+    stdin_source: $from(branch).$
+    visibility: internal
+    category: word
+    description: When the merge changed .sdlc-manager, copy the issue's worktree's installed skills into the main checkout the merge moved, where they differ, merge its sdlc-manager hook entries into the main checkout's .claude/settings.json keeping every other key, keep and name any path there that is a symlink, lies under one, or that git tracks, and remove the stamped, unedited skills the upgrade dropped, so its check reads no drift and its status stays clean (GH-158, GH-174, GH-311).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: SkillsRefreshed, message: builtin.Message<builtin.Object>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SkillsRefreshed, parse: json}
+      - {default: CommandError}
+    output:
+      description: The main checkout, whether the merge changed .sdlc-manager, the skill files copied there, the ones removed, and the ones kept with why.
+    side_effects:
+      - {kind: filesystem_write, target: main_checkout, description: 'Copies the installed skill files git ignores, merges the hook entries into an untracked .claude/settings.json, and removes the dropped ones an install wrote; nothing tracked, and nothing through a symlink, is written.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'The files are untracked copies; a re-run copies only what differs.'}
+    errors:
+      - {signal: CommandError, condition: 'sh, git, or jq cannot start, or a file cannot be copied', message_shape: 'merge_skills_back: <error>', state_after_failure: the delivery stands; the main checkout keeps the skills it had}
+
+  - name: merge_kept
+    type: exec
+    binary: jq
+    args: [--null-input, --compact-output, '{kept: "clean_up is false: the worktree and the branch stay for the skill that runs words in them after the merge, which runs clean-up last"}']
+    visibility: internal
+    category: word
+    description: Say the worktree and the branch are kept, for a run whose request turns clean-up off.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Kept, message: builtin.Message<builtin.Object>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Kept, parse: json}
+      - {default: CommandError}
+    output:
+      description: Why nothing was cleaned up.
+    side_effects:
+      - {kind: none, target: command_state, description: Prints a note.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A print changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'merge_kept: <error>', state_after_failure: the delivery stands}
+
+  - name: merge_report
+    type: exec
+    binary: jq
+    args:
+      - --null-input
+      - --compact-output
+      - |-
+        def doc: gsub("^\\s+|\\s+$"; "") | if . == "" then null else (try fromjson catch .) end;
+        ($ARGS.positional[0] | fromjson) as $d
+        # close-delivered ended in Done, so the issue and each closes still
+        # open are closed on the commit; the rest another merge closed first.
+        | {
+            project: $d.project, issue_project: $d.issue_project, issue: $d.issue,
+            branch: $d.branch, commit: $d.commit, merged: $d.merged, approved_by: $d.approved_by,
+            closed: (["\($d.issue_project)#\($d.issue)"] + [$d.closes[] | select(. as $c | $d.already_closed | index($c) | not)]),
+            already_closed: $d.already_closed,
+            record: ($ARGS.positional[1] // "" | doc),
+            cleanup: ($ARGS.positional[2] // "" | doc)
+          }
+      - --args
+    # The run's directory is the worktree clean-up may have removed.
+    dir: /
+    argv:
+      - {field: deliver_json, positional: true, position: 1, source: $from(deliver).$}
+      - {field: recorded_text, positional: true, position: 2, source: $from(recorded).$}
+      - {field: cleaned_text, positional: true, position: 3, source: $from(cleaned).$}
+    visibility: internal
+    category: word
+    description: 'The delivery''s report: the merge commit, whether this run made it, the approvals it carries, what close-delivered closed, what backlog-record recorded, and what clean-up removed or kept.'
+    signature:
+      input: builtin.Message<sdlc-manager-merge-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<builtin.Object>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: project, issue_project, issue, branch, commit, merged, approved_by, closed, already_closed, record, and cleanup.
+    side_effects:
+      - {kind: none, target: command_state, description: Reports what the earlier words did.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or merge-branch''s report is not JSON', message_shape: 'merge_report: <error>', state_after_failure: the delivery stands}

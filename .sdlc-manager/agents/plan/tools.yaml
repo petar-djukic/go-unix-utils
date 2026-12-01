@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the plan workflow. The words and file words are
+# model-invoked in the Plan state via $tool dispatch (design.md D10, D14);
+# each word runs its ported profile as a child (st015 R1.5).
+kind: tool-selection
+schema_version: 1
+tools:
+  # words -- model-invoked
+  - plan_candidates
+  - plan_write
+  - plan_backlog
+
+  # The push -- model-invoked once the road map is committed; the merge, the
+  # release, plan-push, and the clean-up run after the run, at top level
+  # (st035)
+  - git_push
+
+  # File words
+  - read
+  - write
+  - edit
+  - find
+  - list_files
+
+  # Commit words -- model-invoked where the skill commits
+  - stage_all
+  - commit
+
+  # Model loop -- direct transition actions
+  - invoke_llm
+  - parse_response
+  - report_parse_error
+  - reset_history
+  - nudge_reread
+
+  # Completion -- emits TaskCompleted via parse_response
+  - done

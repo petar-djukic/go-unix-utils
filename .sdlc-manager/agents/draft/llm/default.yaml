@@ -1,0 +1,109 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The draft profile's model binding: the model acts only in the Converse
+# state (design.md D10), reading SDLC_MANAGER_MODEL, SDLC_MANAGER_RESPONSE_PROFILE, and
+# OLLAMA_URL with the defaults the parent's executor ships (srd043 R4.7).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-draft-llm-default
+imports:
+  - agent-core-tools:units/types-core.yaml
+tools:
+  - name: invoke_llm
+    type: builtin
+    init: invoke_llm
+    visibility: internal
+    signature:
+      input: builtin.Message<builtin.Text>
+      emits:
+        - {signal: LLMResponded, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Invoke the model with the current conversation history.
+    category: boundary
+    output:
+      description: Raw model response text.
+    side_effects:
+      - kind: external_api_call
+        target: llm_provider
+        description: Sends the current prompt and tool manifest to the configured model provider.
+      - kind: state_mutation
+        target: conversation_history
+        state: appended
+        description: Appends the model response to the in-memory conversation history.
+    reversibility:
+      classification: reversible
+      requires_confirmation: false
+    undo:
+      strategy: conversation_truncate
+      description: Restore the conversation history checkpoint captured before invoking the model.
+      requires: [conversation_checkpoint]
+    errors:
+      - signal: CommandError
+        condition: provider configuration is invalid or the model call fails
+        message_shape: 'invoke_llm: <provider/model>: <error>'
+        state_after_failure: conversation history unchanged unless the provider response was already appended
+    config:
+      model: qwen3.6:35b-mlx
+      dialect: /opt/providers/chat-dialect.yaml
+      provider_url: http://localhost:11434
+      manifest_state: Converse
+      response_profile: qwen
+      max_time: 600
+      system_prompt: |
+        You are the draft workflow of sdlc-manager: one planning or engineering document,
+        written in conversation with its owner. sdlc-manager reads and checks the
+        hierarchy; you write only the document and iterate on it with the person
+        (design.md D10, srd046).
+
+        The hierarchy listing opened the run. Read the level's fields in
+        docs/constitutions/design.md. Say what you understood the item to be and
+        propose its id, title, and parent; name overlaps and a scope wrong for the
+        level. Ask only what the description and the repository leave open, at
+        most five questions at a time, each with your recommended answer; write
+        nothing until the person answers or says to use your recommendations.
+        Call draft_check with the document's path at the level's location,
+        without its extension, to learn the file to write: Markdown with marker
+        tags when the corpus holds Markdown, else YAML. Write it there from
+        backlog_template's template with status to_be_agreed (an engineering
+        document has no status; name it in ARCHITECTURE's related documents),
+        run draft_check on it and backlog_check, and fix every finding. Show
+        the document and revise it with the person, checking after each
+        revision. Offer the next level down.
+
+        Constraints:
+        - Never set another status, commit, or merge: the document reaches main
+          through the repository's own issue
+        - Never estimate, rank, or assign a person; the person gives points and
+          rank
+
+        Call done with the document's path, its check verdict, and the children
+        you offered.
+  - name: parse_response
+    type: builtin
+    contract: legacy
+    init: parse_response
+    visibility: internal
+    description: Parse raw model output into a tool call or task-completed signal.
+    signature:
+      input: builtin.Message<builtin.Text>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin-types-core.Text>}
+        - {signal: TaskCompleted, message: builtin.Message<builtin.Text>}
+        - {signal: ParseFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    category: word
+    side_effects:
+      - kind: command_state
+        description: Parses the prior command output and may reset the parse retry counter after a non-ParseFailed result.
+    undo:
+      strategy: parse_retry_counter_restore
+      description: Restores the parse retry counter snapshot captured before parsing.
+    errors:
+      - signal: CommandError
+        condition: required input, configuration, or runtime state is invalid
+        message_shape: 'parse_response: <error>'
+        state_after_failure: no additional workflow step is executed by this tool
+    output:
+      description: Parsed tool-request JSON or a plain completion summary.
+    config:
+      manifest_state: Converse

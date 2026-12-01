@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of rerank-words.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-rerank-words-types
+types:
+  - name: RerankInput
+    schema:
+      properties:
+        documents:
+          type: array
+        query:
+          type: string
+      type: object

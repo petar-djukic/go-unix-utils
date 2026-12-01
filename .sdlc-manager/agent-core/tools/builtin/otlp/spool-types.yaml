@@ -1,0 +1,66 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of spool.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-otlp-spool-types
+types:
+  - name: RelaySpansOutput
+    schema:
+      properties:
+        endpoint:
+          type: string
+        span_count:
+          type: integer
+      required:
+        - endpoint
+        - span_count
+      type: object
+  - name: RelayMetricsOutput
+    schema:
+      properties:
+        endpoint:
+          type: string
+        data_point_count:
+          type: integer
+      required:
+        - endpoint
+        - data_point_count
+      type: object
+  - name: SpoolMetricsOutput
+    schema:
+      properties:
+        batch:
+          type: object
+        bytes_written:
+          type: integer
+        data_point_count:
+          type: integer
+        metric_count:
+          type: integer
+        path:
+          type: string
+      required:
+        - path
+        - metric_count
+        - data_point_count
+        - bytes_written
+        - batch
+      type: object
+  - name: SpoolSpansOutput
+    schema:
+      properties:
+        batch:
+          type: object
+        bytes_written:
+          type: integer
+        path:
+          type: string
+        span_count:
+          type: integer
+      required:
+        - path
+        - span_count
+        - bytes_written
+        - batch
+      type: object

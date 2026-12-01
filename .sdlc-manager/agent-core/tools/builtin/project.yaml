@@ -1,0 +1,34 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: tool-declaration
+schema_version: 1
+unit: builtin-project
+imports:
+  - ../units/types-collections.yaml
+  - ../units/types-core.yaml
+tools:
+  - name: project
+    type: builtin
+    init: project
+    category: word
+    visibility: internal
+    description: Extract one configured field from each member of an ordered array.
+    signature:
+      input: builtin.Message<builtin-types-core.NoParameters>
+      emits:
+        - {signal: Projected, message: builtin.Message<builtin-types-collections.Projection>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Ordered projected values and their count.
+    errors:
+      - signal: CommandError
+        condition: The selector does not resolve to an array or an item path cannot be read.
+        message_shape: 'project: <error>'
+        state_after_failure: No successful projected output is published.
+    relationships:
+      before: [select_subset, render_each, machine-selected successor]
+      after: [structured-row-producing predecessor]
+    config:
+      items: $from(rows).body.items
+      field: id
+      signal: Projected

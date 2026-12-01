@@ -1,0 +1,55 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of lint-filed.yaml's tools (GH-39).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-lint-filed-types
+types:
+  - name: TargetsInput
+    schema:
+      type: object
+      required: [filed]
+      properties:
+        filed:
+          description: The filing step's output, as it reported what it filed.
+          type: string
+        context:
+          description: 'The control checkout, ref, and system the run read, or the run''s request naming them.'
+          type: string
+        program:
+          description: The program's facts, naming the system repository.
+          type: string
+  - name: RegistrationInput
+    schema:
+      type: object
+      required: [registration]
+      properties:
+        registration:
+          description: registration_file's output, whether it filed the registration and the issue.
+          type: string
+  - name: LintTargets
+    schema:
+      description: Each issue the run filed, as the issue-lint child's request names it, and where its verdict goes in the filing step's report.
+      type: object
+      required: [filed, report]
+      properties:
+        report: {description: "The filing step's output, which lint_report adds the verdicts to."}
+        filed:
+          type: array
+          items:
+            type: object
+            required: [project, issue, control, ref, system, path]
+            properties:
+              project: {type: string}
+              issue: {type: string, description: "The issue's number, a string, as issue-lint's request reads it."}
+              control: {type: string, description: The control checkout; empty finds it in or beside the run's checkout.}
+              ref: {type: string}
+              system: {type: string}
+              path: {type: array, description: "The jq path in the filing step's report of the entry the verdict goes on."}
+  - name: ReportInput
+    schema:
+      type: object
+      required: [targets, linted]
+      properties:
+        targets: {type: string, description: "The lint targets."}
+        linted: {type: string, description: "The for_each join of the issue-lint children, one item per target in order."}

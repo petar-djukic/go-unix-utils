@@ -1,0 +1,160 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# plan backlog as declarations (st015 R1.2; srd031 R6.6; srd034 R3.5;
+# srd006 R8.2): the chosen stories read with yq from the team's checkout, the
+# team's Sprint Goal and its comments read from GitHub with gh, and the
+# Sprint Backlog section and the planned event computed with jq as writes the
+# machine applies through st008's GitHub rest unit. They replace
+# internal/plan's PushBacklog.
+#
+# A machine labels backlog_facts's step backlog; it reads the steps
+# labelled request (plan_request) and corpus (plan_corpus), and
+# backlog_report the join applied.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-plan-backlog
+imports:
+  - plan-types.yaml
+tools:
+  - name: backlog_facts
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        printf '%s' "$1" > "$work/request.json"
+        cat > "$work/corpus.json"
+        project=$(jq -r '.project' "$work/request.json")
+        jq -e '.project != "" and .release != "" and .stories != ""' "$work/request.json" > /dev/null || refuse "plan backlog needs project, release, and stories"
+        echo "$project" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || refuse "the request names no repository as owner/name: project is \"$project\""
+        # The team's open Sprint Goal for the release: an objective issue has
+        # no Sprint Backlog, so it is none (srd022).
+        gh api --paginate "repos/$project/issues?state=open&labels=plane::management&per_page=100" \
+          --jq '.[] | select(.pull_request | not) | {number, body: (.body // ""), labels: [(.labels // [])[] | .name]} | tojson' > "$work/issues" 2> "$work/err" \
+          || refuse "the management issues of $project could not be read: $(cat "$work/err")"
+        jq -c --slurpfile q "$work/request.json" '
+          def rest($m): split($m) | .[1:] | join($m);
+          def fields: split("-->")[0] | [splits("\\s+") | select(contains("=")) | {key: split("=")[0], value: (split("=")[1:] | join("="))}] | from_entries;
+          select(.body | contains("<!-- sdlc-manager goals sprint-goal ")) | select((.body | rest("<!-- sdlc-manager goals sprint-goal ") | fields).release == $q[0].release)' \
+          "$work/issues" | head -n 1 > "$work/goal.json"
+        if [ -s "$work/goal.json" ]; then
+          n=$(jq -r '.number' "$work/goal.json")
+          gh api --paginate "repos/$project/issues/$n/comments?per_page=100" --jq '.[] | .body // "" | tojson' > "$work/comments" 2> "$work/err" \
+            || refuse "the comments of $project#$n could not be read: $(cat "$work/err")"
+        else
+          echo null > "$work/goal.json"
+          : > "$work/comments"
+        fi
+        jq -n -c --slurpfile q "$work/request.json" --slurpfile c "$work/corpus.json" --slurpfile goal "$work/goal.json" --slurpfile comments "$work/comments" '
+          def text: if . == null then "" else tostring end;
+          def trim: gsub("^\\s+|\\s+$"; "");
+          def points: text | trim | if test("^[+-]?[0-9]+$") then tonumber else 0 end;
+          def event: [match("<!--\\s*sdlc-manager program (event=\\S+(?:\\s+[a-z_]+=\\S+)*)\\s*-->"; "g")]
+            | if length != 1 then null
+              else .[0].captures[0].string | [splits("\\s+")]
+                | {name: (.[0] | split("=")[1:] | join("=")), keys: [.[1:][] | {k: split("=")[0], v: (split("=")[1:] | join("="))}]} end;
+          def values($k): [.keys[] | select(.k == $k) | .v] | sort;
+          def same($e; $required): . as $a | $a.name == $e.name and all($required[]; . as $k | ($a | values($k)) == ($e | values($k)));
+          $q[0] as $q | $goal[0] as $goal
+          | [$q.stories | split(",")[] | trim | select(. != "")] as $chosen
+          | ([$c[0].hierarchy[] | select(.kind == "story")] | map({key: (.data.id | text), value: .data}) | from_entries) as $stories
+          | (first($chosen[] | select(($stories[.].status // "") != "agreed")) // null) as $stray
+          | if ($chosen | length) == 0 then {refused: "choose at least one story"}
+            elif $stray != null then {refused: "\($stray) is not an agreed story in this checkout"}
+            elif $goal == null then {refused: "no open Sprint Goal for release \($q.release) in \($q.project); tasks files it first (srd022)"}
+            elif ($goal.body | contains("## Sprint Backlog\n") | not) then {refused: "\($q.project)#\($goal.number): the Sprint Goal has no Sprint Backlog section"}
+            # A Sprint Goal admission refused is not planned onto (GH-164).
+            elif (($goal.labels // []) | index(["needs-triage"])) != null then
+              {refused: "\($q.project)#\($goal.number): the Sprint Goal is labelled needs-triage, so admission has not admitted it; fix its body (goals-push reruns it) and run the admit word on it, then plan the backlog"}
+            else
+              ([$chosen[] | "- \(.) \($stories[.].title | text) (\($stories[.].context.points | points) points)\n"] | join("")) as $lines
+              # The Sprint Backlog section'"'"'s lines, between its heading and the
+              # next heading or the marker, replaced.
+              | ($goal.body | split("## Sprint Backlog\n")) as $parts
+              | ($parts[1:] | join("## Sprint Backlog\n")) as $rest
+              | ([($rest | split("\n## ")[0]), ($rest | split("\n<!-- sdlc-manager goals ")[0])] | map(length) | min) as $cut
+              | (if $cut >= ($rest | length) then "" else $rest[($cut + 1):] end) as $tail
+              | ($parts[0] + "## Sprint Backlog\n" + "\n" + $lines + "\n" + ($tail | sub("^\n+"; ""))) as $body
+              # GitHub keeps the due date as the body'"'"'s last line; the update
+              # writes it there again (internal/github'"'"'s withLine).
+              | ([$goal.body | split("\n")[] | capture("^Due: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})$") | .d] | first // "") as $due
+              | (if $due == "" then $body
+                 else ($body | gsub("(?m)^Due: [0-9]{4}-[0-9]{2}-[0-9]{2}\n?"; "") | sub("\n+$"; "")) + "\n\nDue: " + $due + "\n" end) as $written
+              | [$goal.body | split("\n")[] | trim | select(startswith("Cites:")) | ltrimstr("Cites:") | split("|")[0] | trim | select(. != "")] as $cites
+              | ([$goal.body | split("\n")[] | trim | select(startswith("Environment:")) | ltrimstr("Environment:") | trim] | first // "") as $environment
+              | {name: "planned", keys: ([{k: "release", v: $q.release}] + [$cites[] | {k: "requirement", v: .}] + [$chosen[] | {k: "story", v: .}] + [{k: "environment", v: $environment}])} as $e
+              | ("<!-- sdlc-manager program " + ((["event=" + $e.name] + [$e.keys[] | .k + "=" + .v]) | join(" ")) + " -->") as $marker
+              | (any($comments[]; event as $got | $got != null and ($got | same($e; ["release", "requirement", "story", "environment"])))) as $posted
+              | ($q.project | split("/")) as $or
+              | {issue: "\($q.project)#\($goal.number)", stories: $chosen, action: (if $body != $goal.body then "updated" else "unchanged" end),
+                 planned: ($posted | not),
+                 ops: ((if $body != $goal.body then [{op: "update", owner: $or[0], repo: $or[1], issue: ($goal.number | tostring), issue_body: $written}] else [] end)
+                   + (if $posted then [] else [{op: "comment", owner: $or[0], repo: $or[1], issue: ($goal.number | tostring),
+                       comment_body: ("Planned for release \($q.release) with \($chosen | length) stories; evidence counts in \($environment).\n\n" + $marker)}] end))}
+            end' > "$work/facts.json"
+        if jq -e 'has("refused")' "$work/facts.json" > /dev/null; then
+          refuse "$(jq -r '.refused' "$work/facts.json")"
+        fi
+        cat "$work/facts.json"
+      - backlog-facts
+    stdin_source: $from(corpus).$
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: The backlog word's facts (srd031 R6.6, srd034 R3.5), read from the team's checkout with yq and from GitHub with gh — the chosen stories, the team's Sprint Goal for the release, and its comments — and the writes that put the stories with their points in its Sprint Backlog and post a planned event naming them, unless an equal one is there.
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.GapsInput>
+      emits:
+        - {signal: BacklogRead, message: builtin.Message<sdlc-manager-plan-types.PushWrites>}
+        - {signal: BacklogRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BacklogRead, parse: json}
+      - {exit: 1, signal: BacklogRefused}
+      - {default: CommandError}
+    output:
+      description: issue, stories, action, planned, and ops, the writes.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: Reads the team's open management issues and the Sprint Goal's comments with gh.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: BacklogRefused, condition: 'the request lacks a project, release, or stories, a story is not an agreed story here, or the team has no open Sprint Goal with a Sprint Backlog for the release', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot run', message_shape: 'backlog_facts: <error>', state_after_failure: nothing was written}
+
+  - name: backlog_report
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - '{issue, stories, action, planned_event_posted: .planned, dry_run: false}'
+    stdin_source: $from(backlog).$
+    visibility: internal
+    category: word
+    description: Report the Sprint Backlog written, as the Go word's --json printed it.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Reported, message: builtin.Message<builtin.Object>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: issue, stories, action, planned_event_posted, and dry_run.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads backlog_facts's output.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'backlog_report: <error>', state_after_failure: nothing was written}

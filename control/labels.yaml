@@ -1,0 +1,128 @@
+id: labels
+title: Label schema
+version: 1
+axes:
+  plane:
+    prefix: 'plane::'
+    exclusive: true
+    required: all
+    values:
+      - name: management
+        color: '#5843ad'
+        description: Changes intent - road-map release, system or subsystem SRD, objective document, sprint
+      - name: control
+        color: '#8e44ad'
+        description: Changes a rule - policy files, label schema, state machine
+      - name: data
+        color: '#1f75cb'
+        description: Work
+  type:
+    prefix: 'type::'
+    exclusive: true
+    required: none
+    values:
+      - name: tracking
+        color: '#6699cc'
+        description: Task list of member issues, or an open epic's mirror; never popped
+      - name: sprint
+        color: '#009966'
+        description: The sprint's exit checklist
+      - name: recurring
+        color: '#00b140'
+        description: Subscription to one artifact
+  kind:
+    prefix: 'kind::'
+    exclusive: true
+    required: data
+    values:
+      - name: build
+        color: '#428bca'
+        description: Builds or changes software
+      - name: experiment
+        color: '#5cb85c'
+        description: Produces a measurement
+      - name: research
+        color: '#69d100'
+        description: Produces a written result
+      - name: spec
+        color: '#8e7cc3'
+        description: Changes requirements or design documents under docs/
+      - name: review
+        color: '#f0ad4e'
+        description: Responds to another person's artifact
+      - name: consume
+        color: '#ff8c00'
+        description: Adapts to a released artifact
+      - name: handoff
+        color: '#ad8d43'
+        description: Decides what an arriving artifact means
+      - name: release
+        color: '#34495e'
+        description: Publishes a version
+      - name: defect
+        color: '#d9534f'
+        description: An artifact is wrong
+      - name: request
+        color: '#d10069'
+        description: An artifact lacks something
+      - name: question
+        color: '#a8d695'
+        description: Needs an answer, not a change
+  component:
+    prefix: 'component::'
+    exclusive: true
+    required: all
+    values_from: subsystem SRDs (srd001 R21.1)
+    color: '#7f8c8d'
+  op:
+    prefix: 'op::'
+    exclusive: true
+    required: none
+    values:
+      - name: file
+        color: '#95a5a6'
+        description: Filed by issue file
+      - name: plan
+        color: '#95a5a6'
+        description: Filed by plan push
+      - name: goals
+        color: '#95a5a6'
+        description: Filed by goals push
+      - name: onboard
+        color: '#95a5a6'
+        description: Filed by onboard
+      - name: report
+        color: '#95a5a6'
+        description: Filed by reports aggregate --push
+      - name: status
+        color: '#95a5a6'
+        description: Filed by reports status
+      - name: recur
+        color: '#95a5a6'
+        description: Opened by issue recur
+      - name: upgrade
+        color: '#95a5a6'
+        description: Filed by roll
+      - name: reconcile
+        color: '#95a5a6'
+        description: Filed by reconcile
+  state:
+    prefix:
+    exclusive: false
+    required: none
+    values:
+      - name: needs-triage
+        color: '#cc338b'
+        description: Failed admission; not ready
+      - name: status::in-progress
+        color: '#428bca'
+        description: The assignee started it
+      - name: waiting
+        color: '#e6e6fa'
+        description: A link is unsatisfied; set by track-goals
+      - name: blocked
+        color: '#d9534f'
+        description: The assignee states a blocker
+      - name: needs-run
+        color: '#ff8c00'
+        description: A breaking release reached this subscription

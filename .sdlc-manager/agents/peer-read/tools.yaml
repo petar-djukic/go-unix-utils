@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the peer-read machine: no model anywhere (st013).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - github_get_issue
+  - github_get_user
+  - approve_not_author
+  - issue_comments
+  - approve_plan
+  - approve_posts
+  - github_create_comment

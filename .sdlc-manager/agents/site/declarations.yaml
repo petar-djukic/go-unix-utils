@@ -1,0 +1,144 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The site machine's words (st018, sdlc-manager#98; srd048; tpm ARCHITECTURE
+# decisions 8 and 9): the site units' declarations, the weekly reports',
+# control, and sprint-end units' for the status pages, and its own: the
+# request's parameters it reads, and the checkouts and backlog-record
+# profiles it runs first as its children. No tool names an sdlc-manager
+# binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-site-declarations
+imports:
+  - ../../units/site-types.yaml
+  - ../../units/site.yaml
+  - ../../units/site-sources.yaml
+  - ../../units/site-timeline.yaml
+  - ../../units/site-status.yaml
+  - ../../units/site-history.yaml
+  - ../../units/site-corpus.yaml
+  - ../../units/site-hierarchy.yaml
+  - ../../units/site-views.yaml
+  - ../../units/reports.yaml
+  - ../../units/control.yaml
+  - ../../units/sprint-end.yaml
+tools:
+  - name: site_fields
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - '[$ARGS.positional[] | if . == "-" then "" else . end] as $v | {"dir": ($v[0] // ""), "today": ($v[1] // ""), "version": ($v[2] // ""), "web_base": ($v[3] // ""), "decrypted": ($v[4] // ""), "cache": ($v[5] // ""), "dry_run": ($v[6] // ""), "control": ($v[7] // ""), "ref": ($v[8] // "")}'
+      - --args
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(seed).dir, optional: true, default: "-"}
+      - {field: today, positional: true, position: 2, source: $from(seed).today, optional: true, default: "-"}
+      - {field: version, positional: true, position: 3, source: $from(seed).version, optional: true, default: "-"}
+      - {field: web_base, positional: true, position: 4, source: $from(seed).web_base, optional: true, default: "-"}
+      - {field: decrypted, positional: true, position: 5, source: $from(seed).decrypted, optional: true, default: "-"}
+      - {field: cache, positional: true, position: 6, source: $from(seed).cache, optional: true, default: "-"}
+      - {field: dry_run, positional: true, position: 7, source: $from(seed).dry_run, optional: true, default: "-"}
+      - {field: control, positional: true, position: 8, source: $from(seed).control, optional: true, default: "-"}
+      - {field: ref, positional: true, position: 9, source: $from(seed).ref, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "The request's parameters this profile reads, each empty when the request names none: dir, the reports repository's checkout; today, the day the site is drawn on; version, the stamp's; web_base, the forge's web root; decrypted, true to copy an encrypted corpus; cache, where each tag's corpus is kept; dry_run, true to write nothing; and control and ref, the system repository's checkout and the ref it is read at (GH-284)."
+    signature:
+      input: builtin.Message<sdlc-manager-site-types.SiteFields>
+      emits:
+        - {signal: FieldsRead, message: builtin.Message<sdlc-manager-site-types.SiteFields>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FieldsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: The parameters as one JSON object of strings.
+    side_effects:
+      - {kind: none, target: request, description: Reads the run's request; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'site_fields: <error>', state_after_failure: nothing was read or written}
+
+  - name: site_none
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - -r
+      - '"-"'
+    visibility: internal
+    category: word
+    description: "Stand for what a refused word would have read, the weekly reports' aggregate or the Sprint Goals, so the status word lists none and says so."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone}
+      - {default: CommandError}
+    output:
+      description: A dash, which the status word reads as nothing read.
+    side_effects:
+      - {kind: none, target: labels, description: Writes nothing.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: Nothing changes.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'site_none: <error>', state_after_failure: nothing was written}
+
+  - name: site_checkouts
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: "Run the checkouts profile (GH-2812): lay the program's repositories down beside the system checkout and bring them level with origin, so the site reads what they hold now; one that cannot be reached is left out, and the words say so."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: "The checkouts child's report: each repository and whether it was cloned, updated, kept, or failed."
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the checkouts machine, which clones and fast-forwards the program''s checkouts beside the system''s.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The checkouts are only cloned and fast-forwarded.}
+    errors:
+      - {signal: ToolFailed, condition: 'the checkouts machine refuses or a repository cannot be reached', message_shape: '<the child''s report>', state_after_failure: the site goes on with the checkouts it has}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the site goes on with the checkouts it has}
+    config:
+      profile: ../checkouts/profile.yaml
+      seed:
+        parameters:
+          dry_run: $from(site).dry_run
+
+  - name: site_record_program
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: "Run backlog-record with program and push (srd045 R4.4, srd048 R10.4): refresh the issues records in the system repository and each team's scrum repository from GitHub, commit them, and push each, so the backlog is current wherever an issue closed."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: "backlog-record's report: each story swept, the refs its record holds, and the commit that recorded it."
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-record machine, which commits the recorded documents and pushes them.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The record follows the tracker; the next run writes it again.}
+    errors:
+      - {signal: ToolFailed, condition: 'the record cannot find a checkout, read GitHub, or push', message_shape: '<backlog-record''s report>', state_after_failure: the site goes on with the records as they are}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the site goes on with the records as they are}
+    config:
+      profile: ../backlog-record/profile.yaml
+      seed:
+        parameters:
+          program: "true"
+          push: "true"

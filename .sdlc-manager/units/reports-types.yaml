@@ -1,0 +1,319 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of reports.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-reports-types
+types:
+  - name: ReportsRequestInput
+    schema:
+      description: A reports word's request as a skill writes it, each field a top-level string.
+      type: object
+      properties:
+        control: {type: string, description: 'The checkout of the program''s system repository; empty finds it in or beside the run''s checkout.'}
+        ref: {type: string, description: 'The ref its control files and SRDs are read at; empty reads its working tree.'}
+        system: {type: string, description: 'The system repository as owner/name; empty is the control checkout''s origin.'}
+        level: {type: string, description: 'team or program.'}
+        subsystem: {type: string, description: 'A team''s subsystem SRD id; empty is the one naming project.'}
+        project: {type: string, description: 'The repository the word runs for, owner/name.'}
+        from: {type: string, description: 'The first ISO week, YYYY-Www; empty is this week.'}
+        to: {type: string, description: 'The last ISO week; empty is from.'}
+        date: {type: string, description: 'A day of the week the word runs as of, YYYY-MM-DD; empty is today.'}
+        user: {type: string, description: 'A GitHub login; empty is the caller.'}
+        dir: {type: string, description: 'The checkout the reports are written in; empty is the run''s directory.'}
+        schemas: {type: string, description: 'The schemas'' directory; by default the vendored .sdlc-manager/schemas, else this repository''s plugin/schemas.'}
+        paths: {type: string, description: 'The reports and rollups to check, comma-separated; empty is every one under status/.'}
+        push: {type: string, description: 'true files each actionable signal as an issue in the system repository.'}
+        artifact: {type: string, description: 'The artifact the repository releases, as the policy''s definition_of_done names it.'}
+        release: {type: string, description: 'The release whose sprint-end summary records the stories done.'}
+        done: {type: string, description: 'The stories the owner reports done, project#story or a story id of project, comma-separated.'}
+        summary: {type: string, description: 'The sprint-end summary''s prose; given, sprint-end stories writes the whole summary.'}
+        title: {type: string, description: 'The sprint-end summary''s heading, written with its prose; empty is none.'}
+        members: {type: string, description: 'The people who report, username=project, comma-separated.'}
+        reminder: {type: string, description: 'The weekday the status issue''s reminder arrives; empty is wednesday.'}
+  - name: ReportsRequest
+    schema:
+      description: The request as reports_request reads it.
+      type: object
+      required: [control, ref, system, level, subsystem, project, issue, from, to, date, user, dir, schemas, paths, push, week]
+      properties:
+        issue: {type: string, description: 'The issue the run is for, empty when the request names none.'}
+        control: {type: string}
+        ref: {type: string}
+        system: {type: string}
+        level: {type: string}
+        subsystem: {type: string}
+        project: {type: string}
+        user: {type: string}
+        dir: {type: string}
+        schemas: {type: string}
+        paths: {type: string}
+        date: {type: string}
+        week: {type: string, description: 'The ISO week of date.'}
+        from: {type: string}
+        to: {type: string}
+        push: {type: string, description: 'true or false.'}
+  - name: ProgramInput
+    schema:
+      type: object
+      properties:
+        control: {type: string}
+        ref: {type: string}
+        facts: {type: string, description: 'read_control''s output, as JSON.'}
+  - name: Member
+    schema:
+      type: object
+      required: [username, project]
+      properties:
+        username: {type: string}
+        project: {type: string, description: 'The repository they report in, as a project path, their team''s scrum repository when its SRD names one.'}
+  - name: Team
+    schema:
+      description: A subsystem SRD but the system repository's own (program.Teams).
+      type: object
+      required: [id, owner, scrum_repository, repositories]
+      properties:
+        id: {type: string}
+        owner: {type: string}
+        scrum: {type: string}
+        scrum_repository: {type: string, description: 'Where its Sprint Goals and team rollup live: its scrum repository, else its first component''s.'}
+        repositories: {type: array, items: {type: string}}
+        components: {type: array, items: {type: object}}
+  - name: Program
+    schema:
+      type: object
+      required: [system, roster, config, escalation, teams]
+      properties:
+        control: {type: string}
+        ref: {type: string}
+        system: {type: string}
+        roster: {type: boolean, description: 'Whether the system checkout holds control/reports.yaml.'}
+        config:
+          type: object
+          description: The roster with its defaults applied.
+          properties:
+            team: {type: array, items: {type: object}}
+            reminder_weekday: {type: string}
+            status_issue_title: {type: string}
+            team_rollup_title: {type: string}
+            program_rollup_title: {type: string}
+            program_lead: {type: string}
+            report_due_days: {type: integer}
+            team_rollup_due_days: {type: integer}
+            program_rollup_due_days: {type: integer}
+            system: {type: string}
+        escalation:
+          type: object
+          properties:
+            blocker_age_days: {type: integer}
+            slip_releases: {type: integer}
+        components_read: {type: boolean}
+        components: {type: array, items: {type: string}}
+        teams: {type: array, items: {type: object}}
+  - name: CollectInput
+    schema:
+      type: object
+      properties:
+        program: {type: string, description: 'reports_program''s output, as JSON.'}
+        request: {type: string, description: 'reports_request''s output, as JSON.'}
+  - name: Collected
+    schema:
+      description: One report or rollup a collection read.
+      type: object
+      required: [repository, path, commit, week, name, source, content]
+      properties:
+        repository: {type: string}
+        path: {type: string}
+        commit: {type: string, description: 'The commit that last changed it, which a rollup cites.'}
+        week: {type: string}
+        name: {type: string, description: 'A report''s author, or a rollup''s subsystem or program.'}
+        source: {type: string, description: 'host, where GitHub served it.'}
+        content: {type: string, description: 'Its YAML.'}
+        document: {description: 'Its YAML as JSON, or null when it does not read.'}
+  - name: Collection
+    schema:
+      type: object
+      required: [level, from, to, system, repositories, reports, rollups, open]
+      properties:
+        level: {type: string}
+        subsystem: {type: string}
+        from: {type: string}
+        to: {type: string}
+        system: {type: string}
+        repositories: {type: array, items: {type: string}}
+        sub_programs: {type: array, items: {type: string}}
+        reports: {type: array, items: {type: object}}
+        rollups: {type: array, items: {type: object}}
+        open:
+          type: array
+          items:
+            type: object
+            required: [repository, iid, kind, name, week]
+            properties:
+              repository: {type: string}
+              iid: {type: integer}
+              kind: {type: string, description: 'status, team-rollup, or program-rollup.'}
+              name: {type: string}
+              week: {type: string}
+              due_date: {type: string}
+              web_url: {type: string}
+        unread:
+          type: array
+          items:
+            type: object
+            properties:
+              repository: {type: string}
+              reason: {type: string}
+  - name: PreviousInput
+    schema:
+      type: object
+      properties:
+        request: {type: string, description: 'reports_request''s output, as JSON.'}
+  - name: Previous
+    schema:
+      type: object
+      required: [found]
+      properties:
+        found: {type: boolean}
+        repository: {type: string}
+        path: {type: string}
+        commit: {type: string}
+        week: {type: string}
+        work: {type: array, items: {type: object}}
+        blockers: {type: array, items: {type: object}}
+        impact: {type: array, items: {type: string}}
+        next: {type: array, items: {type: string}}
+  - name: PathInput
+    schema:
+      type: object
+      properties:
+        request: {type: string, description: 'reports_request''s output, as JSON.'}
+  - name: StatusPath
+    schema:
+      type: object
+      required: [path, week, quarter]
+      properties:
+        path: {type: string}
+        week: {type: string}
+        quarter: {type: string}
+        branch: {type: string}
+  - name: ValidateInput
+    schema:
+      type: object
+      properties:
+        request: {type: string, description: 'reports_request''s output, as JSON.'}
+  - name: ValidateReport
+    schema:
+      type: object
+      required: [checked, findings]
+      properties:
+        checked: {type: integer}
+        findings:
+          type: array
+          items:
+            type: object
+            required: [path, problems]
+            properties:
+              path: {type: string}
+              problems: {type: array, items: {type: string}}
+  - name: FactsInput
+    schema:
+      type: object
+      properties:
+        collection: {type: string}
+        program: {type: string}
+        request: {type: string}
+  - name: Facts
+    schema:
+      description: "The temporary file reports_facts wrote the facts to, which reports_aggregate reads and removes (GH-283). The file holds FactsDocument."
+      type: object
+      required: [path]
+      properties:
+        path: {type: string}
+  - name: FactsDocument
+    schema:
+      description: What the aggregate reads from GitHub and the checkouts beside the system checkout, beside the collection, the program, and the request it reads them for.
+      type: object
+      required: [collection, program, request, facts]
+      properties:
+        collection: {type: object}
+        program: {type: object}
+        request: {type: object}
+        facts:
+          type: object
+          properties:
+            issues: {type: object, description: 'Each issue the aggregate names, by project#number: whether it was found, its state, labels, body, creation, and, for a Sprint Goal, the events its ledger holds.'}
+            repos: {type: object, description: 'Each repository the collection reads: its open and recently closed issues and the merges on its default branch.'}
+  - name: AggregateInput
+    schema:
+      type: object
+      properties:
+        facts: {type: string, description: 'The file reports_facts wrote the facts to (GH-283).'}
+  - name: Aggregation
+    schema:
+      type: object
+      required: [from, to, reports, by_component, signals, progress]
+      properties:
+        from: {type: string}
+        to: {type: string}
+        reports: {type: integer}
+        by_component: {type: object}
+        signals:
+          type: array
+          items:
+            type: object
+            required: [kind, component, subject, week, detail, actionable]
+            properties:
+              kind: {type: string}
+              component: {type: string}
+              subject: {type: string}
+              week: {type: string}
+              detail: {type: string}
+              actionable: {type: boolean}
+              blocked: {type: array, items: {type: string}}
+        progress:
+          type: array
+          items:
+            type: object
+            required: [sprint_goal, component, reported, reported_complete, met, state]
+        pushed: {type: array, items: {type: object}}
+        source: {type: string}
+  - name: PushInput
+    schema:
+      type: object
+      properties:
+        aggregation: {type: string}
+        program: {type: string}
+  - name: WeekInput
+    schema:
+      type: object
+      properties:
+        request: {type: string, description: 'reports_request''s output, as JSON.'}
+        control: {type: string, description: 'read_control''s output, as JSON.'}
+  - name: WeekResult
+    schema:
+      description: What reports week gave (srd018 R8.1).
+      type: object
+      required: [project, user, week, since, sprint_goals, merged, closed]
+      properties:
+        project: {type: string}
+        user: {type: string}
+        week: {type: string}
+        since: {type: string, description: The week's first day.}
+        sprint_goals: {type: array, items: {type: object}, description: 'The open Sprint Goals: ref, title, due_date, web_url.'}
+        merged: {type: array, items: {type: object}, description: The merges the person made on the default branch.}
+        closed: {type: array, items: {type: object}, description: The issues closed for the person.}
+  - name: StatusIssuesInput
+    schema:
+      type: object
+      properties:
+        request: {type: string, description: 'reports_request''s output, as JSON.'}
+        program: {type: string, description: 'reports_program''s output, as JSON.'}
+  - name: InitInput
+    schema:
+      type: object
+      properties:
+        dir: {type: string}
+        system: {type: string}
+        members: {type: string}
+        reminder: {type: string}

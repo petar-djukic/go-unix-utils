@@ -1,0 +1,62 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-previous-tag
+imports:
+  - previous-tag-types.yaml
+tools:
+  - name: previous_tag
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        tag=$(git describe --tags --abbrev=0 --match 'v0.*' 2>/dev/null || true)
+        head=$(git rev-parse HEAD)
+        if [ -z "$tag" ]; then
+          commits=$(git rev-list --count HEAD)
+          printf '{"tag": "", "commit": "", "date": "", "commits_since": %s, "released": "no"}\n' "$commits"
+          exit 0
+        fi
+        commit=$(git rev-list -n 1 "$tag")
+        date=$(git log -1 --format=%cs "$commit")
+        commits=$(git rev-list --count "$tag..HEAD")
+        if [ "$commit" = "$head" ]; then released=yes; else released=no; fi
+        printf '{"tag": "%s", "commit": "%s", "date": "%s", "commits_since": %s, "released": "%s"}\n' "$tag" "$commit" "$date" "$commits" "$released"
+    description: "Find the last release: the newest v0.* tag that is an ancestor of HEAD, with its commit, date, and the number of commits since; having none is valid."
+    precondition: git_repo
+    category: boundary
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-previous-tag-types.PreviousTagOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: JSON with tag, commit, date, commits_since, and released ("yes" when HEAD is the last release).
+      mode: raw
+    side_effects:
+      - kind: child_process
+        target: git
+        state: read_only
+        description: Executes read-only Git subprocesses.
+      - kind: filesystem_read
+        target: git_repository
+        state: read_only
+        description: Reads repository metadata and refs.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: Read-only Git inspection has no repository effects to reverse.
+    errors:
+      - signal: CommandError
+        condition: the shell process cannot be started
+        message_shape: 'previous_tag: <error>'
+        state_after_failure: repository state is unchanged
+      - signal: ToolFailed
+        condition: the workspace is not a Git repository or the inspection exits non-zero
+        message_shape: '<captured output>'
+        state_after_failure: repository state is unchanged

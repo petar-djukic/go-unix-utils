@@ -1,0 +1,78 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: draft-check
+purpose: |-
+  Name the file a new corpus document is written at, and read the written one
+  back (st007 R1.4, ARCHITECTURE decision 17, eng06): a new document is
+  Markdown with marker tags when the repository's corpus holds a Markdown
+  document, else YAML; once it is written, its tree is read through the corpus
+  unit's view and held to its level's schema. The draft profile runs it as its
+  child after each write.
+configuration:
+  machine: plugin/agents/draft-check/machine.yaml
+  tools: plugin/agents/draft-check/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in the state that names it, with the word's reason
+- No document is written
+lifecycle: |-
+  1. Idle → Word (Seed): The check word: draft_check names the file to write, or reads the written one back with its schema.
+  2. Word → Done (Checked)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 10
+states:
+- name: Idle
+  meaning: Initial state before the first word.
+- name: Word
+  meaning: |
+    The check word: draft_check names the file to write, or reads the written
+    one back with its schema.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The word ran and reported the file to write and its form, or
+    the written document's tree as it reads back.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The word refused, and its reason is the run's last output.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- name: Seed
+  trigger: Loop initialization.
+- name: Checked
+  trigger: The file to write is named, or the written document reads back within its schema.
+- name: CheckRefused
+  trigger: The document is in the other form than the corpus holds, held in both forms, does not parse, or fails its schema; the reasons are the output.
+- name: CommandError
+  trigger: Infrastructure-level error (not a tool failure).
+transitions:
+- state: Idle
+  signal: Seed
+  next: Word
+  action: draft_check
+  summary: true
+- state: Word
+  signal: Checked
+  next: Done
+- state: Word
+  signal: CheckRefused
+  next: Refused
+- state: Idle
+  signal: CommandError
+  next: Failed
+- state: Word
+  signal: CommandError
+  next: Failed

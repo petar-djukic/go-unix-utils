@@ -1,0 +1,116 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: upgrade
+purpose: |-
+  Bring a repository to the sdlc-manager release installed on this host.
+  Use when asked to upgrade or update it after installing a release.
+
+  This machine has no model state (srd043 R5; design.md D10, D14; GH-2719; st017). It
+  serves a system, a subsystem, and a site repository alike, though a site
+  repository has nothing to repair, and it seeds no tracker and files no
+  issue, as a rerun of the init or onboard profile may. install's two
+  templates vendor the release and refresh the skills on the stock
+  agent-kernel, planning every write and refusing before the first; then the
+  doctor's plan (doctor-machine.yaml) reads the release just vendored and
+  the repair is written. Each word keeps what a person edited, so a second
+  run changes nothing.
+configuration:
+  machine: plugin/agents/upgrade/machine.yaml
+  tools: plugin/agents/upgrade/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A file a person edited is kept, by every word
+- Nothing is written when no release is installed on the host
+- Nothing is written when this host would take the repository to an older release
+- A rerun of the whole machine on an up-to-date repository changes nothing
+lifecycle: |-
+  1. Idle → Plan (Seed): install's plan (install-plan-machine.yaml) finds
+     the release install.sh installed and plans the vendoring and the
+     skills of the agents the repository uses, refusing before any write
+  2. Plan → NotVendored: no release, or one older than the repository's
+  3. Plan → Apply (Planned): install's writes (install-apply-machine.yaml)
+     vendor the release into .sdlc-manager and refresh the skills
+  4. Apply → Doctor (Installed): the doctor's plan (doctor-machine.yaml)
+     plans the repair at the release just vendored
+  5. Doctor → Repair (Planned): doctor_apply writes it; Repair → Done
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 60
+compose:
+- template: ../../units/install-plan-machine.yaml
+  as: Plan
+  args: {next_action: install_vendor_apply, next_label: vendored}
+  enter: {from: Idle, on: Seed, action: install_request_any, label: install_request}
+  exit: {Planned: ApplyVendor, Refused: NotVendored, NotPlanned: NotVendored, Failed: Failed}
+- template: ../../units/install-apply-machine.yaml
+  as: Apply
+  args: {next_action: doctor_facts, next_label: source}
+  exit: {Installed: DoctorFacts, NotVendored: NotVendored, SkillsNotInstalled: SkillsNotInstalled, Failed: Failed}
+- template: ../../units/doctor-machine.yaml
+  as: Doctor
+  args: {next_action: doctor_apply, next_label: doctor}
+  exit: {Planned: Repair, Refused: Refused, NotPlanned: Refused, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the release is found.
+- name: Repair
+  meaning: |
+    The repair word: doctor_apply writes what the doctor's plan found - the
+    files the release lays down that are missing, the managed blocks of the
+    orientation files refreshed, the control files extended, and the
+    documents in their schemas' order; a file a person edited is kept. A
+    site repository holds nothing for it to repair.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The repository is at the installed release: its profiles
+    vendored, its skills refreshed, and its files repaired; commit
+    .sdlc-manager and the repaired files with the rest.
+- name: NotVendored
+  run_status: failed
+  meaning: |
+    Terminal. The release did not vendor — most often because no release
+    is installed on this host, or the one installed is older than the
+    repository's (GH-2899), which install.sh fixes, or a vendored file could
+    not be written; the reason is reported, and nothing was written when
+    the plan refused.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The release is vendored, but doctor refused — most often a
+    directory that is not a program repository, which the init or onboard
+    profile lays down, or a corpus still in Markdown; its reason is the run's
+    last output.
+- name: SkillsNotInstalled
+  run_status: failed
+  meaning: |
+    Terminal. The release is vendored, but a skill could not be written;
+    the reason is reported, and a rerun finishes it.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the words' refusals.
+terminal_states:
+- Done
+- NotVendored
+- Refused
+- SkillsNotInstalled
+- Failed
+signals:
+- name: Seed
+  trigger: Loop initialization.
+- name: Repaired
+  trigger: The repair is written.
+- name: NotRepaired
+  trigger: A file could not be written.
+- name: CommandError
+  trigger: Infrastructure-level error (not a tool failure).
+transitions:
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Repair, signal: Repaired, next: Done}
+- {state: Repair, signal: NotRepaired, next: Refused}
+- {state: Repair, signal: CommandError, next: Failed}

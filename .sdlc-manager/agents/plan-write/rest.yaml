@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The plan-write machine's GitHub client: the unit, and the comment naming
+# the items plan write held back, on the planning issue the request names.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-plan-write-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      owner: $from(written).owner
+      repo: $from(written).repo
+      issue: $from(written).number
+      comment_body: $from(written).note
+rest: {}

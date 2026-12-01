@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the aggregate machine: no model anywhere (st016).
+kind: tool-selection
+schema_version: 1
+tools:
+  - reports_fields
+  - reports_request
+  - read_control
+  - reports_program
+  - reports_collect
+  - reports_facts
+  - reports_push_asked
+  - reports_aggregate
+  - reports_push
+  - push_lint_targets
+  - lint_filed
+  - lint_report

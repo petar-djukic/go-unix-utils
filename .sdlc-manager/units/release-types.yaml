@@ -1,0 +1,246 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of release.yaml's tools (srd065): the release request, the
+# policy's releases and gate, the tags, the commits, and the candidate the
+# gate and the tag read.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-release-types
+types:
+  - name: StepInput
+    schema:
+      type: object
+      properties:
+        step:
+          description: An earlier step's output, as JSON.
+          type: string
+  - name: ReleaseRequest
+    schema:
+      type: object
+      required: [artifact, version, project, issue, cite]
+      properties:
+        artifact:
+          description: The artifact the release serves, as the policy's definition_of_done and the tag format name it.
+          type: string
+        version:
+          description: The version the request names, major.minor.patch, or empty.
+          type: string
+        project:
+          description: The release issue's repository, owner/name.
+          type: string
+        issue:
+          description: The release issue's number.
+          type: string
+        cite:
+          description: The release issue as project#number.
+          type: string
+  - name: PolicyInput
+    schema:
+      type: object
+      properties:
+        control:
+          description: The control checkout read_control found, or - for none.
+          type: string
+        ref:
+          description: The ref read_control reads the control files at, or - for the working tree.
+          type: string
+        artifact:
+          description: The artifact whose gate is read.
+          type: string
+        program:
+          description: read_control's output, whose subsystems' implementation targets name each artifact's repository, or - for none.
+          type: string
+  - name: ReleaseCheck
+    schema:
+      description: One check of the artifact's gate, policy.schema.yaml's $defs/check with every argument a string, and the name its evidence event carries.
+      type: object
+      required: [kind, environment, suite, command, consumers, against, threshold, test]
+      properties:
+        kind:
+          enum: [tests, contract-tests, scorecard, peer-read, custom]
+        environment:
+          description: Where the check runs; empty when the policy names none.
+          type: string
+        suite:
+          type: string
+        command:
+          description: What a local tests or custom check runs from the checkout's root.
+          type: string
+        consumers:
+          type: string
+        against:
+          type: string
+        threshold:
+          type: string
+        test:
+          description: The check's name in its evidence event, the kind and then its suite or command without spaces.
+          type: string
+  - name: ReleasePolicy
+    schema:
+      type: object
+      required: [scheme, breaking, tag_format, gate, checks]
+      properties:
+        scheme:
+          enum: [semver]
+        breaking:
+          enum: [major, major-and-minor-before-1.0]
+        tag_format:
+          description: "The artifact's tag pattern, its own under the policy's releases.artifacts or the program's releases.tag_format (GH-163), with {version}, and with {artifact} unless no other implementation target shares its repository."
+          type: string
+        gate:
+          description: Which definition_of_done entry the checks come from, the artifact's or default; empty when the policy declares neither.
+          type: string
+        checks:
+          type: array
+          items: {type: object, description: One ReleaseCheck.}
+  - name: LatestInput
+    schema:
+      type: object
+      properties:
+        artifact:
+          type: string
+        policy:
+          description: release_policy's output. Origin's tags come on stdin and the checkout's from git (GH-280).
+          type: string
+  - name: Candidate
+    schema:
+      description: One version release next offers.
+      type: object
+      required: [bump, version, tag, class]
+      properties:
+        bump:
+          enum: [patch, minor, major]
+        version:
+          type: string
+        tag:
+          type: string
+        class:
+          enum: [breaking, compatible]
+  - name: Latest
+    schema:
+      type: object
+      required: [artifact, latest, latest_tag, candidates]
+      properties:
+        artifact:
+          type: string
+        latest:
+          description: The artifact's highest version among the tags, or empty.
+          type: string
+        latest_tag:
+          description: Its tag, or empty.
+          type: string
+        candidates:
+          type: array
+          items: {type: object, description: One Candidate.}
+  - name: CommitsInput
+    schema:
+      type: object
+      properties:
+        latest_tag:
+          description: The latest tag, or - when there is none.
+          type: string
+  - name: Commits
+    schema:
+      type: object
+      required: [messages, status, requirements_unchanged]
+      properties:
+        messages:
+          description: The messages of the commits since the latest tag, or of every commit with no tag, leaving out those that change only status paths.
+          type: array
+          items: {type: string}
+        status:
+          description: How many commits since the tag it left out, as changing only status/ and control/reports.
+          type: integer
+        requirements_unchanged:
+          description: Whether the checkout is a corpus none of whose requirements a commit since the tag changed.
+          type: boolean
+  - name: RecommendInput
+    schema:
+      type: object
+      properties:
+        latest:
+          description: release_latest's output. The commits come on stdin (GH-280).
+          type: string
+        chosen:
+          description: The request's version, a candidate chosen over the recommendation, or blank.
+          type: string
+  - name: ReleaseCandidate
+    schema:
+      description: The version the gate and the tag read, release next's report when next named it.
+      type: object
+      required: [artifact, recommended_version, tag]
+      properties:
+        artifact:
+          type: string
+        latest:
+          type: string
+        latest_tag:
+          type: string
+        candidates:
+          type: array
+          items: {type: object, description: One Candidate.}
+        recommended:
+          description: The bump the commits since the latest tag call for.
+          type: string
+        recommended_version:
+          description: The version to gate and tag, the recommended or the chosen candidate's.
+          type: string
+        reason:
+          type: string
+        chosen:
+          description: The candidate a person chose over the recommendation.
+          type: string
+        tag:
+          description: recommended_version's tag.
+          type: string
+  - name: ChosenInput
+    schema:
+      type: object
+      properties:
+        tag_format:
+          type: string
+  - name: Revision
+    schema:
+      type: object
+      required: [revision, short]
+      properties:
+        revision:
+          description: HEAD's commit.
+          type: string
+        short:
+          description: Its first twelve characters, as the gate and the tag say it.
+          type: string
+  - name: CommentsInput
+    schema:
+      type: object
+      properties:
+        project:
+          description: The issue's repository, owner/name.
+          type: string
+        issue:
+          description: The issue's number.
+          type: string
+  - name: PeerInput
+    schema:
+      type: object
+      properties:
+        reactions:
+          description: The release issue's reactions, list_reactions' JSON text.
+          type: string
+        author:
+          description: Who filed the release issue.
+          type: string
+  - name: PeerRead
+    schema:
+      description: Whether someone other than the release issue's author read it (srd015 R1.2).
+      type: object
+      required: [by, result, reason]
+      properties:
+        by:
+          description: Who approved it, or empty.
+          type: string
+        result:
+          enum: [pass, pending]
+        reason:
+          description: The evidence text's reason.
+          type: string

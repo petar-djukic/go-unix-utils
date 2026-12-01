@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of remote-head-matches.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-remote-head-matches-types
+types:
+  - name: RemoteHeadMatchesOutput
+    schema:
+      properties:
+        head:
+          type: string
+        matches:
+          type: string
+        remote_head:
+          type: string
+      required:
+        - head
+        - remote_head
+        - matches
+      type: object

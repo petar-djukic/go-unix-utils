@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The goals-plan machine's words (st015, sdlc-manager#70): the request
+# (plan.yaml), the control files (control.yaml), and the release's sources,
+# the teams' Sprint Goals, and the plan (goals.yaml). No word is an
+# sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-goals-plan-declarations
+imports:
+  - ../../units/plan.yaml
+  - ../../units/control.yaml
+  - ../../units/goals.yaml
+tools: []

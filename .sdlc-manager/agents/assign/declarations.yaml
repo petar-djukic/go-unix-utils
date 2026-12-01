@@ -1,0 +1,118 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The assign machine's words (st008, GH-7): the request and the person, the
+# issue from the GitHub rest unit, the facts issue-facts.yaml reads, the
+# value predicates its refusals and its no-op are, and the unit's
+# check_assignee and set_assignee. No word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-assign-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/request.yaml
+  - ../../units/issue-facts.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: assign_person
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        (.person // "" | tostring) as $person
+        | if $person == "" then refuse("assign needs the person to assign")
+          elif ($person | test("[\\s/\\\\]")) then refuse("\($person | @json) is not a username")
+          else {person: $person} end
+    stdin_source: $from(request).$
+    visibility: internal
+    category: word
+    description: The person the request names, refusing none or one that is not a username.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: PersonNamed, message: builtin.Message<sdlc-manager-assign-declarations-types.Person>}
+        - {signal: PersonRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PersonNamed, parse: json}
+      - {exit: 1, signal: PersonRefused}
+      - {default: CommandError}
+    output:
+      description: The person's login.
+    side_effects:
+      - kind: none
+        target: request
+        description: Reads the request; nothing is written.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: PersonRefused
+        condition: the request names no person, or one with a space or a slash
+        message_shape: <the reason>
+        state_after_failure: nothing was written
+      - signal: CommandError
+        condition: jq cannot start
+        message_shape: 'assign_person: <error>'
+        state_after_failure: nothing was written
+  - name: assign_unchanged
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the person is already the issue's only assignee, which leaves it unchanged.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: AlreadyAssigned, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NotAssignedAlone, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(logins).logins
+      op: eq
+      right: $from(who).person
+      operand_type: string
+      satisfied: AlreadyAssigned
+      unsatisfied: NotAssignedAlone
+  - name: assign_nobody
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the issue has no assignee, so no one's work is in the way.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Unassigned, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: SomeoneAssigned, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(issue).mapped.assignees
+      op: empty
+      operand_type: string
+      satisfied: Unassigned
+      unsatisfied: SomeoneAssigned
+  - name: assign_not_started
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the assignee has no pop branch yet; work started is theirs to give back first.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NotStarted, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: WorkStarted, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(started).exists
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: NotStarted
+      unsatisfied: WorkStarted

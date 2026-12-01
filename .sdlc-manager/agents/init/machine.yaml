@@ -1,0 +1,156 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: init
+purpose: |-
+  Lay down a program's system repository and its skills. Use once to start
+  a program; rerun to check it or take a new release.
+
+  This machine has no model state: words on the stock agent-kernel, with
+  no sdlc-manager binary (srd034, srd037; design.md D10, D14; the program's ARCHITECTURE decision 8;
+  st017). install's plan finds the release and plans the vendoring and the
+  skills; the scaffold plan decides each file the release's templates lay
+  down - the corpus documents in Markdown with marker tags and the YAML
+  control files and road map, which pass the release's schemas,
+  the orientation files with their managed blocks, and
+  control/trackers.yaml naming the tracking system - and every refusal
+  comes before the first write. Then the files are written, the tracker is
+  seeded when a tracker repository is named, and the release is vendored
+  into .sdlc-manager with the skills installed. A rerun is the
+  repository's check: each word keeps what a person edited and reports
+  what drifted, so an up-to-date repository changes nothing.
+configuration:
+  machine: plugin/agents/init/machine.yaml
+  tools: plugin/agents/init/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- Every refusal comes before the first write
+- A file a person edited is kept, by every word
+- A rerun of the whole machine on an up-to-date repository changes nothing
+lifecycle: |-
+  1. Idle → Plan (Seed): install's plan (install-plan-machine.yaml) finds
+     the release and plans the vendoring and the skills
+  2. Plan → Request (Planned): scaffold_request_init reads the tracker,
+     its branch, the group, and the prefix
+  3. Request → Scaffold → Check: scaffold_plan decides each file, and
+     scaffold_allowed refuses a checkout that is no clone or a tracker
+     repository named with no group
+  4. Check → Write (ScaffoldAllowed): scaffold_apply writes the files
+  5. Write → Seed (Scaffolded): tracker_seed makes an empty tracker
+     repository's first commit
+  6. Seed → Apply (Seeded): install's writes (install-apply-machine.yaml)
+     vendor the release and install the skills
+  7. Apply → Report (Installed): init_report; Report → Done
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 60
+compose:
+- template: ../../units/install-plan-machine.yaml
+  as: Plan
+  args: {next_action: scaffold_request_init, next_label: scaffold_request}
+  enter: {from: Idle, on: Seed, action: install_request, label: install_request}
+  exit: {Planned: Request, Refused: Refused, NotPlanned: NotVendored, Failed: Failed}
+- template: ../../units/install-apply-machine.yaml
+  as: Apply
+  args: {next_action: init_report, next_label: report}
+  exit: {Installed: Report, NotVendored: NotVendored, SkillsNotInstalled: SkillsNotInstalled, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the release is found.
+- name: Request
+  meaning: scaffold_request_init reads the tracker, its branch, the group, and the prefix.
+- name: Scaffold
+  meaning: |
+    scaffold_plan decides each file the release's system templates lay
+    down: the Markdown corpus documents and the YAML control files, the orientation files and
+    their managed blocks, AGENTS.md naming the skills, the system SRD
+    declaring this repository at its origin, and control/trackers.yaml when
+    the tracking system is known.
+- name: Check
+  meaning: scaffold_allowed refuses a checkout that is no clone, or a tracker repository named with no group.
+- name: Write
+  meaning: scaffold_apply writes each file created, refreshed, appended, repinned, or overwritten.
+- name: Seed
+  meaning: |
+    tracker_seed makes an empty tracker repository's first commit, its
+    config with the issue prefix, on its tracker branch as an orphan when
+    one is named; gh holds the issues and needs no seed.
+- name: Report
+  meaning: init_report gathers what each word did.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The repository is laid down, its skills are installed, and
+    the profiles they run are vendored; commit .sdlc-manager with the rest.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. A word refused before any write - no release installed, one
+    older than the repository's, a checkout that is no clone, no agent to
+    install for, or a tracker repository named with no group - and its
+    reason ends the run; nothing was written.
+- name: NotScaffolded
+  run_status: failed
+  meaning: |
+    Terminal. A file could not be written; a rerun finishes the repository.
+- name: NotSeeded
+  run_status: failed
+  meaning: |
+    Terminal. The repository is laid down, but the tracker repository could
+    not be cloned or pushed; a rerun seeds it.
+- name: NotVendored
+  run_status: failed
+  meaning: |
+    Terminal. The release could not be read or vendored; the reason is
+    reported, and a rerun vendors it.
+- name: SkillsNotInstalled
+  run_status: failed
+  meaning: |
+    Terminal. The repository is laid down and vendored, but a skill could
+    not be written; a rerun installs it.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the words' refusals.
+terminal_states:
+- Done
+- Refused
+- NotScaffolded
+- NotSeeded
+- NotVendored
+- SkillsNotInstalled
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: ScaffoldRequested, trigger: The request is read.}
+- {name: ScaffoldPlanned, trigger: The files are planned.}
+- {name: ScaffoldUnplanned, trigger: They could not be.}
+- {name: ScaffoldAllowed, trigger: The repository may be laid down.}
+- {name: ScaffoldRefused, trigger: It may not.}
+- {name: Scaffolded, trigger: The files are written.}
+- {name: NotScaffolded, trigger: A file could not be written.}
+- {name: Seeded, trigger: 'The tracker is seeded, or needs no seed.'}
+- {name: NotSeeded, trigger: It could not be seeded.}
+- {name: Reported, trigger: The report is gathered.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Request, signal: ScaffoldRequested, next: Scaffold, action: scaffold_plan, label: scaffold_plan}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Scaffold, signal: ScaffoldPlanned, next: Check, action: scaffold_allowed}
+- {state: Scaffold, signal: ScaffoldUnplanned, next: NotScaffolded}
+- {state: Scaffold, signal: CommandError, next: Failed}
+- {state: Check, signal: ScaffoldAllowed, next: Write, action: scaffold_apply, label: scaffold}
+- {state: Check, signal: ScaffoldRefused, next: Refused}
+- {state: Check, signal: CommandError, next: Failed}
+- {state: Write, signal: Scaffolded, next: Seed, action: tracker_seed, label: tracker}
+- {state: Write, signal: NotScaffolded, next: NotScaffolded}
+- {state: Write, signal: CommandError, next: Failed}
+- {state: Seed, signal: Seeded, next: ApplyVendor, action: install_vendor_apply, label: vendored}
+- {state: Seed, signal: NotSeeded, next: NotSeeded}
+- {state: Seed, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

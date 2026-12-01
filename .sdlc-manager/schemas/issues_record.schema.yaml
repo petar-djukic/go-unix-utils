@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# A story's or an epic's issues record (st011, ARCHITECTURE decision 17,
+# eng06): the tracking data its document no longer holds, one YAML file per
+# document at status/issues/<id>.yaml. backlog-record writes its issues
+# after each merge, epic-issues an epic's mirror, and mage markdown moves
+# both out of a document it converts. A record's keys follow the order of
+# properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Issues record
+description: What the backlog record word keeps of the issues that execute a story or an epic, and an epic's mirror in the tracker.
+type: object
+required: [id]
+properties:
+  id:
+    description: The story's or epic's id, the name of its document and of this file.
+    type: string
+    pattern: '^(st|ep)[0-9]{3}-[a-z0-9-]+$'
+  issue:
+    description: The epic's mirror in the tracker, PROJECT#IID.
+    type: string
+    pattern: '^[^#\s]+#[0-9]+$'
+  issue_url:
+    description: The mirror's web address.
+    $ref: common.schema.yaml#/$defs/name
+  issues: {$ref: common.schema.yaml#/$defs/issues}
+additionalProperties: false

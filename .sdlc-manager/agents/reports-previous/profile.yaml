@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The reports-previous workflow as a declarative-agents profile (st016, sdlc-manager#43):
+# a model-free machine of words, which a skill runs with the stock agent-kernel.
+kind: agent-profile
+schema_version: 1
+name: reports-previous
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

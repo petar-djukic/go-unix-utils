@@ -1,0 +1,56 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The read_blobs word as a plain declaration, for a profile that names its
+# targets directly. The catalog's manifest-critic declares it through its
+# fragment instead, which bakes the targets and the policy.
+#
+# Beside the targets, the word reads at most one inline document: inline bakes
+# it at registration, and inline_from selects it per request from command
+# state with a $from(label).body.path selector, such as a served route's
+# $from(seed).body.manifest. The two are mutually exclusive, and an
+# inline_from that does not resolve to a non-empty string is CommandError
+# (srd025 R4.2, R4.3).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-manifest-read-blobs
+imports:
+  - ../../units/types-manifest.yaml
+tools:
+  - name: read_blobs
+    type: builtin
+    init: read_blobs
+    category: boundary
+    visibility: internal
+    description: Read the target documents from the run directory into a blob set under the declared policy; a target that cannot be read is a diagnostic, not a fault.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: BlobsRead, message: builtin.Message<builtin-types-manifest.BlobSet>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The blob set, one blob per target and per inline document.
+    side_effects:
+      - kind: filesystem_read
+        target: run_directory
+        state: read_only
+        description: Reads the target documents.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: Reading documents is read-only and has no effect to reverse.
+    errors:
+      - signal: CommandError
+        condition: the policy is not document, references, or closure
+        message_shape: '<tool>: policy <value> must be document, references, or closure'
+        state_after_failure: nothing was read
+      - signal: CommandError
+        condition: inline_from does not resolve, or resolves to an empty or non-string value
+        message_shape: '<tool>: inline_from <selector> <reason>'
+        state_after_failure: nothing was read
+    config:
+      targets: agents/application.yaml
+      policy: references
+      catalog_root: ""
+      inline: ""
+      inline_from: ""

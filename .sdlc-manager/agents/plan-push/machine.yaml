@@ -1,0 +1,140 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: plan-push
+purpose: |-
+  Date the period and push its issues (srd031 R4): the release's milestone
+  in every group it serves, the sprint issue with its exit checklist, one
+  sprint-end issue per releasing repository, and a planned event on each
+  open Sprint Goal the release moves — each a word. Use when the
+  technical program manager asks to push or date a planned release's
+  period.
+
+  This machine has no model state and no sdlc-manager binary (st015, tpm
+  ARCHITECTURE decision 8): push_plan reads the release from
+  docs/road-map.yaml, its initiatives, and the subsystem SRDs with yq and
+  jq, Markdown ones through the corpus unit's view; then the milestone, sprint-issue, sprint-ends, and events templates
+  each read what GitHub holds with gh and make the writes it lacks through
+  the GitHub rest unit, filing a new issue with the issue-file profile so
+  admission lints it. Each finds its issue by marker and its event by its
+  keys, so a second run writes nothing. The run starts in the system
+  repository's checkout holding the written road map; each request field is
+  a string. The version and end parameters name the release and its end
+  date, YYYY-MM-DD; the system parameter the system repository, owner/name,
+  when the checkout's origin does not; the group parameter the program
+  group, when control/trackers.yaml names none; the web_base parameter the
+  web root Cites lines are pinned under, when the origin is no https or ssh
+  URL.
+configuration:
+  machine: plugin/agents/plan-push/machine.yaml
+  tools: plugin/agents/plan-push/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- Each word reads what GitHub holds and writes only what it lacks, so a re-run changes nothing
+- A ticked checklist item stays ticked; no word ticks or closes the sprint issue (srd001 R7.4)
+- A failure after the milestone is an explicit partial state naming what a re-run finishes, never a buried error
+lifecycle: |-
+  1. Idle → Request (Seed): plan_request reads the request
+  2. Request → Control (RequestRead): read_control reads the control files and subsystem SRDs
+  3. Control → Corpus (ControlRead): plan_corpus reads the road map and the initiatives
+  4. Corpus → Plan (CorpusRead): push_plan reads the release, its outcomes, and its repositories
+  5. Plan → Milestone (Planned): the milestone template dates the milestone in every repository it serves
+  6. Milestone → SprintIssue (Dated): the sprint-issue template keeps the release's one sprint issue
+  7. SprintIssue → SprintEnds (Kept): the sprint-ends template keeps one sprint-end issue per releasing repository
+  8. SprintEnds → Events (Kept): the events template posts each planned event once
+  9. Events → Report (Posted): push_report reports the push
+  10. Report → Done (Reported)
+  11. Request, Control, Corpus, Plan, or a template's facts → Refused: nothing was written
+  12. Milestone → Undated, SprintIssue → NoSprintIssue, SprintEnds → SprintEndsMissing, Events → EventsMissing: partial states a re-run finishes
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 120
+compose:
+- template: ../../units/plan-milestone-machine.yaml
+  as: Milestone
+  args: {next_action: push_sprint, next_label: sprint}
+  enter: {from: Plan, on: Planned, action: push_milestones, label: milestones}
+  exit: {Dated: SprintIssueFacts, Refused: Refused, Undated: Undated, Failed: Failed}
+- template: ../../units/plan-sprint-issue-machine.yaml
+  as: SprintIssue
+  args: {next_action: push_ends, next_label: ends}
+  exit: {Kept: SprintEndsFacts, Refused: Refused, NotKept: NoSprintIssue, Failed: Failed}
+- template: ../../units/plan-sprint-ends-machine.yaml
+  as: SprintEnds
+  args: {next_action: push_events, next_label: events}
+  exit: {Kept: EventsFacts, Refused: Refused, NotKept: SprintEndsMissing, Failed: Failed}
+- template: ../../units/plan-events-machine.yaml
+  as: Events
+  args: {next_action: push_report, next_label: report}
+  exit: {Posted: Report, Refused: Refused, NotPosted: EventsMissing, Failed: Failed}
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: plan_request reads the request.}
+- {name: Control, meaning: read_control reads the control files and the subsystem SRDs.}
+- {name: Corpus, meaning: plan_corpus reads the road map and the initiatives.}
+- {name: Plan, meaning: 'push_plan reads the release, its outcomes, and the repositories it releases.'}
+- {name: Report, meaning: push_report reports the push.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The milestone is dated, the sprint and sprint-end issues are
+    kept, and each planned event is posted; the run's report is what the Go
+    word printed.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. Nothing was written: the request, the road map, or GitHub's
+    facts are not ones the push can work from, and the signal that ended
+    the run names why.
+- name: Undated
+  run_status: failed
+  meaning: Terminal. GitHub refused a milestone write; a re-run dates the rest.
+- name: NoSprintIssue
+  run_status: failed
+  meaning: Terminal. The milestone is dated but the sprint issue was not kept; a re-run finishes it.
+- name: SprintEndsMissing
+  run_status: failed
+  meaning: Terminal. The sprint issue is kept but a sprint-end issue was not; a re-run files the rest.
+- name: EventsMissing
+  run_status: failed
+  meaning: Terminal. The issues are kept but a planned event was not posted; a re-run posts the rest.
+- {name: Failed, run_status: failed, meaning: Terminal. An infrastructure error outside the words' refusals.}
+terminal_states:
+- Done
+- Refused
+- Undated
+- NoSprintIssue
+- SprintEndsMissing
+- EventsMissing
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request is read.}
+- {name: RequestRefused, trigger: 'The request names a malformed velocity, day, end date, or artifact.'}
+- {name: ControlRead, trigger: The control files and subsystem SRDs are read.}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or still in Markdown.'}
+- {name: CorpusRead, trigger: The corpus is read.}
+- {name: CorpusRefused, trigger: 'The road map is Markdown, or a document is held in both forms or does not parse.'}
+- {name: Planned, trigger: The push's plan is read.}
+- {name: PlanRefused, trigger: 'The road map holds no such release, or none with a milestone and tag, or the request lacks what the push needs.'}
+- {name: Reported, trigger: The push is reported.}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: plan_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Corpus, action: plan_corpus, label: corpus}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Corpus, signal: CorpusRead, next: Plan, action: push_plan, label: push}
+- {state: Corpus, signal: CorpusRefused, next: Refused}
+- {state: Corpus, signal: CommandError, next: Failed}
+- {state: Plan, signal: PlanRefused, next: Refused}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

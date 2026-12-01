@@ -1,0 +1,105 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The doctor's plan as a machine template (st017 R1.2; srd064): it starts in
+# Facts, awaiting doctor_facts, which the host runs with the label source. It
+# reads the repository's level and the release to repair to, refuses one it
+# cannot repair, and plans the repair: install's render and skills plan for
+# the skills that differ, scaffold_plan in doctor's mode, and doctor_plan,
+# which writes nothing. It reaches Planned on the transition that runs
+# next_action with the label doctor_plan's output carries, whatever the
+# level; a site repository's plan repairs nothing. It reads the label
+# install_request, which the host's request word publishes.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-doctor-machine
+purpose: |-
+  The doctor's plan: it reads the repository's level and the release it
+  vendored, and plans the repair - the files the release lays down that are
+  missing, the managed blocks refreshed, the control files extended, and
+  each document in its schema's order - and the skills that differ, writing
+  nothing.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Planned.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+  - name: skills_action
+    type: string
+    default: doctor_skills_file
+    description: "The word that files the skills plan: doctor_skills_file, or the check's doctor_skills_file_tracked, which leaves out the skills git ignores (GH-282)."
+initial_state: Facts
+states:
+- {name: Facts, meaning: 'doctor_facts reads the level, the release vendored, the pin, and the release to repair to.'}
+- {name: Found, meaning: 'doctor_found refuses a directory that is no clone, no program repository, or a corpus in Markdown.'}
+- {name: Kind, meaning: doctor_site_level asks whether it is a site repository.}
+- {name: Request, meaning: scaffold_request_doctor names the level the missing files are laid down at.}
+- {name: Render, meaning: install_skills_render renders the release's skills.}
+- {name: Skills, meaning: install_skills_plan decides which installed skills differ from the release.}
+- {name: SkillsFile, meaning: 'doctor_skills_file writes the skills plan to a file doctor_plan and doctor_apply read (GH-269).'}
+- {name: Scaffold, meaning: 'scaffold_plan decides each file the release lays down, in doctor''s mode.'}
+- {name: Plan, meaning: doctor_plan builds the repaired repository in a mirror and reports the drift.}
+- name: Planned
+  run_status: succeeded
+  meaning: |
+    Final. The repair is planned; the host writes it, or reports the drift.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. doctor cannot repair the directory - no clone, no program
+    repository, a corpus in Markdown, or no release to repair to - and the
+    signal's operand says why; nothing was written.
+- name: NotPlanned
+  run_status: failed
+  meaning: Final. A document, template, or skill could not be read; nothing was written.
+- {name: Failed, run_status: failed, meaning: Final. The run failed outside the word.}
+terminal_states:
+- Planned
+- Refused
+- NotPlanned
+- Failed
+signals:
+- {name: FactsRead, trigger: The facts are read.}
+- {name: DoctorFound, trigger: doctor can run.}
+- {name: DoctorNotFound, trigger: It cannot.}
+- {name: SiteLevel, trigger: A site repository.}
+- {name: ProgramLevel, trigger: A system or subsystem repository.}
+- {name: ScaffoldRequested, trigger: The level is named.}
+- {name: SkillsRendered, trigger: The skills are rendered.}
+- {name: SkillsUnrendered, trigger: They could not be.}
+- {name: SkillsPlanned, trigger: The skills that differ are known.}
+- {name: SkillsUnplanned, trigger: They could not be read.}
+- {name: SkillsFiled, trigger: The skills plan is in its file.}
+- {name: ScaffoldPlanned, trigger: The files are planned.}
+- {name: ScaffoldUnplanned, trigger: They could not be.}
+- {name: DoctorPlanned, trigger: The repair is planned.}
+- {name: DoctorUnplanned, trigger: It could not be.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Facts, signal: FactsRead, next: Found, action: doctor_found}
+- {state: Facts, signal: CommandError, next: Failed}
+- {state: Found, signal: DoctorFound, next: Kind, action: doctor_site_level}
+- {state: Found, signal: DoctorNotFound, next: Refused}
+- {state: Found, signal: CommandError, next: Failed}
+- {state: Kind, signal: SiteLevel, next: Plan, action: doctor_site, label: doctor_plan}
+- {state: Kind, signal: ProgramLevel, next: Request, action: scaffold_request_doctor, label: scaffold_request}
+- {state: Kind, signal: CommandError, next: Failed}
+- {state: Request, signal: ScaffoldRequested, next: Render, action: install_skills_render, label: skills_render}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Render, signal: SkillsRendered, next: Skills, action: install_skills_plan, label: skills_plan}
+- {state: Render, signal: SkillsUnrendered, next: NotPlanned}
+- {state: Render, signal: CommandError, next: Failed}
+- {state: Skills, signal: SkillsPlanned, next: SkillsFile, action: $param(skills_action), label: skills_file}
+- {state: SkillsFile, signal: SkillsFiled, next: Scaffold, action: scaffold_plan, label: scaffold_plan}
+- {state: SkillsFile, signal: CommandError, next: Failed}
+- {state: Skills, signal: SkillsUnplanned, next: NotPlanned}
+- {state: Skills, signal: CommandError, next: Failed}
+- {state: Scaffold, signal: ScaffoldPlanned, next: Plan, action: doctor_plan, label: doctor_plan}
+- {state: Scaffold, signal: ScaffoldUnplanned, next: NotPlanned}
+- {state: Scaffold, signal: CommandError, next: Failed}
+- {state: Plan, signal: DoctorPlanned, next: Planned, action: $param(next_action), label: $param(next_label), summary: true}
+- {state: Plan, signal: DoctorUnplanned, next: NotPlanned}
+- {state: Plan, signal: CommandError, next: Failed}

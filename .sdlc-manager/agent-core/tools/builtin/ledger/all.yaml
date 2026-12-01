@@ -1,0 +1,82 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The ledger builtin family (srd073): the work ledger's item and lifecycle
+# words over a Dolt sql-server reached through a named connection
+# (--dolt-connection NAME=DSN). Profiles opt in explicitly and set
+# connection_ref; the database defaults to work_ledger.
+kind: tool-declaration
+schema_version: 1
+unit: ledger-all
+imports:
+  - all-types.yaml
+tools:
+  - name: ledger_items
+    type: builtin
+    init: ledger_items
+    category: boundary
+    visibility: internal
+    description: Validate one item operation (get, list, ready, create, group, depend, fork, evidence) against the ledger policy and apply it to the Dolt ledger in one transaction and one commit (srd073 R5).
+    signature:
+      input: builtin.Message<ledger-all-types.LedgerOperationInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<ledger-all-types.LedgerResult>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The operation's result object, success or typed error, in the beads item shape (srd073 R7).
+    side_effects:
+      - kind: external_api
+        target: configured_dolt_database
+        state: ledger_items_written
+        description: Provisions the ledger database on first use and writes items, groups, and dependencies, one Dolt commit per mutation authored as its writer; reads write nothing.
+    reversibility:
+      classification: irreversible
+    undo:
+      strategy: irreversible
+      description: A ledger write is superseded by a later operation, not rolled back; the Dolt log keeps every commit.
+    errors:
+      - signal: CommandError
+        condition: The request or policy does not decode, or the configured connection does not resolve or reach the server.
+        message_shape: "ledger_items: <error>"
+        state_after_failure: Nothing is applied.
+    config:
+      connection_ref: ""
+      database: work_ledger
+      timeout: 30s
+      commit_author_domain: work-ledger
+      request_from: ""
+      policy_from: ""
+  - name: ledger_lifecycle
+    type: builtin
+    init: ledger_lifecycle
+    category: boundary
+    visibility: internal
+    description: Apply one lifecycle operation (claim_next, claim, unclaim, submit, record_verdict, close) to the Dolt ledger in one transaction and one commit (srd073 R6).
+    signature:
+      input: builtin.Message<ledger-all-types.LedgerOperationInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<ledger-all-types.LedgerResult>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The operation's result object, success or typed error, in the beads item shape (srd073 R7).
+    side_effects:
+      - kind: external_api
+        target: configured_dolt_database
+        state: ledger_claims_written
+        description: Claims, releases, submits, and closes items and holds exclusivity keys, one Dolt commit per mutation authored as its writer.
+    reversibility:
+      classification: irreversible
+    undo:
+      strategy: irreversible
+      description: A claim or verdict is superseded by a later operation, not rolled back; the Dolt log keeps every commit.
+    errors:
+      - signal: CommandError
+        condition: The request or policy does not decode, or the configured connection does not resolve or reach the server.
+        message_shape: "ledger_lifecycle: <error>"
+        state_after_failure: Nothing is applied.
+    config:
+      connection_ref: ""
+      database: work_ledger
+      timeout: 30s
+      commit_author_domain: work-ledger
+      request_from: ""
+      policy_from: ""

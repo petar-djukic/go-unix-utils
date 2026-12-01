@@ -1,0 +1,70 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of take.yaml's tools (GH-237).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-take-types
+types:
+  - name: WantedInput
+    schema:
+      type: object
+      required: [request, report]
+      properties:
+        request:
+          description: The request as file_request read it.
+          type: string
+        report:
+          description: The filed issue's report, as file_report composed it.
+          type: string
+  - name: TakeIssue
+    schema:
+      description: The issue pop takes.
+      type: object
+      required: [project, issue]
+      properties:
+        project: {type: string}
+        issue:
+          description: The issue's number, a string, as pop's request reads it.
+          type: string
+  - name: TakeInput
+    schema:
+      type: object
+      required: [report, pop]
+      properties:
+        report:
+          description: The filed issue's report, as file_report composed it.
+          type: string
+        pop:
+          description: The pop child's output, its report the last JSON line, or why it refused.
+          type: string
+  - name: RefusedInput
+    schema:
+      type: object
+      required: [report]
+      properties:
+        report:
+          description: The filed issue's report, as file_report composed it.
+          type: string
+        pop:
+          description: What the refused pop printed, its claim facts when its claim refused, else nothing.
+          type: string
+  - name: TakeReport
+    schema:
+      description: The filed issue's report with what the pop left, the worktree it opened or why it refused.
+      type: object
+      required: [project, iid, web_url, lint, plane, taken]
+      properties:
+        project: {type: string}
+        iid: {type: integer}
+        web_url: {type: string}
+        lint: {type: object}
+        plane: {type: string}
+        taken:
+          description: Whether pop claimed the issue and opened its worktree.
+          type: boolean
+        worktree:
+          description: The worktree pop opened for the issue.
+          type: string
+        pop_refused:
+          description: Why pop refused; pop can be run on the issue again.
+          type: string

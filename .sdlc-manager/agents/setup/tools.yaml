@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the setup machine: no model anywhere (st017).
+kind: tool-selection
+schema_version: 1
+tools:
+  - install_request_all
+  - system_checkout
+  - system_found
+  - registry_read_system
+  - registry_found
+  - checkouts_apply
+  - install_source
+  - install_found
+  - install_skills_render
+  - install_skills_plan
+  - install_skills_allowed
+  - install_skills_apply

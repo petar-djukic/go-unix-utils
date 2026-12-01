@@ -1,0 +1,51 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of checkpoint-rollback.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-checkpoint-rollback-types
+types:
+  - name: CheckpointRollbackOutput
+    schema:
+      properties:
+        pending_compensation:
+          description: Compensatable entries that require an operator or later machine action.
+          items:
+            properties:
+              command:
+                type: string
+              data:
+                description: Concrete receipt-owned context needed to perform the compensation.
+                type: object
+              description:
+                type: string
+              requires:
+                items:
+                  type: string
+                type: array
+              step:
+                type: integer
+            required:
+              - step
+              - command
+              - description
+              - requires
+            type: object
+          type: array
+        reverted_entries:
+          type: integer
+        run:
+          type: string
+        skipped_irreversible:
+          items:
+            type: string
+          type: array
+        target_step:
+          type: integer
+      required:
+        - run
+        - target_step
+        - reverted_entries
+        - skipped_irreversible
+        - pending_compensation
+      type: object

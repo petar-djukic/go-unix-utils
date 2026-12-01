@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-draft-check-declarations-types
+types:
+  - name: DraftCheckInput
+    schema:
+      description: The word reads the run's request whole.
+      type: object
+      required: [request]
+      properties:
+        request:
+          description: "The run's request as JSON, its fields at the top level or under parameters: path (string), the document's path from the repository's root, such as docs/specs/stories/st001-score-trajectories, with or without its extension."
+          type: string

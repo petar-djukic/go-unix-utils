@@ -1,0 +1,1052 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The install words (st017 R1.3, R1.5; srd037; GH-29): vendor the release's
+# declarations into .sdlc-manager and install its skills for the
+# repository's agents, as declarations over sh, git, yq, and jq on the stock
+# agent-kernel, with no sdlc-manager binary (tpm ARCHITECTURE decision 8).
+#
+# Every write is planned first, by a word that writes nothing, and refused
+# by a value predicate over the plan, so a refusal leaves the repository as
+# it was: install_source finds the release (install_found), install_vendor_plan
+# and install_skills_plan decide each file (install_vendor_allowed,
+# install_skills_allowed), and only then install_vendor_apply and
+# install_skills_apply write. install-plan-machine.yaml and
+# install-apply-machine.yaml are the two halves as machine templates, so
+# init and onboard lay the repository down between them.
+#
+# .sdlc-manager holds agents/, units/, schemas/, and agent-core/tools/, so
+# a vendored profile's ../../units imports and the document words'
+# .sdlc-manager/schemas resolve with no request field (R1.5), and
+# --core-root .sdlc-manager/agent-core serves agent-core's tools.
+# The manifest names the release and each file's sha256, so a rerun tells a
+# file a person edited (kept) from one the release changed (updated).
+#
+# The skills render from plugin/roster.yaml and the profiles' machines, as
+# internal/install rendered them; magefiles/install_words_test.go holds the
+# rendering to the skills it recorded before the Go words left (st019).
+#
+# Every exec tool diverts stderr to a log it prints only on failure, since
+# agent-kernel's exec output is stdout and stderr combined (st016), and
+# writes no dollar-brace parameter, which agent-kernel would expand (st010).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-install
+imports:
+  - predicate-types.yaml
+  - install-types.yaml
+tools:
+  - name: install_request
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - --arg
+      - default_agent
+      - detect
+      - --arg
+      - default_if_any
+      - "false"
+      - |-
+        $ARGS.positional as $v
+        | def field($i; $default): ($v[$i] // "-") | if . == "-" or . == "" then $default else . end;
+        {agent: field(0; $default_agent), if_any: field(1; $default_if_any), force: field(2; "false"),
+         dry_run: field(3; "false"),
+         # The release the request names, else the home install.sh installed
+         # into, which it names as home (GH-192).
+         release_dir: (field(4; "") | if . == "" then field(5; "") else . end)}
+      - --args
+    argv:
+      - {field: agent, positional: true, position: 1, source: $from(seed).agent, optional: true, default: "-"}
+      - {field: if_any, positional: true, position: 2, source: $from(seed).if_any, optional: true, default: "-"}
+      - {field: force, positional: true, position: 3, source: $from(seed).force, optional: true, default: "-"}
+      - {field: dry_run, positional: true, position: 4, source: $from(seed).dry_run, optional: true, default: "-"}
+      - {field: release_dir, positional: true, position: 5, source: $from(seed).release_dir, optional: true, default: "-"}
+      - {field: home, positional: true, position: 6, source: $from(seed).home, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Read the install request (st017 R1.3) - the agents whose skills install (cursor, claude, copilot, all, or detect, the default, the agents the repository already uses), whether a repository using none passes (if_any), force, dry_run, and release_dir, the release to vendor, else home, the directory install.sh installed it into (GH-192) - filling in the defaults."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.RequestInput>
+      emits:
+        - {signal: InstallRequested, message: builtin.Message<sdlc-manager-install-types.InstallRequest>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: InstallRequested, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The request's agent, if_any, force, dry_run, and release_dir, each a string, with the defaults filled in."
+    side_effects:
+      - {kind: none, target: request, description: "Reads the run's request."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'install_request: <error>'", state_after_failure: "nothing was read or written"}
+
+  - name: install_request_any
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - --arg
+      - default_agent
+      - detect
+      - --arg
+      - default_if_any
+      - "true"
+      - |-
+        $ARGS.positional as $v
+        | def field($i; $default): ($v[$i] // "-") | if . == "-" or . == "" then $default else . end;
+        {agent: field(0; $default_agent), if_any: field(1; $default_if_any), force: field(2; "false"),
+         dry_run: field(3; "false"),
+         # The release the request names, else the home install.sh installed
+         # into, which it names as home (GH-192).
+         release_dir: (field(4; "") | if . == "" then field(5; "") else . end)}
+      - --args
+    argv:
+      - {field: agent, positional: true, position: 1, source: $from(seed).agent, optional: true, default: "-"}
+      - {field: if_any, positional: true, position: 2, source: $from(seed).if_any, optional: true, default: "-"}
+      - {field: force, positional: true, position: 3, source: $from(seed).force, optional: true, default: "-"}
+      - {field: dry_run, positional: true, position: 4, source: $from(seed).dry_run, optional: true, default: "-"}
+      - {field: release_dir, positional: true, position: 5, source: $from(seed).release_dir, optional: true, default: "-"}
+      - {field: home, positional: true, position: 6, source: $from(seed).home, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Read the install request as the upgrade does (srd043 R5) - the agents the repository already uses by default, and a repository using none passes with no skills written."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.RequestInput>
+      emits:
+        - {signal: InstallRequested, message: builtin.Message<sdlc-manager-install-types.InstallRequest>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: InstallRequested, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The request's agent, if_any, force, dry_run, and release_dir, each a string, with the defaults filled in."
+    side_effects:
+      - {kind: none, target: request, description: "Reads the run's request."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'install_request_any: <error>'", state_after_failure: "nothing was read or written"}
+
+  - name: install_request_all
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - --arg
+      - default_agent
+      - all
+      - --arg
+      - default_if_any
+      - "false"
+      - |-
+        $ARGS.positional as $v
+        | def field($i; $default): ($v[$i] // "-") | if . == "-" or . == "" then $default else . end;
+        {agent: field(0; $default_agent), if_any: field(1; $default_if_any), force: field(2; "false"),
+         dry_run: field(3; "false"),
+         # The release the request names, else the home install.sh installed
+         # into, which it names as home (GH-192).
+         release_dir: (field(4; "") | if . == "" then field(5; "") else . end)}
+      - --args
+    argv:
+      - {field: agent, positional: true, position: 1, source: $from(seed).agent, optional: true, default: "-"}
+      - {field: if_any, positional: true, position: 2, source: $from(seed).if_any, optional: true, default: "-"}
+      - {field: force, positional: true, position: 3, source: $from(seed).force, optional: true, default: "-"}
+      - {field: dry_run, positional: true, position: 4, source: $from(seed).dry_run, optional: true, default: "-"}
+      - {field: release_dir, positional: true, position: 5, source: $from(seed).release_dir, optional: true, default: "-"}
+      - {field: home, positional: true, position: 6, source: $from(seed).home, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Read the install request as setup does (srd043) - every agent's skills by default, for a fresh clone that has none."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.RequestInput>
+      emits:
+        - {signal: InstallRequested, message: builtin.Message<sdlc-manager-install-types.InstallRequest>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: InstallRequested, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The request's agent, if_any, force, dry_run, and release_dir, each a string, with the defaults filled in."
+    side_effects:
+      - {kind: none, target: request, description: "Reads the run's request."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start", message_shape: "'install_request_all: <error>'", state_after_failure: "nothing was read or written"}
+
+  - name: install_source
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        src=$1
+        [ "$src" != - ] || src=
+        settings=.sdlc-manager.yaml
+        home=
+        if [ -f "$settings" ]; then
+          [ -n "$src" ] || src=$(yq -r '.source // ""' "$settings") || exit 1
+          home=$(yq -r '.home // ""' "$settings") || exit 1
+        fi
+        if [ -z "$home" ]; then
+          data=$XDG_DATA_HOME
+          [ -n "$data" ] || data=$HOME/.local/share
+          home=$data/sdlc-manager
+        fi
+        root=$src
+        [ -n "$root" ] || root=$home
+        release= agents= units= schemas= roster= templates= core= reason=
+        if [ -d "$root/plugin/agents" ]; then
+          root=$(cd "$root" && pwd) || exit 1
+          release=source:$root
+          agents=$root/plugin/agents units=$root/plugin/units schemas=$root/plugin/schemas
+          roster=$root/plugin/roster.yaml templates=$root/plugin/templates
+          for c in "$root/../declarative-agents/agent-core/tools" "$root/agent-core/tools"; do
+            if [ -d "$c" ]; then core=$(cd "$c" && pwd) || exit 1; break; fi
+          done
+          [ -n "$core" ] || core=$root/../declarative-agents/agent-core/tools
+        elif [ -d "$root/agents" ] && [ -f "$root/release" ]; then
+          root=$(cd "$root" && pwd) || exit 1
+          release=$(tr -d ' \n' < "$root/release")
+          agents=$root/agents units=$root/units schemas=$root/schemas
+          roster=$root/roster.yaml templates=$root/templates core=$root/agent-core/tools
+        else
+          reason="no sdlc-manager profiles installed at $root; install them with install.sh, or set home in $settings; nothing was written"
+        fi
+        if [ -z "$reason" ]; then
+          missing=
+          for d in "$units" "$schemas" "$core"; do [ -d "$d" ] || missing="$missing $d"; done
+          [ -f "$roster" ] || missing="$missing $roster"
+          [ -z "$missing" ] || reason="the release at $root lacks$missing, which the vendored profiles read; install a release that ships them; nothing was written"
+        fi
+        jq -cn --arg release "$release" --arg root "$root" --arg agents "$agents" --arg units "$units" --arg schemas "$schemas" \
+          --arg roster "$roster" --arg templates "$templates" --arg core "$core" --arg reason "$reason" \
+          '{release: $release, root: $root, agents: $agents, units: $units, schemas: $schemas, roster: $roster, templates: $templates, core_tools: $core, reason: $reason}'
+      - install_source
+    argv:
+      - {field: release_dir, positional: true, position: 1, source: $from(install_request).release_dir, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Find the release to vendor (st017 R1.3) - the request's release_dir, else the settings' source, a checkout of sdlc-manager with declarative-agents beside it, else the release install.sh unpacked in the settings' home or the data home's sdlc-manager - and the agents, units, schemas, roster, templates, and agent-core tools it ships."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.SourceInput>
+      emits:
+        - {signal: SourceRead, message: builtin.Message<sdlc-manager-install-types.Source>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SourceRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: "The release, its directories, and why none is found (reason), empty when one is."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Reads the settings and the release's directories."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "sh, yq, or jq cannot start", message_shape: "'install_source: <error>'", state_after_failure: "nothing was written"}
+
+  - name: install_found
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: "Whether a release to vendor is found; with none, nothing is written (GH-49)."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: SourceFound, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoSource, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(source).reason
+      op: empty
+      operand_type: string
+      satisfied: SourceFound
+      unsatisfied: NoSource
+
+  - name: install_vendor_plan
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        release=$1 agents=$2 units=$3 schemas=$4 core=$5 force=$6 templates=$7 roster=$8
+        v=.sdlc-manager
+        sums() { if command -v sha256sum >/dev/null 2>&1; then xargs -0 sha256sum; else xargs -0 shasum -a 256; fi; }
+        # tree DEST SOURCE: each file of SOURCE as DEST/<path>, its digest, and
+        # where it comes from.
+        tree() {
+          (cd "$2" && find . -type f -print0 | sums) | awk -v to="$1" -v from="$2" '
+            { d = $1; p = substr($0, length($1) + 3); sub(/^\*/, "", p); sub(/^\.\//, "", p); if (p == "-") next
+              printf "%s/%s\t%s\t%s/%s\n", to, p, d, from, p }'
+        }
+        { tree "$v/agents" "$agents" && tree "$v/units" "$units" && tree "$v/schemas" "$schemas" && tree "$v/agent-core/tools" "$core"; } > "$work/want" || exit 1
+        # The templates and the roster doctor repairs to, the release's as vendored
+        # (st017 R1.2), where the release ships them.
+        if [ -n "$templates" ] && [ "$templates" != - ] && [ -d "$templates" ]; then tree "$v/templates" "$templates" >> "$work/want" || exit 1; fi
+        if [ -n "$roster" ] && [ "$roster" != - ] && [ -f "$roster" ]; then
+          d=$(printf '%s\0' "$roster" | sums | awk '{ print $1 }')
+          printf '%s/roster.yaml\t%s\t%s\n' "$v" "$d" "$roster" >> "$work/want" || exit 1
+        fi
+        : > "$work/have"
+        if [ -d "$v" ]; then
+          (find "$v" -type f ! -path "$v/manifest.json" -print0 | sums) | awk '{ d = $1; p = substr($0, length($1) + 3); sub(/^\*/, "", p); if (p != "-") printf "%s\t%s\n", p, d }' > "$work/have" || exit 1
+        fi
+        old='{"release": "", "files": {}}'
+        if [ -f "$v/manifest.json" ]; then old=$(jq -c '{release: (.release // ""), files: (.files // {})}' "$v/manifest.json") || exit 1; fi
+        jq -R 'split("\t") | {rel: .[0], digest: .[1], src: .[2]}' "$work/want" | jq -s . > "$work/want.json" || exit 1
+        jq -R 'split("\t") | {key: .[0], value: .[1]}' "$work/have" | jq -s 'from_entries' > "$work/have.json" || exit 1
+        jq -c -n --slurpfile want "$work/want.json" --slurpfile have "$work/have.json" --argjson old "$old" \
+          --arg release "$release" --arg force "$force" '
+          def releasekey: if test("^v0\\.[0-9]{8}\\.[0-9]+$") then ["date"] + (.[3:] | split(".") | map(tonumber))
+            elif test("^sdlc-manager/v[0-9]+\\.[0-9]+\\.[0-9]+$") then ["semver"] + (.[14:] | split(".") | map(tonumber))
+            else null end;
+          def older($a; $b): ($a | releasekey) as $x | ($b | releasekey) as $y
+            | $x != null and $y != null and $x[0] == $y[0] and $x < $y;
+          ($force == "true") as $force
+          | $have[0] as $have
+          | ($want[0] | map(.rel)) as $wanted
+          | [$want[0][] | ($have[.rel]) as $h | ($old.files[.rel] // "") as $o
+              | if $h == null then {path: .rel, action: "created", src, record: .digest}
+                elif $h == .digest then {path: .rel, action: "unchanged", record: .digest}
+                elif $h != $o and ($force | not) then
+                  {path: .rel, action: "kept", reason: (if $o == "" then "not vendored by sdlc-manager; kept" else "edited since it was vendored; kept" end), record: $o}
+                else {path: .rel, action: "updated", src, record: .digest} end] as $ops
+          | [($old.files | keys) - $wanted | .[] | . as $r | ($have[$r]) as $h | select($h != null)
+              | if $h != $old.files[$r] and ($force | not) then {path: $r, action: "kept", reason: "edited, and the release no longer has it", record: $old.files[$r]}
+                else {path: $r, action: "removed"} end] as $gone
+          | ($ops + $gone) as $all
+          | {release: $release,
+             refusal: (if older($release; $old.release) then
+               ".sdlc-manager vendors \($old.release), newer than the release \($release) installed on this machine; run install.sh \($old.release) here, or revert the upgrade'"'"'s merge to go back on purpose; nothing was written" else "" end),
+             ops: [$all[] | select(.action != "unchanged") | del(.record)],
+             unchanged: ([$all[] | select(.action == "unchanged")] | length),
+             total: ($all | length),
+             manifest: {release: $release, files: ([$all[] | select(.record != null) | {key: .path, value: .record}] | sort_by(.key) | from_entries)}}'
+      - install_vendor_plan
+    argv:
+      - {field: release, positional: true, position: 1, source: $from(source).release, optional: true, default: "-"}
+      - {field: agents, positional: true, position: 2, source: $from(source).agents, optional: true, default: "-"}
+      - {field: units, positional: true, position: 3, source: $from(source).units, optional: true, default: "-"}
+      - {field: schemas, positional: true, position: 4, source: $from(source).schemas, optional: true, default: "-"}
+      - {field: core_tools, positional: true, position: 5, source: $from(source).core_tools, optional: true, default: "-"}
+      - {field: force, positional: true, position: 6, source: $from(install_request).force, optional: true, default: "-"}
+      - {field: templates, positional: true, position: 7, source: $from(source).templates, optional: true, default: "-"}
+      - {field: roster, positional: true, position: 8, source: $from(source).roster, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Plan the vendoring (GH-29; st017 R1.5) - each file of the release's agents, units, schemas, templates, roster, and agent-core tools as .sdlc-manager holds it, created, updated, unchanged, kept when a person edited it, or removed when the release no longer has it - and refuse a release older than the one vendored (GH-2899). It writes nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.VendorPlanInput>
+      emits:
+        - {signal: VendorPlanned, message: builtin.Message<sdlc-manager-install-types.VendorPlan>}
+        - {signal: VendorUnplanned, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: VendorPlanned, parse: json}
+      - {exit: 1, signal: VendorUnplanned}
+      - {default: CommandError}
+    output:
+      description: "Each file's action, the manifest the vendoring leaves, and the refusal, empty when the release may be vendored."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Reads the release and .sdlc-manager."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: VendorUnplanned, condition: "a directory or the manifest cannot be read", message_shape: "'<the output>'", state_after_failure: "nothing was written"}
+      - {signal: CommandError, condition: "sh or jq cannot start", message_shape: "'install_vendor_plan: <error>'", state_after_failure: "nothing was written"}
+
+  - name: install_vendor_allowed
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: "Whether the release may be vendored: not older than the one .sdlc-manager vendors (GH-2899)."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: VendorAllowed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: VendorRefused, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(vendor_plan).refusal
+      op: empty
+      operand_type: string
+      satisfied: VendorAllowed
+      unsatisfied: VendorRefused
+
+  - name: install_skills_render
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        agents=$(cd "$1" && pwd) && units=$(cd "$2" && pwd) || exit 1
+        roster=$3 templates=$4
+        [ "$templates" != - ] || templates=
+        find "$agents" "$units" -type f -name '*.yaml' | LC_ALL=C sort > "$work/files"
+        yq -o=json ea '[select(di == 0) | {"file": filename, "doc": .}]' "$agents"/*/profile.yaml > "$work/profiles.json" || exit 1
+        jq -r '.[] | (.file | sub("/[^/]*$"; "")) + "/" + .doc.machine' "$work/profiles.json" > "$work/machine-files" || exit 1
+        xargs yq -o=json ea '[select(di == 0) | {"file": filename, "doc": .}]' < "$work/machine-files" > "$work/machines.json" || exit 1
+        jq -r '.[] | (.file | sub("/[^/]*$"; "")) as $d | (.doc.compose // [])[] | $d + "/" + .template' "$work/machines.json" > "$work/template-files" || exit 1
+        echo '[]' > "$work/templates.json"
+        if [ -s "$work/template-files" ]; then
+          xargs yq -o=json ea '[select(di == 0) | {"file": filename, "doc": {"purpose": (.purpose // "")}}]' < "$work/template-files" > "$work/templates.json" || exit 1
+        fi
+        jq -r '.[] | select((.doc.libraries.providers // "") != "") | (.file | sub("/[^/]*$"; "")) as $d
+          | (.doc.tool_declarations // [])[] | select((startswith("/") or startswith("..") or test("^[a-z][a-z0-9-]*:")) | not) | $d + "/" + .' "$work/profiles.json" > "$work/decl-files" || exit 1
+        echo '[]' > "$work/decls.json"
+        if [ -s "$work/decl-files" ]; then
+          xargs yq -o=json ea '[select(di == 0) | {"file": filename, "doc": {"tools": [(.tools // [])[] | {"name": .name, "type": .type, "binary": (.binary // ""), "args": (.args // []), "init": (.init // ""), "profile": (.config.profile // "")}]}}]' < "$work/decl-files" > "$work/decls.json" || exit 1
+        fi
+        xargs yq -o=json ea '[select(di == 0) | {"file": filename, "imports": ((select(tag == "!!map") | .imports // []) // [] | map(select(test("^/") | not)))}]' < "$work/files" > "$work/imports.json" || exit 1
+        xargs grep -H 'source: \$from(seed)\.' < "$work/files" > "$work/sources" || [ $? -eq 1 ] || exit 1
+        jq -R . "$work/sources" | jq -s . > "$work/sources.json" || exit 1
+        jq -R . "$work/files" | jq -s . > "$work/files.json" || exit 1
+        yq -o=json . "$roster" > "$work/roster.json" || exit 1
+        cat > "$work/render.jq" <<'JQ'
+        def trim: sub("^[ \t\n\r]+"; "") | sub("[ \t\n\r]+$"; "");
+        def indent: trim | split("\n") | (.[0:1] + (.[1:] | map("   " + .))) | join("\n");
+        def words: [splits("[ \t\n\r]+")] | map(select(. != "")) | join(" ");
+        def andjoin: if length > 1 then (.[0:-1] | join(", ")) + " and " + .[-1] else join(", ") end;
+        def norm: split("/") | reduce .[] as $s ([]; if $s == ".." and length > 0 and .[-1] != ".." then .[0:-1] elif $s == "." or ($s == "" and length > 0) then . else . + [$s] end) | join("/");
+        def dir: sub("/[^/]*$"; "");
+        def run($n): "agent-kernel --profile .sdlc-manager/agents/\($n)/profile.yaml --core-root .sdlc-manager/agent-core --directory .";
+        def outside: startswith("/") or startswith("..") or test("^[a-z][a-z0-9-]*:");
+        def record: "\nIts report is the run's record (GH-235): read what it printed, and don't look up\nagain with gh or git what the report already says, such as an issue's number,\nlabels and admission, a merge's commit and closes, or a check's findings.\n";
+        def runsection($name; $params; $model; $steps):
+          "\n## Run\n\n"
+          + (if $model then "The agent runs this workflow with a model, from the repository's root:\n\n"
+             else "Run the workflow with the agent, from the repository's root; its\nwords are the machine's states, so do not run them by hand:\n\n" end)
+          + "    \(run($name))\n"
+          + (if ($params | length) > 0 then
+               "\nIts request may set \($params | andjoin): top-level fields of the --request file, each a string, \"24\" and not 24."
+               + (if any($params[]; . == "project" or . == "issue") then " Left unset, the project is the one the checkout's origin names, and the issue the number the branch is named for." else "" end)
+               + "\n"
+             else "" end)
+          + record
+          + (if $model then
+               "\nWithout a model configured for the agent, do the model's part yourself:\nwrite what it would write, and run each of its words through the\nmodel-free profile named for it, the word's parameters as top-level\nfields of the request (agent-kernel --request request.json):\n\n"
+               + ($steps | join("\n")) + "\n"
+               + "\nThe steps below say what each word is for.\n"
+             else "" end);
+
+        $in[0] as $in
+        | ($in.profiles | map({key: (.file | dir | sub(".*/"; "")), value: .}) | from_entries) as $profiles
+        | ($in.machines | map({key: (.file | norm), value: .doc}) | from_entries) as $machines
+        | ($in.templates | map({key: (.file | norm), value: .doc}) | from_entries) as $templates
+        | ($in.decls | map({key: (.file | norm), value: .doc}) | from_entries) as $decls
+        | ($in.imports | map({key: (.file | norm), value: ((.file | dir) as $d | .imports | map($d + "/" + . | norm))}) | from_entries) as $imports
+        | ($in.sources | reduce .[] as $l ({}; ($l | capture("^(?<f>[^:]*):(?<line>.*)$")) as $c
+            | if ($c.line | trim | startswith("#")) then . else .[$c.f | norm] += [$c.line | scan("source: \\$from\\(seed\\)\\.([a-z0-9_]+)") | .[0]] end)) as $sources
+        | ($in.files | map(norm)) as $files
+        | ($files | map({key: ., value: true}) | from_entries) as $exists
+        | ($profiles | keys) as $names
+        | (reduce $names[] as $n ({};
+            ($in.agents + "/" + $n + "/") as $prefix
+            | [$files[] | select(startswith($prefix))] as $own
+            | (reduce range(0; 64) as $_ ({seen: $own, next: $own};
+                if (.next | length) == 0 then . else
+                  ([.next[] | ($imports[.] // [])[] | select($exists[.] // false)] | unique) as $new
+                  | ($new - .seen) as $fresh | {seen: (.seen + $fresh), next: $fresh} end) | .seen) as $closure
+            | .[$n] = ([$closure[] | ($sources[.] // [])[]] | unique))) as $params
+        | [$names[] as $n | $profiles[$n].doc as $prof
+           | (($profiles[$n].file | dir) + "/" + $prof.machine | norm) as $mpath
+           | ($machines[$mpath] // error("\($n): no machine \($prof.machine)")) as $m
+           | ([($m.compose // [])[] | ($templates[($mpath | dir) + "/" + .template | norm].purpose // "") as $p
+                | if ($p | trim) == "" or (.as // "") == "" then error("\($n): composed template \(.template) needs a purpose and a prefix to render as a step") else {name: .as, meaning: $p} end]) as $words
+           | (($prof.libraries.providers // "") != "") as $model
+           | (if $model then [($prof.tool_declarations // [])[] | select(outside | not)
+                | ($decls[($profiles[$n].file | dir) + "/" + . | norm].tools // [])[]
+                | (if .init == "self_invoke" and .profile != "" and (.profile | split("/") | last) == "profile.yaml"
+                   then (.profile | split("/") | .[-2] // "") else null end) as $child
+                | if $child != null and ($names | index([$child])) != null then "- \(.name): `\(run($child)) --request request.json`"
+                  elif .type != "exec" then empty
+                  else ({issue_pop: "pop", issue_merge: "merge", reports_week: "status", reports_aggregate: "aggregate"}[.name] // (.name | gsub("_"; "-"))) as $p
+                  | if ($names | index([$p])) != null then "- \(.name): `\(run($p)) --request request.json`"
+                    elif .binary != "sdlc-manager" then "- \(.name): `\([.binary] + (.args // []) | join(" "))`"
+                    else error("\($n)'s word \(.name) has no model-free profile \($p)") end end]
+              else [] end) as $steps
+           | ($m.purpose // "" | trim | split("\n\n")) as $paras
+           | if ($paras[0] // "") == "" then error("machine \($m.name) has no purpose to render from")
+             elif ($m.states // [] | length) == 0 then error("machine \($m.name) has no states to render from") else . end
+           | ($m.terminal_states // []) as $terminal
+           | [($m.states + $words)[] | select(.name != $m.initial_state and (.name as $s | $terminal | index([$s]) | not))] as $steplist
+           | if ($steplist | length) == 0 then error("machine \($m.name) has no steps between its initial and terminal states") else . end
+           | {name: $n, description: ($paras[0] | words),
+              body: ("# \($n)\n"
+                + ($paras[1:] | map("\n" + . + "\n") | join(""))
+                + runsection($n; $params[$n]; $model; $steps)
+                + "\nThe steps are the machine states of .sdlc-manager/agents/\($n)/profile.yaml, in order;\nthe runtime executes the same machine (design.md D14).\n\n"
+                + ([$steplist | to_entries[] | "\(.key + 1). **\(.value.name)** — \(.value.meaning // "" | indent)\n"] | join(""))
+                + "\nA run ends in a terminal state:\n\n"
+                + ([$m.states[] | select(.name as $s | $terminal | index([$s])) | "- **\(.name)** — \(.meaning // "" | indent)\n"] | join("")))}
+          ] as $rendered
+        | ($rendered | map({key: .name, value: .}) | from_entries) as $byname
+        | ([$in.roster.workflows[] | $byname[.] // error("the roster's workflow \(.) has no profile")]
+           + [$in.roster.groups[] as $g
+              | {name: $g.name, description: $g.description,
+                 body: ("# \($g.name)\n\n\($g.intro)\n\nEach runs a model-free profile the repository vendored, with the agent, from the\nrepository's root; a word's parameters go in the request as its top-level\nfields (agent-kernel --request request.json), and the profile's own skill text is its machine,\n.sdlc-manager/agents/<name>/machine.yaml.\n" + record
+                   + ([$g.profiles[] as $p | ($byname[$p] // error("the \($g.name) group's \($p) has no profile")) as $s
+                       | "\n## \($p)\n\n\($s.description)\n\n    \(run($p)) --request request.json\n"
+                         + (if ($params[$p] | length) > 0 then "\nIts request may set \($params[$p] | join(", ")).\n" else "" end)] | join("")))}])
+        | sort_by(.name)
+        JQ
+        jq -n --arg agents "$agents" \
+          --slurpfile profiles "$work/profiles.json" --slurpfile machines "$work/machines.json" \
+          --slurpfile templates "$work/templates.json" --slurpfile decls "$work/decls.json" \
+          --slurpfile imports "$work/imports.json" --slurpfile sources "$work/sources.json" \
+          --slurpfile files "$work/files.json" --slurpfile roster "$work/roster.json" \
+          '{agents: $agents, profiles: $profiles[0], machines: $machines[0], templates: $templates[0], decls: $decls[0],
+            imports: $imports[0], sources: $sources[0], files: $files[0], roster: $roster[0]}' > "$work/in.json" || exit 1
+        jq -c -n --slurpfile in "$work/in.json" -f "$work/render.jq" > "$work/skills.json" || exit 1
+        yq -p=json -o=json -I=0 '[.[] | . + {"head": ({"name": .name, "description": .description} | to_yaml | sub("\n$"; ""))}]' "$work/skills.json" > "$work/headed.json" || exit 1
+        mkdir "$work/skills"
+        jq -r '.[] | .name' "$work/headed.json" | while IFS= read -r name; do
+          jq -j --arg n "$name" '.[] | select(.name == $n) | "---\n" + .head + "\n---\n" + .body' "$work/headed.json" > "$work/skills/$name" || exit 1
+        done || exit 1
+        (cd "$work/skills" && if command -v sha256sum >/dev/null 2>&1; then sha256sum -- *; else shasum -a 256 -- *; fi) > "$work/digests" || exit 1
+        jq -R 'capture("^(?<d>[0-9a-f]+) [ *](?<n>.*)$") | {key: .n, value: .d}' "$work/digests" | jq -s 'from_entries' > "$work/digests.json" || exit 1
+        # The claude agent's hooks, from the release's templates/claude/hooks
+        # (GH-224): each script with the checksum its stamp records, and the
+        # settings.json entry its "# claude-hook:" line names - the event, the
+        # matcher, and the timeout - each run as sh on the script in the project.
+        echo '[]' > "$work/hooks.json"
+        if [ -n "$templates" ] && [ -d "$templates/claude/hooks" ]; then
+          for f in "$templates"/claude/hooks/*; do
+            [ -f "$f" ] || continue
+            d=$( (if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi) < "$f" | cut -d' ' -f1) || exit 1
+            meta=$(sed -n 's/^# claude-hook: //p' "$f" | head -n 1)
+            jq -Rs --arg n "$(basename "$f")" --arg d "$d" --arg meta "$meta" '
+              ($meta | [splits(" +")] | map(select(contains("=")) | capture("^(?<k>[^=]+)=(?<v>.*)$")) | map({(.k): .v}) | add // {}) as $m
+              | {agent: "claude", name: $n, body: ., digest: $d,
+                 event: ($m.event // "PostToolUse"), matcher: ($m.matcher // "*"), timeout: (($m.timeout // "10") | tonumber)}' "$f" || exit 1
+          done | jq -s . > "$work/hooks.json" || exit 1
+        fi
+        jq -c 'if length == 0 then null else
+            {hooks: (group_by(.event) | map({key: .[0].event, value: [.[] | {matcher, hooks: [{type: "command",
+              command: ("sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/" + .name + "\""), timeout}]}]}) | from_entries)} end' \
+          "$work/hooks.json" > "$work/settings.json" || exit 1
+        jq -c --slurpfile d "$work/digests.json" --slurpfile hooks "$work/hooks.json" --slurpfile settings "$work/settings.json" \
+          '{skills: [.[] | {name, description, head, body, digest: $d[0][.name]}], hooks: $hooks[0], settings: $settings[0]}' "$work/headed.json"
+      - install_skills_render
+    argv:
+      - {field: agents, positional: true, position: 1, source: $from(source).agents, optional: true, default: "-"}
+      - {field: units, positional: true, position: 2, source: $from(source).units, optional: true, default: "-"}
+      - {field: roster, positional: true, position: 3, source: $from(source).roster, optional: true, default: "-"}
+      - {field: templates, positional: true, position: 4, source: $from(source).templates, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Render the release's skills (srd037; GH-2749) - each workflow of plugin/roster.yaml from its profile's machine, its purpose, request parameters, steps, and terminal states, and each group listing its members' run commands - with each skill's checksum for its stamp; and the claude agent's hook scripts from the release's templates/claude/hooks, with the settings.json entry each one's claude-hook line names (GH-224). It writes nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.RenderInput>
+      emits:
+        - {signal: SkillsRendered, message: builtin.Message<sdlc-manager-install-types.Rendered>}
+        - {signal: SkillsUnrendered, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SkillsRendered, parse: json}
+      - {exit: 1, signal: SkillsUnrendered}
+      - {default: CommandError}
+    output:
+      description: "Each skill's name, description, front matter, body, and checksum."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Reads the release's profiles, units, and roster."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: SkillsUnrendered, condition: "a profile, machine, or the roster cannot be read or renders no skill", message_shape: "'<the output>'", state_after_failure: "nothing was written"}
+      - {signal: CommandError, condition: "sh, yq, or jq cannot start", message_shape: "'install_skills_render: <error>'", state_after_failure: "nothing was written"}
+
+  - name: install_skills_plan
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/render.json" || exit 1
+        agent=$1 ifany=$2 force=$3 release=$4
+        [ "$agent" != - ] || agent=
+        sum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+        skills_dir() { case $1 in cursor) echo .cursor/skills ;; claude) echo .claude/skills ;; copilot) echo .github/skills ;; esac; }
+        # stamp FILE: "ours edited", from the stamp's recorded checksum of the
+        # file without its stamp line.
+        stamp() {
+          n=$(grep -n -m1 -E '^<!-- (skill|tpm) install version=[^ ]+ sha256=[0-9a-f]{64} -->$' "$1" | cut -d: -f1)
+          if [ -z "$n" ]; then echo "false false"; return; fi
+          recorded=$(sed -n "$n"p "$1" | sed -E 's/^.* sha256=([0-9a-f]{64}) -->$/\1/')
+          actual=$(sed "$n"d "$1" | sum | cut -d' ' -f1)
+          if [ "$recorded" = "$actual" ]; then echo "true false"; else echo "true true"; fi
+        }
+        # hstamp FILE: "ours edited" for a hook script, whose stamp is a shell
+        # comment (GH-224).
+        hstamp() {
+          n=$(grep -n -m1 -E '^# sdlc-manager install version=[^ ]+ sha256=[0-9a-f]{64}$' "$1" | cut -d: -f1)
+          if [ -z "$n" ]; then echo "false false"; return; fi
+          recorded=$(sed -n "$n"p "$1" | sed -E 's/^.* sha256=([0-9a-f]{64})$/\1/')
+          actual=$(sed "$n"d "$1" | sum | cut -d' ' -f1)
+          if [ "$recorded" = "$actual" ]; then echo "true false"; else echo "true true"; fi
+        }
+        plan() { jq -cn --arg refusal "$1" --arg agents "$2" '{refusal: $refusal, agents: ($agents | split(" ") | map(select(. != ""))), results: [], writes: [], removes: [], skills: {}, exclude: null}'; }
+
+        exclude=$(git rev-parse --path-format=absolute --git-path info/exclude) || { plan "$(pwd) is not a git repository; install writes into a clone" ""; exit 0; }
+        # Every stamped file in an agent's skills directory or its earlier command
+        # layout, before the run: agent, skill, path, layout, edited.
+        : > "$work/stamped"
+        for a in cursor claude copilot; do
+          case $a in cursor) legacy=.cursor/commands suffix=.md ;; claude) legacy=.claude/commands suffix=.md ;; copilot) legacy=.github/prompts suffix=.prompt.md ;; esac
+          for f in "$(skills_dir "$a")"/*/SKILL.md "$legacy"/*"$suffix"; do
+            [ -f "$f" ] || continue
+            case $f in
+              "$legacy"/*) layout=legacy name=$(basename "$f" "$suffix")
+                if [ "$suffix" = .md ]; then case $name in *.prompt) continue ;; esac; fi ;;
+              *) layout=skills name=$(basename "$(dirname "$f")") ;;
+            esac
+            set -- $(stamp "$f")
+            [ "$1" = true ] || continue
+            printf '%s\t%s\t%s\t%s\t%s\n' "$a" "$name" "$f" "$layout" "$2" >> "$work/stamped"
+          done
+        done
+        for f in .claude/hooks/*; do
+          [ -f "$f" ] || continue
+          set -- $(hstamp "$f")
+          [ "$1" = true ] || continue
+          printf 'claude\thook:%s\t%s\thooks\t%s\n' "$(basename "$f")" "$f" "$2" >> "$work/stamped"
+        done
+
+        values=$(printf '%s' "$agent" | tr ',' ' ')
+        [ -n "$values" ] || values=detect
+        agents=
+        if [ "$values" = installed ]; then
+          # The agents whose skills are installed here: a file carrying the stamp in
+          # any of their layouts, as doctor checks them (srd043 R4.3).
+          for a in cursor claude copilot; do
+            cut -f1 "$work/stamped" | grep -qx "$a" && agents="$agents $a"
+          done
+          if [ -z "$agents" ]; then
+            jq -cn '{refusal: "", agents: [], none: true, writes: [], removes: [], skills: {}, exclude: null,
+              results: [{agent: "", skill: "", path: ".", action: "none", reason: "no skills are installed here"}]}'
+            exit 0
+          fi
+        elif [ "$values" = detect ]; then
+          [ -e .cursor ] && agents="$agents cursor"
+          { [ -e .claude ] || [ -e CLAUDE.md ]; } && agents="$agents claude"
+          { [ -e .github/copilot-instructions.md ] || [ -e .github/skills ] || [ -e .github/prompts ]; } && agents="$agents copilot"
+          if [ -z "$agents" ]; then
+            if [ "$ifany" = true ]; then
+              jq -cn '{refusal: "", agents: [], none: true, writes: [], removes: [], skills: {}, exclude: null,
+                results: [{agent: "", skill: "", path: ".", action: "none", reason: "the repository uses no agent sdlc-manager knows; no skills written"}]}'
+              exit 0
+            fi
+            plan "the repository uses no agent sdlc-manager knows (no .cursor, .claude or CLAUDE.md, or copilot's instructions or skills under .github); name the agents in the request's agent field: cursor, claude, copilot, or all" ""
+            exit 0
+          fi
+        else
+          for v in $values; do
+            case $v in
+              all) agents=" cursor claude copilot"; break ;;
+              cursor | claude | copilot) case " $agents " in *" $v "*) ;; *) agents="$agents $v" ;; esac ;;
+              *) plan "unknown agent \"$v\"; use cursor, claude, copilot, or all" ""; exit 0 ;;
+            esac
+          done
+        fi
+
+        # The skills as install writes them: front matter, the stamp naming the
+        # release and the checksum of the rest, then the body.
+        mkdir "$work/want"
+        jq -r '.skills[].name' "$work/render.json" > "$work/names" || exit 1
+        while IFS= read -r name; do
+          jq -j --arg n "$name" --arg v "$release" '.skills[] | select(.name == $n)
+            | "---\n" + .head + "\n---\n" + "<!-- skill install version=\($v) sha256=\(.digest) -->\n" + .body' "$work/render.json" > "$work/want/$name" || exit 1
+        done < "$work/names"
+        # The claude agent's hook scripts (GH-224): each with its stamp on the line
+        # after its first, recording the checksum of the rest.
+        jq -r '(.hooks // [])[].name' "$work/render.json" > "$work/hooknames" || exit 1
+        sed 's/^/hook:/' "$work/hooknames" > "$work/hookkeys" || exit 1
+        while IFS= read -r name; do
+          jq -j --arg n "$name" --arg v "$release" '.hooks[] | select(.name == $n) | (.body | split("\n")) as $l
+            | $l[0] + "\n# sdlc-manager install version=\($v) sha256=\(.digest)\n" + ($l[1:] | join("\n"))' "$work/render.json" > "$work/want/hook:$name" || exit 1
+        done < "$work/hooknames"
+
+        # What install does to each file: agent, skill, path, action, reason.
+        : > "$work/results"
+        for a in $agents; do
+          dir=$(skills_dir "$a")
+          while IFS= read -r name; do
+            path=$dir/$name/SKILL.md reason=
+            if [ ! -f "$path" ]; then action=created
+            elif cmp -s "$path" "$work/want/$name"; then action=unchanged
+            else
+              set -- $(stamp "$path")
+              if [ "$1" = true ] && [ "$2" = false ]; then action=updated
+              elif [ "$force" = true ]; then action=replaced
+              elif [ "$1" = true ]; then action=kept reason="edited since sdlc-manager wrote it; kept"
+              else action=kept reason="not written by sdlc-manager; kept"; fi
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "$a" "$name" "$path" "$action" "$reason" >> "$work/results"
+          done < "$work/names"
+          if [ "$a" = claude ]; then
+            while IFS= read -r name; do
+              path=.claude/hooks/$name reason=
+              if [ ! -f "$path" ]; then action=created
+              elif cmp -s "$path" "$work/want/hook:$name"; then action=unchanged
+              else
+                set -- $(hstamp "$path")
+                if [ "$1" = true ] && [ "$2" = false ]; then action=updated
+                elif [ "$force" = true ]; then action=replaced
+                elif [ "$1" = true ]; then action=kept reason="edited since sdlc-manager wrote it; kept"
+                else action=kept reason="not written by sdlc-manager; kept"; fi
+              fi
+              printf '%s\thook:%s\t%s\t%s\t%s\n' "$a" "$name" "$path" "$action" "$reason" >> "$work/results"
+            done < "$work/hooknames"
+          fi
+          while IFS="$(printf '\t')" read -r sa name path layout edited; do
+            [ "$sa" = "$a" ] || continue
+            if [ "$layout" = skills ] && grep -qxF "$name" "$work/names"; then continue; fi
+            if [ "$layout" = hooks ] && grep -qxF "$name" "$work/hookkeys"; then continue; fi
+            if [ "$edited" = true ]; then
+              reason="no longer shipped but edited; remove it by hand"
+              [ "$layout" = legacy ] && reason="an earlier release's command file, edited since; remove it by hand"
+              printf '%s\t%s\t%s\tkept\t%s\n' "$a" "$name" "$path" "$reason" >> "$work/results"
+            else
+              printf '%s\t%s\t%s\tremoved\t%s\n' "$a" "$name" "$path" "$layout" >> "$work/results"
+            fi
+          done < "$work/stamped"
+        done
+
+        # The claude agent's hook entries in the project's .claude/settings.json
+        # (GH-224): every other key and hook kept, and sdlc-manager's own entries,
+        # those running a .claude/hooks/sdlc-manager- script, replaced by the
+        # release's. A file git tracks, or one that is not JSON, is kept as it is.
+        # The person's own ~/.claude/settings.json is never read or written.
+        case " $agents " in *" claude "*)
+          sp=.claude/settings.json
+          jq -c '.settings // null' "$work/render.json" > "$work/settings-want.json" || exit 1
+          if git ls-files --error-unmatch -- "$sp" > /dev/null 2>&1; then
+            if [ "$(cat "$work/settings-want.json")" != null ]; then
+              printf 'claude\tsettings:claude\t%s\tkept\t%s\n' "$sp" "tracked by git; add the release's hook entries to it in a commit" >> "$work/results"
+            fi
+          elif [ -f "$sp" ] && ! jq -e . "$sp" > /dev/null 2>&1; then
+            printf 'claude\tsettings:claude\t%s\tkept\t%s\n' "$sp" "not JSON; kept" >> "$work/results"
+          else
+            if [ -f "$sp" ]; then jq -c . "$sp" > "$work/settings-have.json" || exit 1; else echo null > "$work/settings-have.json"; fi
+            jq -n --slurpfile have "$work/settings-have.json" --slurpfile want "$work/settings-want.json" '
+              def ours: (.command // "") | tostring | contains(".claude/hooks/sdlc-manager-");
+              ($have[0] // {}) as $h | ($want[0] // {}) as $w
+              | (($h.hooks // {}) | with_entries(.value |= [.[] | .hooks |= [(. // [])[] | select(ours | not)] | select((.hooks | length) > 0)])) as $kept
+              | (reduce (($w.hooks // {}) | to_entries[]) as $e ($kept; .[$e.key] = ((.[$e.key] // []) + $e.value))
+                 | with_entries(select((.value | length) > 0))) as $hooks
+              | (if ($hooks | length) > 0 then $h + {hooks: $hooks} else $h | del(.hooks) end) as $new
+              | {have: $have[0], new: $new}' > "$work/settings-plan.json" || exit 1
+            if jq -e '.have == null and .new == {}' "$work/settings-plan.json" > /dev/null; then :
+            elif jq -e '.have == .new' "$work/settings-plan.json" > /dev/null; then
+              printf 'claude\tsettings:claude\t%s\tunchanged\t\n' "$sp" >> "$work/results"
+            else
+              jq --indent 2 '.new' "$work/settings-plan.json" > "$work/want/settings:claude" || exit 1
+              action=updated
+              jq -e '.have == null' "$work/settings-plan.json" > /dev/null && action=created
+              printf 'claude\tsettings:claude\t%s\t%s\t\n' "$sp" "$action" >> "$work/results"
+            fi
+          fi ;;
+        esac
+
+        lines=null exists=false
+        if [ -f "$exclude" ]; then exists=true lines=$(jq -Rs 'sub("\n$"; "") | split("\n")' "$exclude") || exit 1; fi
+        jq -R . "$work/names" | jq -s . > "$work/names.json" || exit 1
+        (cd "$work/want" && for n in *; do [ -f "$n" ] && jq -Rs --arg n "$n" '{key: $n, value: .}' "$n"; done) | jq -s 'from_entries' > "$work/skills.json" || exit 1
+        jq -R 'split("\t") | {path: .[2]}' "$work/stamped" | jq -s . > "$work/stamped.json" || exit 1
+        jq -R 'split("\t") | {agent: .[0], skill: .[1], path: .[2], action: .[3], reason: (.[4] // "")}' "$work/results" | jq -s . > "$work/results.json" || exit 1
+        jq -cn --slurpfile results "$work/results.json" --slurpfile stamped "$work/stamped.json" --slurpfile skills "$work/skills.json" \
+          --argjson lines "$lines" --argjson exists "$exists" --arg exclude "$exclude" --arg agents "$agents" '
+          "# skill install: the skill files the init and onboard profiles install" as $begin
+          | "# end skill install" as $end
+          | ($results[0] | map(if .action == "removed" then . + {legacy: (.reason == "legacy"), reason: ""} else . end)) as $results
+          | ([$stamped[0][].path] + [$results[] | select(.action == "created" or .action == "updated" or .action == "unchanged" or .action == "replaced") | .path]
+             | unique - [$results[] | select(.action == "removed") | .path] | map("/" + .) | sort) as $owned
+          | ($lines // []) as $lines
+          | ([$lines | index($begin), index("# tpm install: skill commands from the local tpm binary")] ) as $at
+          | (if $at[0] != null then [$at[0], $end] elif $at[1] != null then [$at[1], "# end tpm install"] else null end) as $block
+          | (if $block == null then {before: $lines, entries: [], after: []}
+             else ($lines[$block[0]:] | index($block[1])) as $close
+               | if $close == null then {before: $lines[:$block[0]], entries: $lines[$block[0] + 1:], after: []}
+                 else {before: $lines[:$block[0]], entries: $lines[$block[0] + 1:$block[0] + $close], after: $lines[$block[0] + $close + 1:]} end end) as $file
+          | (if $file.entries == $owned and (($owned | length) > 0 or $exists) then null
+             else ($file.before
+                   + (if ($owned | length) > 0 then (if ($file.before | length) > 0 and $file.before[-1] != "" then [""] else [] end) + [$begin] + $owned + [$end] else [] end)
+                   + $file.after) as $new
+               | {path: $exclude, action: (if $exists then "updated" else "created" end),
+                  content: (($new | join("\n")) | if . == "" then . else . + "\n" end)} end) as $ignore
+          | {refusal: "", agents: ($agents | split(" ") | map(select(. != ""))),
+             results: [$results[] | {agent, skill, path, action} + (if .reason != "" then {reason} else {} end)],
+             writes: [$results[] | select(.action == "created" or .action == "updated" or .action == "replaced") | {path, skill}],
+             removes: [$results[] | select(.action == "removed") | {path, legacy}],
+             skills: $skills[0], exclude: $ignore}'
+      - install_skills_plan
+    stdin_source: $from(skills_render).$
+    argv:
+      - {field: agent, positional: true, position: 1, source: $from(install_request).agent, optional: true, default: "-"}
+      - {field: if_any, positional: true, position: 2, source: $from(install_request).if_any, optional: true, default: "-"}
+      - {field: force, positional: true, position: 3, source: $from(install_request).force, optional: true, default: "-"}
+      - {field: release, positional: true, position: 4, source: $from(source).release, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Plan the skills install (srd037 R2, R3, R6) - for each agent named or detected, each skill created, updated, unchanged, kept when a person edited it, or replaced with force; for the claude agent its hook scripts the same way and its hook entries merged into the project's .claude/settings.json, every other setting kept (GH-224); each stamped skill or hook the release no longer ships removed unless edited; and the block in the clone's .git/info/exclude listing the files install owns - refusing a repository that is no clone or names no agent. It writes nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.SkillsPlanInput>
+      emits:
+        - {signal: SkillsPlanned, message: builtin.Message<sdlc-manager-install-types.SkillsPlan>}
+        - {signal: SkillsUnplanned, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SkillsPlanned, parse: json}
+      - {exit: 1, signal: SkillsUnplanned}
+      - {default: CommandError}
+    output:
+      description: "The agents, each file's action, what to write and remove, and the exclude block; the refusal, empty when install may write."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Reads the agents' skills directories and the clone's exclude file."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: SkillsUnplanned, condition: "a skill file cannot be read", message_shape: "'<the output>'", state_after_failure: "nothing was written"}
+      - {signal: CommandError, condition: "sh, git, or jq cannot start", message_shape: "'install_skills_plan: <error>'", state_after_failure: "nothing was written"}
+
+  - name: install_skills_allowed
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: "Whether the skills may install: the repository is a clone, and the request names agents or the repository uses some."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: SkillsAllowed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: SkillsRefused, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(skills_plan).refusal
+      op: empty
+      operand_type: string
+      satisfied: SkillsAllowed
+      unsatisfied: SkillsRefused
+
+  - name: install_vendor_apply
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/plan.json" || exit 1
+        dry=$1
+        v=.sdlc-manager
+        tab=$(printf '\t')
+        if [ "$dry" != true ]; then
+          jq -r '.ops[] | select(.action == "created" or .action == "updated") | .path + "\t" + .src' "$work/plan.json" > "$work/copies" || exit 1
+          while IFS="$tab" read -r path src; do
+            mkdir -p "$(dirname "$path")" && cp "$src" "$path" || exit 1
+          done < "$work/copies"
+          jq -r '.ops[] | select(.action == "removed") | .path' "$work/plan.json" > "$work/removes" || exit 1
+          while IFS= read -r path; do
+            rm -f "$path" || exit 1
+            d=$(dirname "$path")
+            while [ "$d" != "$v" ] && [ "$d" != . ] && rmdir "$d" 2>/dev/null; do d=$(dirname "$d"); done
+          done < "$work/removes"
+          jq '.manifest' "$work/plan.json" > "$work/manifest.json" || exit 1
+          if ! cmp -s "$work/manifest.json" "$v/manifest.json"; then
+            mkdir -p "$v" && cp "$work/manifest.json" "$v/manifest.json" || exit 1
+          fi
+        fi
+        jq -c --arg dry "$dry" '{release, dry_run: ($dry == "true"), files: [.ops[] | del(.src)], unchanged, total,
+          summary: ("vendored \(.release) into .sdlc-manager: \(.total) files, \(.unchanged) unchanged" + (if $dry == "true" then " (a dry run; nothing was written)" else "" end))}' "$work/plan.json"
+      - install_vendor_apply
+    stdin_source: $from(vendor_plan).$
+    argv:
+      - {field: dry_run, positional: true, position: 1, source: $from(install_request).dry_run, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Vendor the release into .sdlc-manager as planned (GH-29; st017 R1.5) - copy what is created or updated, remove what the release dropped, and write the manifest naming the release and each file's checksum - or, in a dry run, report the plan and write nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.ApplyInput>
+      emits:
+        - {signal: Vendored, message: builtin.Message<sdlc-manager-install-types.Vendored>}
+        - {signal: NotVendored, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Vendored, parse: json}
+      - {exit: 1, signal: NotVendored}
+      - {default: CommandError}
+    output:
+      description: "The release, each file not unchanged with its action, and a summary."
+    side_effects:
+      - {kind: filesystem_write, target: repository, description: "Writes .sdlc-manager's agents, units, schemas, agent-core tools, and manifest; nothing is committed."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: "The files are the checkout's, the person's to commit or discard; a rerun of an older release is refused."}
+    errors:
+      - {signal: NotVendored, condition: "a file cannot be copied or removed", message_shape: "'<the output>'", state_after_failure: "the files copied before the failure are in place; a rerun finishes"}
+      - {signal: CommandError, condition: "sh or jq cannot start", message_shape: "'install_vendor_apply: <error>'", state_after_failure: "nothing was written"}
+
+  - name: install_skills_apply
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        cat > "$work/plan.json" || exit 1
+        dry=$1
+        tab=$(printf '\t')
+        if [ "$dry" != true ]; then
+          jq -r '.writes[] | .path + "\t" + .skill' "$work/plan.json" > "$work/writes" || exit 1
+          while IFS="$tab" read -r path skill; do
+            mkdir -p "$(dirname "$path")" && jq -j --arg s "$skill" '.skills[$s]' "$work/plan.json" > "$path" || exit 1
+          done < "$work/writes"
+          jq -r '.removes[] | .path + "\t" + (.legacy | tostring)' "$work/plan.json" > "$work/removes" || exit 1
+          while IFS="$tab" read -r path legacy; do
+            rm -f "$path" || exit 1
+            [ "$legacy" = true ] || rmdir "$(dirname "$path")" 2>/dev/null || true
+          done < "$work/removes"
+          if jq -e '.exclude != null' "$work/plan.json" > /dev/null; then
+            path=$(jq -r '.exclude.path' "$work/plan.json") || exit 1
+            mkdir -p "$(dirname "$path")" && jq -j '.exclude.content' "$work/plan.json" > "$path" || exit 1
+          fi
+        fi
+        jq -c --arg dry "$dry" '{agents, dry_run: ($dry == "true"), results, exclude: (.exclude.action // "")}' "$work/plan.json"
+      - install_skills_apply
+    stdin_source: $from(skills_plan).$
+    argv:
+      - {field: dry_run, positional: true, position: 1, source: $from(install_request).dry_run, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: "Install the skills as planned (srd037) - write what is created, updated, or replaced, remove the stale ones, and rewrite the exclude block - or, in a dry run, report the plan and write nothing."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.ApplyInput>
+      emits:
+        - {signal: SkillsInstalled, message: builtin.Message<sdlc-manager-install-types.SkillsInstalled>}
+        - {signal: SkillsUninstalled, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SkillsInstalled, parse: json}
+      - {exit: 1, signal: SkillsUninstalled}
+      - {default: CommandError}
+    output:
+      description: "The agents, each file's action, and what was done to the exclude file."
+    side_effects:
+      - {kind: filesystem_write, target: repository, description: "Writes the agents' skill files, which git ignores, and the clone's .git/info/exclude; nothing is committed."}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: "The skill files are untracked and ignored; a rerun rewrites only what differs."}
+    errors:
+      - {signal: SkillsUninstalled, condition: "a skill file or the exclude file cannot be written", message_shape: "'<the output>'", state_after_failure: "the files written before the failure are in place; a rerun finishes"}
+      - {signal: CommandError, condition: "sh or jq cannot start", message_shape: "'install_skills_apply: <error>'", state_after_failure: "nothing was written"}
+
+  - name: install_vendored_check
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        v=.sdlc-manager
+        sums() { if command -v sha256sum >/dev/null 2>&1; then xargs -0 sha256sum; else xargs -0 shasum -a 256; fi; }
+        if [ ! -f "$v/manifest.json" ]; then
+          echo "nothing is vendored in $v; run the upgrade profile"
+          exit 1
+        fi
+        : > "$work/have"
+        (find "$v" -type f ! -path "$v/manifest.json" -print0 | sums) | awk '{ d = $1; p = substr($0, length($1) + 3); sub(/^\*/, "", p); if (p != "-") printf "%s\t%s\n", p, d }' > "$work/have" || exit 1
+        jq -R 'split("\t") | {key: .[0], value: .[1]}' "$work/have" | jq -s 'from_entries' > "$work/have.json" || exit 1
+        jq -c --slurpfile have "$work/have.json" '{release: (.release // ""),
+          findings: [.files // {} | to_entries[] | ($have[0][.key]) as $h
+            | if $h == null then {path: .key, problem: "missing"} elif $h != .value then {path: .key, problem: "edited"} else empty end]}' \
+          "$v/manifest.json" > "$work/out.json" || exit 1
+        if jq -e '.findings | length > 0' "$work/out.json" > /dev/null; then
+          jq -r '.findings[] | "\(.problem)\t\(.path)"' "$work/out.json"
+          jq -r '"\(.findings | length) vendored file(s) differ from .sdlc-manager/manifest.json; run the upgrade profile, or restore them"' "$work/out.json"
+          exit 1
+        fi
+        cat "$work/out.json"
+      - install_vendored_check
+    visibility: internal
+    category: word
+    description: "Hold every file .sdlc-manager vendored to the checksum its manifest records (GH-35): an edited or missing file is a finding, as is a repository that vendored nothing. It reads no release, so a repository checks the same wherever it runs, and writes nothing."
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: VendoredClean, message: builtin.Message<sdlc-manager-install-types.VendoredCheck>}
+        - {signal: VendoredDrifted, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: VendoredClean, parse: json}
+      - {exit: 1, signal: VendoredDrifted}
+      - {default: CommandError}
+    output:
+      description: "The release vendored and no findings."
+    side_effects:
+      - {kind: none, target: filesystem, description: "Reads .sdlc-manager and its manifest."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: VendoredDrifted, condition: "a vendored file is edited or missing, or nothing is vendored", message_shape: "'<problem> <path> lines, then how many differ'", state_after_failure: "nothing was written"}
+      - {signal: CommandError, condition: "sh or jq cannot start", message_shape: "'install_vendored_check: <error>'", state_after_failure: "nothing was written"}
+
+  - name: install_report
+    type: exec
+    binary: jq
+    args:
+      - -cn
+      - |-
+        # The vendored files come on stdin: one per file of the release, more
+        # than the OS should be trusted to take as an argument (GH-280).
+        input as $vendored
+        | $ARGS.positional as [$skills]
+        | {release: $vendored.release, dry_run: $vendored.dry_run,
+           vendored: {summary: $vendored.summary, files: $vendored.files},
+           skills: {agents: $skills.agents, exclude: $skills.exclude,
+             results: [$skills.results[] | select(.action != "unchanged")],
+             unchanged: ([$skills.results[] | select(.action == "unchanged")] | length)},
+           summary: ($vendored.summary + "; skills for " + (if ($skills.agents | length) > 0 then ($skills.agents | join(", ")) else "no agent" end)
+             + ": " + ([$skills.results[] | .action] | group_by(.) | map("\(length) \(.[0])") | join(", ")))}
+      - --jsonargs
+    stdin_source: $from(vendored).$
+    stdin_max_bytes: 67108864
+    argv:
+      - {field: skills, positional: true, position: 1, source: $from(skills).$}
+    visibility: internal
+    category: word
+    description: "The install's report - the vendoring's summary and the files it changed, and each skill file not unchanged - as one run's output."
+    signature:
+      input: builtin.Message<sdlc-manager-install-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-install-types.Report>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: "What install vendored and which skills it wrote."
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the vendoring's and the skills' outputs."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or an output is not JSON", message_shape: "'install_report: <error>'", state_after_failure: "nothing was written"}

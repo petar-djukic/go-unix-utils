@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of embed-document-words.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-embed-document-words-types
+types:
+  - name: EmbedDocumentInput
+    schema:
+      properties:
+        input:
+          type: string
+      type: object

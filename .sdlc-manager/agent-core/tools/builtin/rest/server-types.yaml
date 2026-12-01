@@ -1,0 +1,67 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of server.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-rest-server-types
+types:
+  - name: RestAwaitEventOutput
+    schema:
+      properties:
+        method:
+          type: string
+        payload:
+          type: object
+        request_id:
+          type: string
+        route:
+          type: string
+        signal:
+          type: string
+        source:
+          type: string
+      type: object
+  - name: RestServerAwaitOutput
+    schema:
+      properties:
+        payload:
+          type: object
+        request_id:
+          type: string
+        route:
+          type: string
+        signal:
+          type: string
+        source:
+          type: string
+      type: object
+  - name: RestServerLaunchOutput
+    schema:
+      properties:
+        address:
+          type: string
+        bindings:
+          items:
+            type: string
+          type: array
+        route_count:
+          type: integer
+        server:
+          type: string
+      type: object
+  - name: RestServerStopOutput
+    schema:
+      properties:
+        address:
+          type: string
+        connection_drain:
+          type: string
+        drained_events:
+          type: integer
+        dropped_events:
+          type: integer
+        server:
+          type: string
+        status:
+          type: string
+      type: object

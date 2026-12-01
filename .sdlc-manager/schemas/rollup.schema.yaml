@@ -1,0 +1,93 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# A team or program rollup as YAML (st007): its front matter, then its
+# sections, each a field config format rollup names, in its order. An
+# entry's key: value pairs are a mapping; a section that holds only "none"
+# is an empty list. That every claim cites a source its Sources lists is
+# the conversion's to check, which refuses a rollup reports validate
+# refuses.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Rollup
+description: A lead's account of a team's or the program's period, every claim citing the report or rollup it rests on by repository and commit (srd018 R13, R15).
+type: object
+required: [level, author, period, headlines, progress, risks_and_asks, next_period, sources]
+properties:
+  level: {enum: [team, program]}
+  subsystem:
+    description: A team rollup's subsystem SRD id; a program rollup has none.
+    type: string
+    pattern: '^srd[0-9]+-[a-z0-9-]+$'
+  author:
+    description: The tracker username of the lead who wrote it, the subsystem's owner or the technical program manager.
+    $ref: common.schema.yaml#/$defs/name
+  period:
+    description: The ISO weeks it covers, one week or first..last; its last week names the file.
+    type: string
+    pattern: '^[0-9]{4}-W[0-9]{2}(\.\.[0-9]{4}-W[0-9]{2})?$'
+  headlines:
+    description: What a reader should take away.
+    type: array
+    items:
+      type: object
+      required: [headline, cites]
+      properties:
+        headline: {$ref: common.schema.yaml#/$defs/name}
+        cites: {$ref: common.schema.yaml#/$defs/cites}
+      additionalProperties: false
+  progress:
+    description: One entry per Sprint Goal, never a count of issues.
+    type: array
+    items:
+      type: object
+      required: [sprint_goal, component, state, evidence, cites]
+      properties:
+        sprint_goal: {$ref: common.schema.yaml#/$defs/issue_reference}
+        component: {$ref: common.schema.yaml#/$defs/name}
+        state:
+          description: Met or reported complete from the Sprint Goal's ledger (srd006), else its latest reported status.
+          enum: [met, reported complete, on-track, at-risk, blocked, done]
+        evidence: {$ref: common.schema.yaml#/$defs/name}
+        cites: {$ref: common.schema.yaml#/$defs/cites}
+      additionalProperties: false
+  risks_and_asks:
+    description: Each risk or ask, with who acts on it, a component, a team, or a role; empty when there is none.
+    type: array
+    items:
+      type: object
+      required: [kind, text, owner, cites]
+      properties:
+        kind: {enum: [risk, ask]}
+        text: {$ref: common.schema.yaml#/$defs/name}
+        owner: {$ref: common.schema.yaml#/$defs/name}
+        cites: {$ref: common.schema.yaml#/$defs/cites}
+      additionalProperties: false
+  next_period:
+    description: What the level commits to next, one item each; empty when nothing is committed.
+    type: array
+    items: {$ref: common.schema.yaml#/$defs/text}
+  sources:
+    description: One entry per report or rollup the rollup read.
+    type: array
+    items:
+      type: object
+      required: [repository, path, commit]
+      properties:
+        repository:
+          description: The project path.
+          $ref: common.schema.yaml#/$defs/name
+        path:
+          description: The file in it.
+          $ref: common.schema.yaml#/$defs/name
+        commit:
+          description: The commit that last changed it, as reports collect names it.
+          $ref: common.schema.yaml#/$defs/commit
+      additionalProperties: false
+additionalProperties: false
+if:
+  properties:
+    level: {const: team}
+then:
+  required: [subsystem]
+else:
+  not: {required: [subsystem]}

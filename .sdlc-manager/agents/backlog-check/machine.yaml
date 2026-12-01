@@ -1,0 +1,92 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: backlog-check
+purpose: |-
+  Check the planning hierarchy against its gate (srd045 R6.1): every YAML
+  planning document against its kind's schema, and the rules between the
+  documents. Use when a model skill's draft steps check a document
+  without a model, or the corpus gate runs on a change of documents.
+
+  This machine has no model state: one declaration over sh, yq, jq, jv,
+  and git, which the stock agent-kernel runs (st010, sdlc-manager#36; tpm ARCHITECTURE
+  decisions 8 and 9). The run starts in a checkout of the program; its
+  request may name another checkout (dir) and the schemas' directory
+  (schemas).
+configuration:
+  machine: plugin/agents/backlog-check/machine.yaml
+  tools: plugin/agents/backlog-check/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- The check writes nothing; its report is the run's last output
+lifecycle: |-
+  1. Idle → Check (Seed): backlog_check reads and checks the documents
+  2. Check → Done (Passed), or Check → Findings (Findings)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 10
+states:
+- name: Idle
+  meaning: Initial state before the first word.
+- name: Check
+  meaning: |
+    The gate: backlog_check holds every planning document to its schema
+    and the documents to the hierarchy's rules.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The gate passes; its report names any warnings and
+    unfilled documents.
+- name: Findings
+  run_status: failed
+  meaning: |
+    Terminal. The gate fails, and its report names every finding to fix.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The check could not run, the checkout or the schemas not
+    found, and its reason is the run's last output.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the word's refusals.
+terminal_states:
+- Done
+- Findings
+- Refused
+- Failed
+signals:
+- name: Seed
+  trigger: Loop initialization.
+- name: Passed
+  trigger: The check found nothing to fix.
+- name: Findings
+  trigger: The check found something to fix.
+- name: ToolFailed
+  trigger: The check could not run — a refusal with its reason.
+- name: CommandError
+  trigger: Infrastructure-level error (not a tool failure).
+transitions:
+- state: Idle
+  signal: Seed
+  next: Check
+  action: backlog_check
+  summary: true
+- state: Check
+  signal: Passed
+  next: Done
+- state: Check
+  signal: Findings
+  next: Findings
+- state: Check
+  signal: ToolFailed
+  next: Refused
+- state: Idle
+  signal: CommandError
+  next: Failed
+- state: Check
+  signal: CommandError
+  next: Failed

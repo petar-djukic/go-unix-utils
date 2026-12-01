@@ -1,0 +1,148 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Take what was filed (GH-237): with the request's take "true", the pop
+# profile runs as a child on the same agent-kernel over the issue the run
+# filed, and the run's report gains the worktree pop opened, or why pop
+# refused. pop's own claim and admission decide, as they do on their own. A
+# machine labels its request step request, its report step report, the
+# decision take, and the child's step pop.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-take
+imports:
+  - take-types.yaml
+tools:
+  - name: take_wanted
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        ($ARGS.positional[0] | fromjson) as $q | ($ARGS.positional[1] | fromjson) as $r
+        | if $q.take == "true" then {project: $r.project, issue: ($r.iid | tostring)}
+          else ("the request does not take the issue\n" | halt_error(3)) end
+      - --args
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: report, positional: true, position: 2, source: $from(report).$}
+    visibility: internal
+    category: word
+    description: Whether the request asks to take the issue it files, and the issue pop takes, its number as pop reads it; without take, the run ends with the issue filed, as before.
+    signature:
+      input: builtin.Message<sdlc-manager-take-types.WantedInput>
+      emits:
+        - {signal: TakeWanted, message: builtin.Message<sdlc-manager-take-types.TakeIssue>}
+        - {signal: TakeNotWanted, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: TakeWanted, parse: json}
+      - {exit: 3, signal: TakeNotWanted}
+      - {default: CommandError}
+    output:
+      description: The issue pop takes, or that the request does not take it.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or a step's output is not JSON", message_shape: 'take_wanted: <error>', state_after_failure: the issue is filed and linted}
+
+  - name: take_pop
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run pop on the filed issue, which claims it, opens its branch and pull request, and adds its worktree (srd013 R7).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The pop child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the pop machine, which assigns the issue, pushes its branch, opens its pull request, and adds its worktree.'}
+    reversibility: {classification: irreversible, requires_confirmation: true}
+    undo: {strategy: noop, description: The clean-up word removes the worktree and branch; unassign gives the issue back.}
+    errors:
+      - {signal: ToolFailed, condition: 'pop refuses or fails', message_shape: '<tool> failed: <status/output>', state_after_failure: the issue is filed; pop can be run on it again}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the issue is filed; pop can be run on it again}
+    config:
+      profile: ../agents/pop/profile.yaml
+      seed:
+        parameters:
+          project: $from(take).project
+          issue: $from(take).issue
+
+  - name: take_result
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        ($ARGS.positional[0] | fromjson) as $r
+        | ([$ARGS.positional[1] | split("\n")[] | (try fromjson catch null) | select(type == "object" and has("worktree"))] | last) as $p
+        | $r + {taken: true, worktree: ($p.worktree // "")}
+      - --args
+    argv:
+      - {field: report, positional: true, position: 1, source: $from(report).$}
+      - {field: pop, positional: true, position: 2, source: $from(pop).$}
+    visibility: internal
+    category: word
+    description: The filed issue's report with the worktree pop opened for it.
+    signature:
+      input: builtin.Message<sdlc-manager-take-types.TakeInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-take-types.TakeReport>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The issue, its admission, and the worktree pop opened.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or the report is not JSON", message_shape: 'take_result: <error>', state_after_failure: the issue is filed and popped}
+
+  - name: take_refused
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        # pop prints its claim facts when its claim refuses the issue, their
+        # why the refusal a person reads; a pop that ends before them prints
+        # nothing, and running it again on the issue shows why.
+        ($ARGS.positional[0] | fromjson) as $r
+        | ([$ARGS.positional[1] | split("\n")[] | (try fromjson catch null) | select(type == "object") | .why // empty | select(. != "")] | last) as $why
+        | $r + {taken: false, pop_refused: ($why // "pop did not take \($r.project)#\($r.iid); run pop on it to see why")}
+      - --args
+    argv:
+      - {field: report, positional: true, position: 1, source: $from(report).$}
+      - {field: pop, positional: true, position: 2, source: $from(pop).$, optional: true, default: " "}
+    visibility: internal
+    category: word
+    description: The filed issue's report with why pop refused it; the issue stays filed, and pop can be run on it again.
+    signature:
+      input: builtin.Message<sdlc-manager-take-types.RefusedInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-take-types.TakeReport>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The issue, its admission, and pop's reason.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or the report is not JSON", message_shape: 'take_refused: <error>', state_after_failure: the issue is filed and not popped}

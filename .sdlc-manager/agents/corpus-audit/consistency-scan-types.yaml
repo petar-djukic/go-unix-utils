@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of consistency-scan.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-audit-consistency-scan-types
+types:
+  - name: JuristConsistencyScanInput
+    schema:
+      properties:
+        exclude_glob:
+          type: string
+        include_glob:
+          type: string
+        path:
+          type: string
+        source_glob:
+          type: string
+      required:
+        - path
+      type: object
+  - name: JuristConsistencyScanOutput
+    schema:
+      properties:
+        exit_code:
+          type: integer
+        output:
+          type: string
+      required:
+        - output
+        - exit_code
+      type: object

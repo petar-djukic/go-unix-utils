@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The release-tag workflow as a declarative-agents profile (st013, design.md
+# D14): a model-free machine of jq, git, gh, agent-core's git words, and the
+# GitHub rest unit, which a skill runs with the stock agent-kernel, GH_TOKEN
+# holding gh's credential. No word is an sdlc-manager binary.
+kind: agent-profile
+schema_version: 1
+name: release-tag
+packages: [agent-core-tools]
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml
+  - agent-core-tools:exec/tree-status.yaml
+  - agent-core-tools:exec/remote-tags.yaml
+  - agent-core-tools:exec/create-tag.yaml
+  - agent-core-tools:exec/push-tag.yaml
+  - agent-core-tools:exec/delete-tag.yaml
+rest_definitions:
+  - rest.yaml

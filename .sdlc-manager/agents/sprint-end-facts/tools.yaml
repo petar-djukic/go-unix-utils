@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the sprint-end-facts machine: no model anywhere (st016, sdlc-manager#42).
+kind: tool-selection
+schema_version: 1
+tools:
+  - reports_fields
+  - reports_request
+  - release_request
+  - read_control
+  - release_policy
+  - reports_program
+  - reports_collect
+  - reports_facts
+  - reports_aggregate
+  - sprint_end_goals
+  - local_tags
+  - remote_tags
+  - release_latest
+  - release_commits
+  - release_recommend
+  - sprint_end_compose

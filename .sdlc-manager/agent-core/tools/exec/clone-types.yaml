@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of clone.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-clone-types
+types:
+  - name: CloneInput
+    schema:
+      properties:
+        url:
+          description: The repository URL or path to clone.
+          type: string
+        directory:
+          description: The directory to create, relative to the working directory.
+          type: string
+        branch:
+          description: The branch to check out; the remote's default when omitted.
+          type: string
+      required:
+        - url
+        - directory
+      type: object
+  - name: CloneOutput
+    schema:
+      type: string

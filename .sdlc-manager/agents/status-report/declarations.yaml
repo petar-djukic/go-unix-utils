@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The status-report workflow's words: pop and push, which the machine
+# drives, and the status words the model calls in the Report state (srd018 R12, R14; GH-2725).
+# pop runs its ported profile as a child on the same agent-kernel (st009,
+# st016), seeded from the run's project and issue; a refusal is the
+# child's, routed to Refused. None is an sdlc-manager binary. The merge is
+# no child of this run: agent-core stops a self_invoke child at ten
+# minutes, merge checks included, and a report's merge counts status/ as
+# code, so the skill runs the merge profile as its own top-level run once
+# the branch is pushed (st035, sdlc-manager#94).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-status-report-declarations
+tools:
+  - name: issue_pop
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Take the issue the run was asked for — assign only the caller and create or reuse its branch and worktree (srd013 R7) — by running the pop profile as a child on the same agent-kernel (st009, st016).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The pop child's output — the claim, the branch, and the worktree.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the pop machine, which assigns the caller and opens the issue''s branch, pull request, and worktree.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: A pop is given back with the issue skill; the run does not reverse it.}
+    errors:
+      - {signal: ToolFailed, condition: 'the pop machine refuses — an inadmissible or already-assigned issue — or fails', message_shape: '<tool> failed: <status/output>', state_after_failure: the tracker and the clone are as the refusal left them}
+      - {signal: CommandError, condition: 'the request names no project or issue, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing was taken}
+    config:
+      profile: ../pop/profile.yaml
+      seed:
+        parameters:
+          project: $from(seed).project
+          issue: $from(seed).issue
+  - name: git_push
+    type: exec
+    binary: git
+    args:
+      - push
+      - -u
+      - origin
+      - HEAD
+    visibility: internal
+    description: Publish the branch so a reviewer can read and approve its tip (srd036 R3.1).
+    precondition: git_repo
+    category: boundary
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from git push.
+    side_effects:
+      - kind: external_api_call
+        target: git_remote
+        description: Pushes the branch to origin and sets its upstream.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: A pushed branch stays; the merge or a person decides its fate.
+    errors:
+      - signal: CommandError
+        condition: the git process cannot be started
+        message_shape: 'git_push: <error>'
+        state_after_failure: nothing was pushed by a process that did not start
+      - signal: ToolFailed
+        condition: git push exits non-zero — no remote, no credentials, or a rejected ref
+        message_shape: <captured git output>
+        state_after_failure: the remote is as the rejection left it

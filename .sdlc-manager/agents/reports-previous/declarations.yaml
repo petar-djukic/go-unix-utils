@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The reports-previous machine's words are the reports unit's (plugin/units/reports.yaml)
+# and, where it reads the system checkout, the control unit's; none is an
+# sdlc-manager binary (st016, sdlc-manager#43). Its own word reads the
+# request's parameters it takes, so its skill names only those.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-reports-previous-declarations
+imports:
+  - ../../units/reports.yaml
+tools:
+  - name: reports_fields
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - '[$ARGS.positional[] | if . == "-" then "" else . end] as $v | {"project": ($v[0] // ""), "user": ($v[1] // ""), "date": ($v[2] // "")}'
+      - --args
+    argv:
+      - {field: project, positional: true, position: 1, source: $from(seed).project, optional: true, default: "-"}
+      - {field: user, positional: true, position: 2, source: $from(seed).user, optional: true, default: "-"}
+      - {field: date, positional: true, position: 3, source: $from(seed).date, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: The request's parameters this profile reads, each empty when the request names none.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.ReportsRequestInput>
+      emits:
+        - {signal: FieldsRead, message: builtin.Message<sdlc-manager-reports-types.ReportsRequestInput>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FieldsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: The parameters as one JSON object of strings.
+    side_effects:
+      - {kind: none, target: request, description: Reads the run's request; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'reports_fields: <error>', state_after_failure: nothing was read or written}

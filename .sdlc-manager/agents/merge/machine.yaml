@@ -1,0 +1,203 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: merge
+purpose: |-
+  Deliver a popped issue by the one merge that closes it, behind its
+  gates. Use when asked to merge or deliver an issue whose work is
+  committed.
+
+  The merge pushes the branch's local head to origin before it merges,
+  fast-forward only and never forced, so the pull request shows the work; a
+  branch diverged from origin's is refused with nothing merged (GH-238).
+  Under the policy's require_approval it pushes nothing: push the branch for
+  its reviewer first, since the approval covers the head on origin.
+
+  Run it straight after the commit, with no check or backlog-check run by
+  hand first (GH-236): its gate runs the backlog check wherever docs/
+  changed, then the policy's audit and merge checks, and a failure ends the
+  merge in Refused with the reason, before anything merges.
+
+  Where control/policy.yaml names this repository under
+  admission.merge_checks, the gate runs those checks on the branch merged
+  with the default branch, so the tests and the audit are not rerun by hand
+  before the merge (GH-248). Where it names none, run the repository's
+  tests before the merge, as before.
+
+  This machine has no model state and no sdlc-manager binary (srd013 R5;
+  design.md D10, D14; st011, ARCHITECTURE decision 8): the gates and merge-branch are
+  machine templates it composes, declarations over git, gh, and the GitHub
+  rest unit, GH_TOKEN holding gh's credential, and the stock agent-kernel
+  runs close-delivered, backlog-record, and clean-up as its children. The
+  run starts in the issue's worktree; the issue parameter names the issue
+  and the project parameter the repository, the one the checkout's origin
+  names by default. closes names the other issues the merge closes, each
+  project#number; dry_run true runs the gates alone and writes nothing; and
+  clean_up false leaves the worktree and the branch for a skill that runs
+  words in the worktree after its merge. A refusal from a gate — a failed
+  check, a missing approval, a branch with no commits — ends the run in
+  Refused with the reason, and a merge whose closes did not land ends in
+  PartiallyDelivered, naming the commit a re-run of close-delivered finishes
+  on.
+configuration:
+  machine: plugin/agents/merge/machine.yaml
+  tools: plugin/agents/merge/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- Nothing merges before every gate passes; the gates write nothing
+- The merge commit and the closes are separate words, so a close that fails
+  after the push is an explicit state, not a buried error
+- A re-run is safe; an already-merged branch is not merged again and a
+  closed issue stays closed on its commit
+lifecycle: |-
+  1. Idle → Gate (Seed): the gates (merge-gate-machine.yaml) read the
+     request, the issue, the closes, the branch, the policy, and the reviews,
+     refuse what srd013 R5 refuses, and write the report: what merges, with
+     which message, and what closes
+  2. Gate → DryRun (Passed): a dry run ends in Done on the gates' report
+  3. Gate → Refused (a refusal): its reason ends the run
+  4. DryRun → Deliver (NotDryRun): merge-branch (merge-branch-machine.yaml)
+     makes the --no-ff merge in the main checkout and pushes it, or takes the
+     merge that delivered a branch the base already holds
+  5. Deliver → Close (Merged): close-delivered, a child, closes the issue and
+     each closes on the merge commit and reports complete each closed Sprint
+     Goal
+  6. Close → Skills (ToolDone): merge_skills_back copies the worktree's
+     installed skills into the main checkout when the merge changed
+     .sdlc-manager (GH-158), so the check there reads no drift, merges the
+     hook entries into its .claude/settings.json, writes nothing tracked or
+     through a symlink (GH-311), and removes the ones the release dropped, so
+     the record finds it clean (GH-174, GH-176)
+  7. Skills → Record: backlog-record, a child, reads the control the gates
+     read and writes the close into the story's issues record and pushes it
+     (srd045 R4.4; GH-176); a record that fails never blocks the delivery
+  7a. Record → Cleanup: clean-up, a child, removes the issue's worktree and its
+     branch, here and on origin (GH-2796), unless clean_up is false
+  8. Cleanup → Report → Done: merge_report writes the delivery's report
+  9. Close → PartiallyDelivered (ToolFailed): merged but not closed; re-run
+     close-delivered with the named commit
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  # The policy's merge checks may run a repository's whole test suite in the
+  # trial merge (sdlc-manager#87).
+  command_timeout: 45m
+  max_iterations: 80
+compose:
+- template: ../../units/merge-gate-machine.yaml
+  as: Gate
+  args: {next_action: merge_dry_run, next_label: dry_run_asked}
+  enter: {from: Idle, on: Seed, action: merge_origin, label: origin}
+  exit: {Passed: DryRun, Refused: Refused, Failed: Failed}
+- template: ../../units/merge-branch-machine.yaml
+  as: Deliver
+  args: {next_action: close_delivered, next_label: closed}
+  exit: {Merged: Close, Refused: Refused, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the gates run.
+- name: DryRun
+  meaning: merge_dry_run asks whether the run only gates.
+- name: Close
+  meaning: |
+    The close word: close-delivered, run as a child, closes the issue and
+    each closes reference still open on the commit merge-branch reported, and
+    posts a reported_complete event on each closed Sprint Goal's ledger
+    (srd038 R2.2).
+- name: Partial
+  meaning: merge_partial says what merged and what a re-run of close-delivered finishes.
+- name: Skills
+  meaning: |
+    merge_skills_back copies the worktree's installed skills into the main
+    checkout when the merge changed .sdlc-manager (GH-158), before the
+    record, which writes there. A failure never blocks the delivery.
+- name: Record
+  meaning: |
+    The close reaches the story: backlog-record, run as a child with push
+    and the control, ref, and system the gates read, writes who worked on
+    each issue and when into its issues record, on the default branch of the
+    main checkout, and pushes it. A failure never blocks the delivery
+    (srd045 R4.4; GH-176).
+- name: CleanUpAsked
+  meaning: merge_clean_up_wanted asks whether the run removes what pop opened.
+- name: Cleanup
+  meaning: |
+    The clean-up word: clean-up, run as a child, removes the worktree pop
+    opened for the issue unless it holds a change git status shows, deletes
+    the merged branch in the main checkout (git branch -d keeps one not
+    merged), and deletes it on origin (GH-2796). What it keeps it names with
+    the reason; the delivery has landed either way.
+- name: Kept
+  meaning: merge_kept says the worktree and the branch stay.
+- name: Report
+  meaning: merge_report writes the delivery's report.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The merge commit, the issues it closed, and what clean-up
+    removed are the run's report (srd013 R5); on a dry run, the gates'
+    report of what would merge and close, nothing written. When the
+    context-size hook reports the session over 300k tokens after the merge,
+    the issue's session ends here, and the next issue starts in a fresh
+    session (GH-225).
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. A gate or the merge refused — a failed check, a missing or
+    stale approval, a branch with nothing over the base, a merge that does not
+    apply — and the reason is the run's last output. Nothing merged, or, when
+    origin refused the push, the merge is on the main checkout only, which a
+    re-run pushes.
+- name: PartiallyDelivered
+  run_status: failed
+  meaning: |
+    Terminal. The branch merged and pushed, but a close did not land: the
+    output names the commit, so a re-run of close-delivered with it finishes
+    the delivery; a closed issue stays closed (GH-201).
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- PartiallyDelivered
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: DryRunAsked, trigger: The request asks only for the gates.}
+- {name: NotDryRun, trigger: The request asks for the delivery.}
+- {name: ToolDone, trigger: A child word ran to its success.}
+- {name: ToolFailed, trigger: 'A child word refused or failed, its reason in its output.'}
+- {name: Explained, trigger: What merged and what is left is said.}
+- {name: CleanUp, trigger: The request leaves clean-up on.}
+- {name: KeepWorktree, trigger: The request turns clean-up off.}
+- {name: Kept, trigger: The worktree and the branch are kept.}
+- {name: SkillsRefreshed, trigger: 'The main checkout has the worktree''s skills, or the merge changed no .sdlc-manager.'}
+- {name: Reported, trigger: The report is written.}
+- {name: CommandError, trigger: Infrastructure-level error (not a tool failure).}
+transitions:
+- {state: DryRun, signal: DryRunAsked, next: Done}
+- {state: DryRun, signal: NotDryRun, next: DeliverNeeded, action: deliver_needed}
+- {state: DryRun, signal: CommandError, next: Failed}
+- {state: Close, signal: ToolDone, next: Skills, action: merge_skills_back, label: refreshed}
+- {state: Close, signal: ToolFailed, next: Partial, action: merge_partial, label: partial, summary: true}
+- {state: Close, signal: CommandError, next: Failed}
+- {state: Partial, signal: Explained, next: PartiallyDelivered}
+- {state: Partial, signal: CommandError, next: Failed}
+- {state: Skills, signal: SkillsRefreshed, next: Record, action: backlog_record, label: recorded}
+- {state: Skills, signal: CommandError, next: Record, action: backlog_record, label: recorded}
+- {state: Record, signal: ToolDone, next: CleanUpAsked, action: merge_clean_up_wanted}
+- {state: Record, signal: ToolFailed, next: CleanUpAsked, action: merge_clean_up_wanted}
+- {state: Record, signal: CommandError, next: CleanUpAsked, action: merge_clean_up_wanted}
+- {state: CleanUpAsked, signal: CleanUp, next: Cleanup, action: clean_up, label: cleaned}
+- {state: CleanUpAsked, signal: KeepWorktree, next: Kept, action: merge_kept, label: cleaned}
+- {state: CleanUpAsked, signal: CommandError, next: Failed}
+- {state: Kept, signal: Kept, next: Report, action: merge_report, label: report, summary: true}
+- {state: Kept, signal: CommandError, next: Failed}
+- {state: Cleanup, signal: ToolDone, next: Report, action: merge_report, label: report, summary: true}
+- {state: Cleanup, signal: ToolFailed, next: Report, action: merge_report, label: report, summary: true}
+- {state: Cleanup, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

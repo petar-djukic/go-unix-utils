@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-components-declarations-types
+types:
+  - name: BacklogComponentsInput
+    schema:
+      properties:
+        dir:
+          description: The repository's checkout, by default the run's directory.
+          type: string
+      type: object
+  - name: BacklogComponents
+    schema:
+      properties:
+        components:
+          description: The component ids docs/ARCHITECTURE.yaml declares, in its order.
+          type: array
+          items: {type: string}
+      required: [components]
+      type: object

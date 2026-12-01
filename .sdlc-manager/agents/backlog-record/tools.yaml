@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the backlog-record machine: no model anywhere (GH-2844).
+kind: tool-selection
+schema_version: 1
+tools:
+  - record_request
+  - read_control
+  - backlog_record

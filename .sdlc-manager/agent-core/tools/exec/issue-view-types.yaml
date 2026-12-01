@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of issue-view.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-issue-view-types
+types:
+  - name: IssueViewInput
+    schema:
+      properties:
+        issue:
+          description: The issue number or URL.
+          type: string
+        repo:
+          description: OWNER/REPO; the current repository when omitted.
+          type: string
+      required:
+        - issue
+      type: object
+  - name: IssueViewOutput
+    schema:
+      properties:
+        number:
+          type: integer
+        url:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        state:
+          type: string
+        labels:
+          items:
+            properties:
+              name:
+                type: string
+            required:
+              - name
+            type: object
+          type: array
+      required:
+        - number
+        - url
+        - title
+        - state
+        - labels
+      type: object

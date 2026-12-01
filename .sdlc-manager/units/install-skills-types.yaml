@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of install-skills.yaml's tool (st009 R1.2).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-install-skills-types
+types:
+  - name: CopyInput
+    schema:
+      type: object
+      properties:
+        checkout:
+          description: The checkout whose installed skills are copied.
+          type: string
+        worktree:
+          description: The worktree they are copied into.
+          type: string
+  - name: Copied
+    schema:
+      type: object
+      required: [worktree, copied, installed]
+      properties:
+        worktree:
+          description: The worktree, where work on the issue continues.
+          type: string
+        copied:
+          description: The skill files copied, each a path from the worktree's root.
+          type: array
+          items: {type: string}
+        installed:
+          description: The agents whose skill files were copied; none when the worktree had them, or the checkout has none.
+          type: array
+          items: {type: string}

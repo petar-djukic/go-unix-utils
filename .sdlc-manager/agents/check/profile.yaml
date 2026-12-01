@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The repository's check as a declarative-agents profile (GH-35, design.md
+# D14): a model-free machine of four words — the corpus gate, the
+# specification critic (the corpus-audit profile, its child; st013), the
+# vendored profiles against their manifest, and the drift doctor reports —
+# that a CI job runs over its checkout with the image's agent. It writes
+# nothing.
+kind: agent-profile
+schema_version: 1
+name: check
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

@@ -1,0 +1,91 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# What choosing a data issue's sprint reads from GitHub (st012): the caller,
+# the repository's milestones, a sprint's Start line in its description
+# beside its due date, and the sprints that ended, their sprint-end issue
+# (type::sprint, or a recurring kind::release one) closed as completed in the
+# repository or the system repository, or the system repository's release
+# issue, as the Go words' program.SprintMilestone read them through the
+# tracker; one closed as not planned ended no sprint (GH-188), and a member
+# repository's artifact release issue ends none (GH-260). gh reads it all, so
+# the milestones and issues page past GitHub's hundred. A machine labels the
+# step facts; it reads the steps labelled request and control.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-sprint
+imports:
+  - sprint-types.yaml
+tools:
+  - name: sprint_facts
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        refuse() { echo "$*"; exit 1; }
+        project=$1
+        system=$2
+        if [ "$system" = "-" ]; then system=; fi
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        caller=$(gh api user --jq .login 2> "$work/err") || refuse "gh cannot read the caller: $(cat "$work/err")"
+        gh api --paginate "repos/$project/milestones?state=all&per_page=100" \
+          --jq '.[] | {number, title, state, description: (.description // ""), due_on: (.due_on // "")}' > "$work/milestones" 2> "$work/err" \
+          || refuse "gh cannot read $project's milestones: $(cat "$work/err")"
+        : > "$work/released"
+        # closed REPO LABEL FILTER appends the milestones of REPO's issues
+        # closed as completed under LABEL that FILTER keeps.
+        closed() {
+          gh api --paginate "repos/$1/issues?state=closed&labels=$2&per_page=100" \
+            --jq ".[] | select(.state_reason != \"not_planned\") | $3 | .milestone.title // empty" >> "$work/released" 2> "$work/err"
+        }
+        # ended REPO MEMBER reads the sprints REPO ended: a closed sprint-end
+        # issue (type::sprint, or a recurring kind::release one), and, in the
+        # system repository, its program release issue. A member repository
+        # cuts an artifact release per version inside the sprint; that
+        # kind::release issue ends no sprint (GH-260).
+        ended() {
+          closed "$1" type%3A%3Asprint . || return 1
+          if [ "$2" = member ]; then
+            closed "$1" kind%3A%3Arelease 'select(any(.labels[]?; .name == "type::recurring"))'
+          else
+            closed "$1" kind%3A%3Arelease .
+          fi
+        }
+        if [ -n "$system" ] && [ "$system" != "$project" ]; then
+          ended "$project" member || refuse "gh cannot read $project's closed sprint-end issues: $(cat "$work/err")"
+          # A system repository GitHub does not hold adds no ended sprint.
+          ended "$system" system || grep -q 'HTTP 404' "$work/err" || refuse "gh cannot read $system's closed release issues: $(cat "$work/err")"
+        else
+          ended "$project" system || refuse "gh cannot read $project's closed release issues: $(cat "$work/err")"
+        fi
+        jq -n --compact-output --arg caller "$caller" --arg today "$(date +%Y-%m-%d)" \
+          --slurpfile milestones "$work/milestones" --rawfile released "$work/released" \
+          '{caller: $caller, today: $today, milestones: $milestones, released: ($released | split("\n") | map(select(. != "")) | unique)}'
+      - sprint-facts
+    argv:
+      - {field: project, positional: true, position: 1, source: $from(request).project}
+      - {field: system, positional: true, position: 2, source: $from(control).system, optional: true, default: "-"}
+    visibility: internal
+    category: boundary
+    description: "Read what filing and admitting need from GitHub: the caller, the repository's milestones, and the sprints whose sprint-end issue is closed as completed in it or the system repository, or whose release issue is in the system repository; one closed as not planned ends no sprint (GH-188), and a member repository's artifact release issue ends none (GH-260)."
+    signature:
+      input: builtin.Message<sdlc-manager-sprint-types.FactsInput>
+      emits:
+        - {signal: FactsRead, message: builtin.Message<sdlc-manager-sprint-types.SprintFacts>}
+        - {signal: FactsRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FactsRead, parse: json}
+      - {exit: 1, signal: FactsRefused}
+      - {default: CommandError}
+    output:
+      description: The caller's login, today's date, the milestones, and the ended sprints' milestones.
+    side_effects:
+      - {kind: external_api, target: github.milestones, state: read_only, description: 'Reads the caller, the milestones, and the closed release issues.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: FactsRefused, condition: 'gh cannot read the caller, the repository''s milestones, or its closed release issues', message_shape: 'gh cannot read <what>: <gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot start', message_shape: 'sprint_facts: <error>', state_after_failure: GitHub is unchanged}

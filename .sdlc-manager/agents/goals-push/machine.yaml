@@ -1,0 +1,178 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: goals-push
+purpose: |-
+  File one Sprint Goal per team for a release from the confirmed plan and
+  post its planned event (srd022 R4, R5; srd034 R3.2-R3.5). Use when a
+  model skill's tasks steps run without a model.
+
+  This machine has no model state and no sdlc-manager binary (st015, tpm
+  ARCHITECTURE decision 8): goals_sources and goals_forge read the release
+  at its tag and the teams' Sprint Goals as goals-plan does; goals_push
+  refuses each entry with no repository, no environment, an unpinned
+  citation, or a repository no subsystem SRD declares, and renders each
+  team's one Sprint Goal from the initiatives, which issue-file files, or
+  the GitHub rest unit updates keeping the team's Notes and Sprint Backlog;
+  and goals_events posts its planned event unless an equal one is there.
+  A second push of the same plan writes nothing. The run starts beside or
+  in the system repository's checkout; each request field is a string. The
+  plan parameter names the file holding the confirmed plan, goals-plan's
+  JSON; the release, system, ref, and web_base parameters are goals-plan's.
+configuration:
+  machine: plugin/agents/goals-push/machine.yaml
+  tools: plugin/agents/goals-push/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refused entry is refused with its reasons; the others proceed
+- A second push of the same plan writes nothing
+lifecycle: |-
+  1. Idle → Request (Seed): plan_request reads the request
+  2. Request → Control (RequestRead): read_control finds the control checkout
+  3. Control → Sources (ControlRead): goals_sources reads the release at its tag
+  4. Sources → Forge (SourcesRead): goals_forge reads the plan and the teams' Sprint Goals
+  5. Forge → Push (ForgeRead): goals_push decides each entry and names the writes
+  6. Push → Filed (Pushed): the Sprint Goals are filed or updated
+  7. Filed → Events (Applied): goals_events names each planned event
+  8. Events → Posted (EventsNamed): the planned events are posted
+  9. Posted → Report (Applied): goals_report reports each outcome
+  10. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 80
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: plan_request reads the request.}
+- {name: Control, meaning: read_control finds the control checkout.}
+- {name: Sources, meaning: 'goals_sources reads the release, its initiatives, the subsystem SRDs, and the epics at the tag.'}
+- {name: Forge, meaning: 'goals_forge reads the teams'' open Sprint Goals, their comments, and the milestone.'}
+- {name: Push, meaning: goals_push decides each entry and names the writes.}
+- {name: Filed, meaning: The Sprint Goals' writes ran in order.}
+- {name: Events, meaning: goals_events names each planned event.}
+- {name: Posted, meaning: The planned events' writes ran in order.}
+- {name: Report, meaning: goals_report reports each outcome.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. Each team's Sprint Goal is filed, updated, or unchanged with
+    its planned event, and each refused entry names why; the run's report
+    is what the Go word printed.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. Nothing was written: the release, its sources, the plan, or
+    GitHub's facts are not ones the push can work from, and the signal that
+    ended the run names why.
+- name: Unfiled
+  run_status: failed
+  meaning: Terminal. GitHub refused a Sprint Goal's write; the ones before it were made, and a re-run finishes them.
+- name: Unposted
+  run_status: failed
+  meaning: Terminal. The Sprint Goals are filed but GitHub refused a planned event; a re-run posts the rest.
+- {name: Failed, run_status: failed, meaning: Terminal. An infrastructure error outside the words' refusals.}
+terminal_states:
+- Done
+- Refused
+- Unfiled
+- Unposted
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request is read.}
+- {name: RequestRefused, trigger: 'The request names a malformed velocity, day, end date, or artifact.'}
+- {name: ControlRead, trigger: The control files are read.}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or still in Markdown.'}
+- {name: SourcesRead, trigger: 'The release, its initiatives, the subsystem SRDs, and the epics are read at the tag.'}
+- {name: SourcesRefused, trigger: 'The release, its tag, or a document is not one goals can read.'}
+- {name: ForgeRead, trigger: GitHub's issues and the milestone are read.}
+- {name: ForgeRefused, trigger: 'The plan file is not there, or GitHub could not be read.'}
+- {name: Pushed, trigger: Each entry is decided and the writes named.}
+- {name: PushRefused, trigger: 'The plan is for another release or tag, names a document the release does not, or a team repository cannot be read.'}
+- {name: GitHubCreated, trigger: GitHub posted the comment.}
+- {name: GitHubWritten, trigger: GitHub updated the Sprint Goal.}
+- {name: GitHubMissing, trigger: GitHub has no such repository or issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not write here, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the write's content.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The write''s target is outside the client''s allowlist.'}
+- {name: ToolDone, trigger: issue-file filed the Sprint Goal.}
+- {name: ToolFailed, trigger: issue-file refused or failed the Sprint Goal.}
+- {name: Applied, trigger: Every write was made.}
+- {name: NotApplied, trigger: A write failed; the writes before it were made.}
+- {name: EventsNamed, trigger: Each planned event is named.}
+- {name: Reported, trigger: Each outcome is reported.}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: plan_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Sources, action: goals_sources, label: sources}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Sources, signal: SourcesRead, next: Forge, action: goals_forge, label: forge}
+- {state: Sources, signal: SourcesRefused, next: Refused}
+- {state: Sources, signal: CommandError, next: Failed}
+- {state: Forge, signal: ForgeRead, next: Push, action: goals_push, label: goals}
+- {state: Forge, signal: ForgeRefused, next: Refused}
+- {state: Forge, signal: CommandError, next: Failed}
+- state: Push
+  signal: Pushed
+  next: Filed
+  for_each:
+    items: $from(goals).ops
+    as: op
+    dispatch:
+      field: op
+      actions:
+        milestone_create: github_create_milestone
+        milestone_update: github_update_milestone
+        file: plan_file
+        update: github_update_issue_body
+        comment: github_create_comment
+    mode: sequential
+    failure: fail_fast
+    continue_on: [GitHubCreated, GitHubWritten, ToolDone]
+    abort_on: [GitHubMissing, GitHubUnauthorized, GitHubForbidden, GitHubRejected, GitHubUnavailable, GitHubRefused, ToolFailed, CommandError]
+    join:
+      next: Filed
+      label: filed
+      signals: {all_success: Applied, failed: NotApplied, empty: Applied}
+- {state: Push, signal: PushRefused, next: Refused}
+- {state: Push, signal: CommandError, next: Failed}
+- {state: Filed, signal: Applied, next: Events, action: goals_events, label: events}
+- {state: Filed, signal: NotApplied, next: Unfiled}
+- {state: Filed, signal: CommandError, next: Failed}
+- state: Events
+  signal: EventsNamed
+  next: Posted
+  for_each:
+    items: $from(events).ops
+    as: op
+    dispatch:
+      field: op
+      actions:
+        milestone_create: github_create_milestone
+        milestone_update: github_update_milestone
+        file: plan_file
+        update: github_update_issue_body
+        comment: github_create_comment
+    mode: sequential
+    failure: fail_fast
+    continue_on: [GitHubCreated, GitHubWritten, ToolDone]
+    abort_on: [GitHubMissing, GitHubUnauthorized, GitHubForbidden, GitHubRejected, GitHubUnavailable, GitHubRefused, ToolFailed, CommandError]
+    join:
+      next: Posted
+      label: posted
+      signals: {all_success: Applied, failed: NotApplied, empty: Applied}
+- {state: Events, signal: CommandError, next: Failed}
+- {state: Posted, signal: Applied, next: Report, action: goals_report, label: report, summary: true}
+- {state: Posted, signal: NotApplied, next: Unposted}
+- {state: Posted, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

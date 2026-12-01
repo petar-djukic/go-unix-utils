@@ -1,0 +1,114 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of open-branch.yaml's tools (st009 R1.2).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-open-branch-types
+types:
+  - name: Base
+    schema:
+      type: object
+      required: [base]
+      properties:
+        base:
+          description: The default branch, as the checkout's origin/HEAD names it, else main.
+          type: string
+  - name: PlanInput
+    schema:
+      type: object
+      properties:
+        request:
+          description: The request as claim_request published it, as JSON.
+          type: string
+        base:
+          description: The default branch.
+          type: string
+        branch:
+          description: The branch the claim named.
+          type: string
+        me:
+          description: The caller's login.
+          type: string
+  - name: Plan
+    schema:
+      type: object
+      required: [base, branch, repo, pulls, title, text, reviewer]
+      properties:
+        base:
+          description: The default branch the branch opens from and its pull request merges into.
+          type: string
+        branch:
+          description: The branch.
+          type: string
+        repo:
+          description: The repository holding the branch, owner/name.
+          type: string
+        pulls:
+          description: The gh api path listing the branch's open pull requests.
+          type: string
+        title:
+          description: The pull request's title, the issue's.
+          type: string
+        text:
+          description: The pull request's body, which delivers and closes the issue; not named body, which a selector reads as the step's whole output.
+          type: string
+        reviewer:
+          description: The person the issue's Reviewer line names, unless the caller; empty when there is no one to ask.
+          type: string
+  - name: OpenInput
+    schema:
+      type: object
+      properties:
+        base:
+          description: The default branch.
+          type: string
+        branch:
+          description: The branch to open.
+          type: string
+  - name: PullsInput
+    schema:
+      type: object
+      properties:
+        pulls:
+          description: The gh api path branch_plan made.
+          type: string
+  - name: Pull
+    schema:
+      type: object
+      required: [url]
+      properties:
+        url:
+          description: The branch's open pull request, or empty when it has none.
+          type: string
+  - name: DraftInput
+    schema:
+      type: object
+      properties:
+        base:
+          description: The pull request's base.
+          type: string
+        branch:
+          description: The pull request's head.
+          type: string
+        title:
+          description: The pull request's title.
+          type: string
+        text:
+          description: The pull request's body.
+          type: string
+        repo:
+          description: The repository, owner/name.
+          type: string
+  - name: AskInput
+    schema:
+      type: object
+      properties:
+        branch:
+          description: The pull request's head.
+          type: string
+        repo:
+          description: The repository, owner/name.
+          type: string
+        reviewer:
+          description: The person to ask.
+          type: string

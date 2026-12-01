@@ -1,0 +1,211 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: onboard
+purpose: |-
+  Add a repository to a program, filing its registration and installing
+  its skills. Use once in a joining repository; rerun to check it.
+
+  This machine has no model state: words on the stock agent-kernel, with
+  no sdlc-manager binary (srd034, srd037; design.md D10, D14; the program's ARCHITECTURE decision 8;
+  st017). install's plan finds the release; the scaffold plan decides each
+  file the release's subsystem templates lay down, the corpus documents in
+  Markdown with marker tags, which read back within the release's schemas;
+  and the registration plan reads the
+  system repository through gh and decides the one issue asking the
+  subsystem SRD's owner to list this repository, or why none is needed.
+  Every refusal comes before the first write. Then the files are written,
+  the registration is filed once, never as a commit in the system
+  repository, and the release is vendored with the skills installed. A file
+  a person edited is kept, so a rerun changes nothing and files no second
+  registration.
+configuration:
+  machine: plugin/agents/onboard/machine.yaml
+  tools: plugin/agents/onboard/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- Every refusal comes before the first write
+- A file a person edited is kept, by every word
+- The registration is one issue in the system repository, filed once
+lifecycle: |-
+  1. Idle → Plan (Seed): install's plan (install-plan-machine.yaml)
+  2. Plan → Request (Planned): scaffold_request_onboard reads where the
+     repository joins
+  3. Request → Scaffold → Check: scaffold_plan decides each file;
+     scaffold_allowed refuses a checkout that is no clone
+  4. Check → Register → Allowed: registration_plan reads the system
+     repository; registration_allowed refuses a request naming no system,
+     subsystem, or repository
+  5. Allowed → Write: scaffold_apply writes the files
+  6. Write → Needed: registration_needed; File: registration_file files the
+     issue, or Skip: registration_skipped reports why none is needed
+  7. → Apply: install's writes (install-apply-machine.yaml)
+  8. Apply → Milestone (Installed): release-milestone, a child, gives the
+     repository the active release's milestone the system repository holds
+     (GH-156); whatever it ends in, onboard goes on
+  9. Milestone → Report: onboard_report; Report → Done
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 64
+compose:
+- template: ../../units/install-plan-machine.yaml
+  as: Plan
+  args: {next_action: scaffold_request_onboard, next_label: scaffold_request}
+  enter: {from: Idle, on: Seed, action: install_request, label: install_request}
+  exit: {Planned: Request, Refused: Refused, NotPlanned: NotVendored, Failed: Failed}
+- template: ../../units/install-apply-machine.yaml
+  as: Apply
+  args: {next_action: release_milestone, next_label: milestone}
+  exit: {Installed: Milestone, NotVendored: NotVendored, SkillsNotInstalled: SkillsNotInstalled, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the release is found.
+- name: Request
+  meaning: scaffold_request_onboard reads the system, the subsystem, the repository, its path and role, and the system's ref.
+- name: Scaffold
+  meaning: |
+    scaffold_plan decides each file the release's subsystem templates lay
+    down: the Markdown corpus documents, the orientation files and their managed
+    blocks, and AGENTS.md naming the skills.
+- name: Check
+  meaning: scaffold_allowed refuses a checkout that is no clone.
+- name: Register
+  meaning: |
+    registration_plan reads the system's subsystem SRDs, policy, and open
+    issues through gh, and decides the registration: the components row,
+    the scrum repository, the initiative, or the SRD whole, or why none is
+    needed.
+- name: Allowed
+  meaning: registration_allowed refuses a request naming no system, subsystem, or repository, or a system gh cannot read.
+- name: Write
+  meaning: scaffold_apply writes each file created, refreshed, appended, repinned, or overwritten.
+- name: Needed
+  meaning: registration_needed asks whether the SRD lists the repository or an open issue asks it already.
+- name: File
+  meaning: registration_file files the registration in the system repository.
+- {name: LintTargets, meaning: 'registration_lint_targets names each issue the run filed, to lint (GH-39).'}
+- {name: Lint, meaning: 'lint_filed runs issue-lint as a child on each issue the run filed, as issue-file does (GH-39).'}
+- name: Skip
+  meaning: registration_skipped reports why no registration is filed.
+- name: Milestone
+  meaning: release-milestone, a child, gives the repository the active release's milestone, or says why it gave none.
+- name: Report
+  meaning: onboard_report gathers what each word did.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The repository is laid down, its registration is filed or
+    needs none, its skills are installed, and the profiles are vendored;
+    commit .sdlc-manager with the rest.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. A word refused before any write - no release installed, one
+    older than the repository's, a checkout that is no clone, no agent to
+    install for, or a request that names no system, subsystem, or
+    repository - and its reason ends the run; nothing was written.
+- name: NotScaffolded
+  run_status: failed
+  meaning: Terminal. A file could not be read or written; a rerun finishes the repository.
+- name: NotRegistered
+  run_status: failed
+  meaning: |
+    Terminal. The repository is laid down, but the system repository could
+    not be read or refused the registration; a rerun files it.
+- name: NotVendored
+  run_status: failed
+  meaning: Terminal. The release could not be read or vendored; a rerun vendors it.
+- name: SkillsNotInstalled
+  run_status: failed
+  meaning: Terminal. The repository is laid down and vendored, but a skill could not be written; a rerun installs it.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the words' refusals.
+terminal_states:
+- Done
+- Refused
+- NotScaffolded
+- NotRegistered
+- NotVendored
+- SkillsNotInstalled
+- Failed
+signals:
+- {name: TargetsRead, trigger: The issues the run filed are named.}
+- {name: LintsDone, trigger: Every filed issue is linted.}
+- {name: LintsFailed, trigger: 'A lint did not finish; the others ran.'}
+- {name: Seed, trigger: Loop initialization.}
+- {name: ToolDone, trigger: release-milestone ended in Done.}
+- {name: ToolFailed, trigger: 'release-milestone was refused or failed, as when no release is active.'}
+- {name: ScaffoldRequested, trigger: The request is read.}
+- {name: ScaffoldPlanned, trigger: The files are planned.}
+- {name: ScaffoldUnplanned, trigger: They could not be.}
+- {name: ScaffoldAllowed, trigger: The repository may be laid down.}
+- {name: ScaffoldRefused, trigger: It may not.}
+- {name: RegistrationPlanned, trigger: The registration is planned.}
+- {name: RegistrationUnplanned, trigger: The system could not be read.}
+- {name: RegistrationAllowed, trigger: Onboard may proceed.}
+- {name: RegistrationRefused, trigger: The request names too little.}
+- {name: Scaffolded, trigger: The files are written.}
+- {name: NotScaffolded, trigger: A file could not be written.}
+- {name: RegistrationNeeded, trigger: The registration is needed.}
+- {name: RegistrationNotNeeded, trigger: 'The SRD lists the repository, or an issue asks it.'}
+- {name: RegistrationFiled, trigger: 'The registration is filed, or none is needed.'}
+- {name: RegistrationUnfiled, trigger: GitHub refused it.}
+- {name: Reported, trigger: The report is gathered.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Idle, signal: CommandError, next: Failed}
+- {state: Request, signal: ScaffoldRequested, next: Scaffold, action: scaffold_plan, label: scaffold_plan}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Scaffold, signal: ScaffoldPlanned, next: Check, action: scaffold_allowed}
+- {state: Scaffold, signal: ScaffoldUnplanned, next: NotScaffolded}
+- {state: Scaffold, signal: CommandError, next: Failed}
+- {state: Check, signal: ScaffoldAllowed, next: Register, action: registration_plan, label: registration_plan}
+- {state: Check, signal: ScaffoldRefused, next: Refused}
+- {state: Check, signal: CommandError, next: Failed}
+- {state: Register, signal: RegistrationPlanned, next: Allowed, action: registration_allowed}
+- {state: Register, signal: RegistrationUnplanned, next: NotRegistered}
+- {state: Register, signal: CommandError, next: Failed}
+- {state: Allowed, signal: RegistrationAllowed, next: Write, action: scaffold_apply, label: scaffold}
+- {state: Allowed, signal: RegistrationRefused, next: Refused}
+- {state: Allowed, signal: CommandError, next: Failed}
+- {state: Write, signal: Scaffolded, next: Needed, action: registration_needed}
+- {state: Write, signal: NotScaffolded, next: NotScaffolded}
+- {state: Write, signal: CommandError, next: Failed}
+- {state: Needed, signal: RegistrationNeeded, next: File, action: registration_file, label: registration}
+- {state: Needed, signal: RegistrationNotNeeded, next: Skip, action: registration_skipped, label: registration}
+- {state: Needed, signal: CommandError, next: Failed}
+- {state: File, signal: RegistrationFiled, next: LintTargets, action: registration_lint_targets, label: lint_targets}
+- {state: File, signal: RegistrationUnfiled, next: NotRegistered}
+- {state: File, signal: CommandError, next: Failed}
+- {state: Skip, signal: RegistrationFiled, next: ApplyVendor, action: install_vendor_apply, label: vendored}
+- {state: Skip, signal: CommandError, next: Failed}
+- {state: Milestone, signal: ToolDone, next: Report, action: onboard_report, label: report, summary: true}
+- {state: Milestone, signal: ToolFailed, next: Report, action: onboard_report, label: report, summary: true}
+- {state: Milestone, signal: CommandError, next: Report, action: onboard_report, label: report, summary: true}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}
+- state: LintTargets
+  signal: TargetsRead
+  next: Lint
+  action: lint_filed
+  for_each:
+    items: $from(lint_targets).filed
+    as: filed
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone]
+    fail_on: [ToolFailed]
+    abort_on: [CommandError]
+    join:
+      next: Lint
+      label: linted
+      signals: {all_success: LintsDone, partial: LintsFailed, failed: LintsFailed, empty: LintsDone}
+- {state: LintTargets, signal: CommandError, next: Failed}
+- {state: Lint, signal: LintsDone, next: ApplyVendor, action: install_vendor_apply, label: vendored}
+- {state: Lint, signal: LintsFailed, next: ApplyVendor, action: install_vendor_apply, label: vendored}
+- {state: Lint, signal: CommandError, next: Failed}

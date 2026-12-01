@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of all.yaml's tools (srd065, srd073 R1.4, R7.3).
+kind: tool-declaration
+schema_version: 1
+unit: ledger-all-types
+types:
+  - name: LedgerOperationInput
+    schema:
+      properties:
+        request:
+          description: The operation as it arrived, JSON.
+          type: string
+        policy:
+          description: The ledger policy, JSON.
+          type: string
+      required:
+        - request
+        - policy
+      type: object
+  - name: LedgerResult
+    schema:
+      properties:
+        ok:
+          type: boolean
+        mutated:
+          type: string
+        op:
+          type: string
+        error:
+          type: string
+        commit:
+          type: string
+      required:
+        - ok
+        - mutated
+      type: object

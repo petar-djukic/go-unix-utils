@@ -1,0 +1,200 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The merge gates as a machine template (st011 R1.1; srd064): a host composes
+# it, entering Origin with the action merge_origin and the label origin, and
+# maps its final states. Passed is reached on the transition after the gates'
+# report, which runs next_action, the first word of whatever follows the
+# gates. It publishes the labels request, caller, issue, closes, branch,
+# control, policy, reviews, documents, facts_input, gate_facts, report_input,
+# and gate, the report merge-branch and
+# close-delivered read. Its tools are merge-gate.yaml's, control.yaml's
+# read_control, and the GitHub rest unit's github_get_user and
+# github_get_issue. Nothing it runs merges, pushes, or writes the tracker.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-merge-gate-machine
+purpose: |-
+  The merge gates, writing nothing (srd013 R5.3, R5.5, R11.2): the issue and
+  each closes open, the branch not the default and with commits of its own
+  over the base, the backlog check — every document and sprint-end summary
+  against its schema and the hierarchy's rules — when a corpus changed
+  beyond the format pin, the top-level docs/ or one below the root
+  (GH-153), and the sign-offs and approval control/policy.yaml
+  requires at the tip, then, on a branch that changes code, the merge
+  checks the policy names, run on the branch merged with origin's default
+  branch in a temporary worktree (sdlc-manager#87). On a branch already
+  merged they pass only while the issue is open, so a re-run finishes a
+  partial delivery (GH-20).
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Passed, the first word of what follows the gates; empty runs none.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Origin
+states:
+- {name: Origin, meaning: merge_origin reads the checkout's origin.}
+- {name: Request, meaning: merge_request reads the request.}
+- {name: Caller, meaning: github_get_user reads who is merging.}
+- {name: Issue, meaning: github_get_issue reads the issue.}
+- {name: Closes, meaning: merge_closes reads each closes issue's state.}
+- {name: Branch, meaning: 'merge_branch_facts reads the branch, the base, and what the branch changes.'}
+- {name: Control, meaning: read_control finds the program's control checkout.}
+- {name: Policy, meaning: merge_policy reads what the control files say of a merge.}
+- {name: Reviews, meaning: 'merge_reviews reads the branch''s pull request reviews.'}
+- {name: Documents, meaning: 'merge_document_reviewers finds the reviewer of each planning document the branch changes (GH-95).'}
+- {name: FactsInput, meaning: 'merge_facts_input puts what merge_facts reads into one document for its stdin, never its arguments (GH-280).'}
+- {name: Facts, meaning: merge_facts compares what the gates check.}
+- {name: Base, meaning: merge_not_base refuses the default branch.}
+- {name: Open, meaning: merge_issue_open refuses a closed or delivered issue.}
+- {name: Work, meaning: merge_has_work refuses a branch with nothing over the base.}
+- {name: Merged, meaning: merge_unmerged asks whether the base already holds the branch.}
+- {name: Docs, meaning: merge_docs_changed asks whether a corpus changed.}
+- {name: Check, meaning: merge_check runs the backlog check.}
+- {name: Approval, meaning: merge_approved refuses a missing or stale sign-off or approval.}
+- {name: CodeAsked, meaning: merge_checks_wanted asks whether the policy's merge checks run.}
+- {name: Checks, meaning: merge_code_checks runs them on the branch merged with the default branch.}
+- {name: Explain, meaning: merge_why prints why a gate refused.}
+- {name: ReportInput, meaning: 'merge_report_input puts what merge_gate_report reads into one document for its stdin, never its arguments (GH-280).'}
+- {name: Report, meaning: merge_gate_report writes the gates' report.}
+- name: Passed
+  run_status: succeeded
+  meaning: |
+    Final. Every gate passed and nothing was written; the report labelled
+    gate names what merges, with which message, and what closes. On a branch
+    already merged it names the merge that delivered it.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. A gate refused and nothing merged; the run's report says why: a
+    request that is not well formed, an issue or closes GitHub does not
+    have, the default branch, a closed or delivered issue, a branch with
+    nothing over the base, the backlog check's findings, a sign-off or
+    approval missing or stale at the tip, or the trial merge with the
+    default branch not applying or failing a merge check, its output the
+    report.
+- {name: Failed, run_status: failed, meaning: Final. GitHub or the run failed outside the gates' refusals.}
+terminal_states:
+- Passed
+- Refused
+- Failed
+signals:
+- {name: OriginRead, trigger: git read the checkout's origin.}
+- {name: NoOrigin, trigger: The run is in no checkout with an origin.}
+- {name: RequestRead, trigger: The request is well formed.}
+- {name: RequestRefused, trigger: The request is not.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: ClosesRead, trigger: Each closes issue's state is read.}
+- {name: ClosesRefused, trigger: GitHub has no such closes issue.}
+- {name: BranchRead, trigger: 'The branch''s facts are read.'}
+- {name: BranchRefused, trigger: 'The run is in no checkout, on another branch, or names a branch that is nowhere.'}
+- {name: ControlRead, trigger: The control files are read.}
+- {name: ControlRefused, trigger: 'A control file is Markdown, or the control checkout is not there.'}
+- {name: PolicyRead, trigger: What the control files say of a merge is read.}
+- {name: PolicyRefused, trigger: A control file does not read.}
+- {name: ReviewsRead, trigger: The reviews are read.}
+- {name: DocumentsRead, trigger: 'The changed planning documents and their reviewers are read.'}
+- {name: ReviewsUnread, trigger: GitHub did not answer.}
+- {name: Composed, trigger: The earlier words' outputs are one document.}
+- {name: FactsRead, trigger: What the gates compare is read.}
+- {name: NotBase, trigger: The branch is not the default branch.}
+- {name: IsBase, trigger: The branch is the default branch.}
+- {name: IssueOpen, trigger: The issue is open.}
+- {name: IssueClosed, trigger: The issue is closed.}
+- {name: HasWork, trigger: The branch has work over the base.}
+- {name: NothingToMerge, trigger: The branch has nothing over the base.}
+- {name: NotMerged, trigger: The base does not hold the branch yet.}
+- {name: AlreadyMerged, trigger: The base holds the branch.}
+- {name: DocsChanged, trigger: 'The branch changes a corpus, the top-level docs/ or one below the root.'}
+- {name: NoDocsChanged, trigger: It does not.}
+- {name: ToolDone, trigger: The backlog check passed.}
+- {name: ToolFailed, trigger: 'The backlog check found something to fix, or could not run.'}
+- {name: Approved, trigger: Every sign-off and approval is given at the tip.}
+- {name: NotApproved, trigger: One is missing or stale.}
+- {name: CodeChanged, trigger: The branch changes code the policy names merge checks for.}
+- {name: NoCodeChecks, trigger: 'It does not, or the policy names none.'}
+- {name: ChecksPassed, trigger: Every merge check passed on the trial merge.}
+- {name: ChecksFailed, trigger: 'The trial merge does not apply, or a check failed.'}
+- {name: Explained, trigger: The reason is printed.}
+- {name: GateReported, trigger: The report is written.}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Origin, signal: OriginRead, next: Request, action: merge_request, label: request}
+- {state: Origin, signal: NoOrigin, next: Request, action: merge_request, label: request}
+- {state: Origin, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRead, next: Caller, action: github_get_user, label: caller}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Caller, signal: GitHubRead, next: Issue, action: github_get_issue, label: issue}
+- {state: Caller, signal: GitHubUnauthorized, next: Refused}
+- {state: Caller, signal: GitHubForbidden, next: Refused}
+- {state: Caller, signal: GitHubUnavailable, next: Failed}
+- {state: Caller, signal: GitHubRefused, next: Failed}
+- {state: Caller, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Closes, action: merge_closes, label: closes}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Closes, signal: ClosesRead, next: Branch, action: merge_branch_facts, label: branch}
+- {state: Closes, signal: ClosesRefused, next: Refused}
+- {state: Closes, signal: CommandError, next: Failed}
+- {state: Branch, signal: BranchRead, next: Control, action: read_control, label: control}
+- {state: Branch, signal: BranchRefused, next: Refused}
+- {state: Branch, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Policy, action: merge_policy, label: policy}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Policy, signal: PolicyRead, next: Reviews, action: merge_reviews, label: reviews}
+- {state: Policy, signal: PolicyRefused, next: Refused}
+- {state: Policy, signal: CommandError, next: Failed}
+- {state: Reviews, signal: ReviewsRead, next: Documents, action: merge_document_reviewers, label: documents}
+- {state: Documents, signal: DocumentsRead, next: FactsInput, action: merge_facts_input, label: facts_input}
+- {state: FactsInput, signal: Composed, next: Facts, action: merge_facts, label: gate_facts, summary: true}
+- {state: Documents, signal: CommandError, next: Failed}
+- {state: Reviews, signal: ReviewsUnread, next: Failed}
+- {state: Reviews, signal: CommandError, next: Failed}
+- {state: Facts, signal: FactsRead, next: Base, action: merge_not_base}
+- {state: Facts, signal: CommandError, next: Failed}
+- {state: Base, signal: NotBase, next: Open, action: merge_issue_open}
+- {state: Base, signal: IsBase, next: Explain, action: merge_why, label: why, summary: true}
+- {state: Base, signal: CommandError, next: Failed}
+- {state: Open, signal: IssueOpen, next: Work, action: merge_has_work}
+- {state: Open, signal: IssueClosed, next: Explain, action: merge_why, label: why, summary: true}
+- {state: Open, signal: CommandError, next: Failed}
+- {state: Work, signal: HasWork, next: Merged, action: merge_unmerged}
+- {state: Work, signal: NothingToMerge, next: Explain, action: merge_why, label: why, summary: true}
+- {state: Work, signal: CommandError, next: Failed}
+- {state: Merged, signal: NotMerged, next: Docs, action: merge_docs_changed}
+- {state: Merged, signal: AlreadyMerged, next: ReportInput, action: merge_report_input, label: report_input}
+- {state: Merged, signal: CommandError, next: Failed}
+- {state: Docs, signal: DocsChanged, next: Check, action: merge_check, label: check, summary: true}
+- {state: Docs, signal: NoDocsChanged, next: Approval, action: merge_approved}
+- {state: Docs, signal: CommandError, next: Failed}
+- {state: Check, signal: ToolDone, next: Approval, action: merge_approved}
+- {state: Check, signal: ToolFailed, next: Refused}
+- {state: Check, signal: CommandError, next: Failed}
+- {state: Approval, signal: Approved, next: CodeAsked, action: merge_checks_wanted}
+- {state: Approval, signal: NotApproved, next: Explain, action: merge_why, label: why, summary: true}
+- {state: Approval, signal: CommandError, next: Failed}
+- {state: CodeAsked, signal: CodeChanged, next: Checks, action: merge_code_checks, label: checks, summary: true}
+- {state: CodeAsked, signal: NoCodeChecks, next: ReportInput, action: merge_report_input, label: report_input}
+- {state: CodeAsked, signal: CommandError, next: Failed}
+- {state: Checks, signal: ChecksPassed, next: ReportInput, action: merge_report_input, label: report_input}
+- {state: Checks, signal: ChecksFailed, next: Refused}
+- {state: Checks, signal: CommandError, next: Failed}
+- {state: Explain, signal: Explained, next: Refused}
+- {state: Explain, signal: CommandError, next: Failed}
+- {state: ReportInput, signal: Composed, next: Report, action: merge_gate_report, label: gate, summary: true}
+- {state: Report, signal: GateReported, next: Passed, action: $param(next_action), label: $param(next_label)}
+- {state: Report, signal: CommandError, next: Failed}

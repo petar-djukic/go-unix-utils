@@ -1,0 +1,276 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The issue-lint machine's words (st012, sdlc-manager#28): the request
+# (request.yaml), the control files (control.yaml), the issue and its
+# comments from the GitHub rest unit, admission's check (admission.yaml), and
+# the writes its verdict asks for, which program.Apply made: the component
+# label the issue's repository is declared as when it carries none,
+# needs-triage added with admission's reasons in a comment on a refusal, and
+# dropped, with a note under an earlier refusal, on an admission. No word is
+# an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-lint-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/request.yaml
+  - ../../units/control.yaml
+  - ../../units/admission.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: lint_body
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # The fixed body the request names, from the run's directory, which
+        # replaces the issue's body before it is read (#149); no body_file
+        # lints the issue as it is.
+        file=""
+        if [ $# -ge 1 ]; then file=$1; fi
+        if [ -z "$file" ]; then
+          echo "the request names no body_file; the issue is linted as it is"
+          exit 3
+        fi
+        if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+          echo "body_file $file cannot be read from the run's directory"
+          exit 1
+        fi
+        jq -n -c --rawfile body "$file" '{text: $body}'
+      - lint-body
+    argv:
+      - {field: body_file, positional: true, position: 1, source: $from(request).body_file, optional: true, default: ""}
+    visibility: internal
+    category: word
+    description: Read the fixed body the request's body_file names, if any, so it replaces the issue's body before the lint.
+    signature:
+      input: builtin.Message<sdlc-manager-issue-lint-declarations-types.LintBodyInput>
+      emits:
+        - {signal: BodyGiven, message: builtin.Message<sdlc-manager-issue-lint-declarations-types.LintBody>}
+        - {signal: NoBody, message: builtin.Message<builtin.Text>}
+        - {signal: BodyRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BodyGiven, parse: json}
+      - {exit: 3, signal: NoBody}
+      - {exit: 1, signal: BodyRefused}
+      - {default: CommandError}
+    output:
+      description: The fixed body, for github_update_issue_body.
+    side_effects:
+      - {kind: filesystem_read, target: the request's body_file, description: Reads the fixed body.}
+    reversibility: {classification: reversible, requires_confirmation: false}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: BodyRefused, condition: the body file is not there or not readable, message_shape: 'body_file <path> cannot be read from the run''s directory', state_after_failure: the issue is unchanged}
+      - {signal: CommandError, condition: sh or jq cannot run, message_shape: 'lint_body: <error>', state_after_failure: the issue is unchanged}
+
+  - name: lint_subject
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def project_path:
+          sub("/$"; "") | sub("\\.git$"; "")
+          | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+            elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+            else . end
+          | gsub("^/+|/+$"; "");
+        def component_for($repo; $subs):
+          ($repo | project_path) as $want
+          | ([$subs[] | .components[] | select((.repository | project_path) == $want) | .name] | first)
+            // ([$subs[] | select(.scrum != "" and (.scrum | project_path) == $want and (.components | length) > 0) | .components[0].name] | first)
+            // "";
+        $ARGS.positional[0] as $r | $ARGS.positional[1] as $c | $ARGS.positional[2].body as $i
+        | [$i.labels[]? | .name | tostring] as $current
+        | (if any($current[]; startswith("component::")) then [] else
+             component_for($r.project; $c.subsystems) as $component | if $component == "" then [] else ["component::" + $component] end
+           end) as $labeled
+        | {
+            title: ($i.title // ""),
+            text: ($i.body // ""),
+            labels: ($current + $labeled),
+            milestone: ($i.milestone.title // ""),
+            author: ($i.user.login // ""),
+            current: $current,
+            labeled: $labeled
+          }
+      - --jsonargs
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: control, positional: true, position: 2, source: $from(control).$}
+      - {field: issue, positional: true, position: 3, source: $from(issue).$}
+    visibility: internal
+    category: word
+    description: The issue as admission reads it, with the component label its repository is declared as when it carries none (GH-67).
+    signature:
+      input: builtin.Message<sdlc-manager-issue-lint-declarations-types.SubjectInput>
+      emits:
+        - {signal: SubjectRead, message: builtin.Message<sdlc-manager-issue-lint-declarations-types.LintSubject>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SubjectRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: The issue's title, text, labels, milestone, and author, and the labels it carries now.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the request, control, and issue steps; nothing is written.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'lint_subject: <error>', state_after_failure: nothing was written}
+
+  - name: lint_plan
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def trim: gsub("^\\s+|\\s+$"; "");
+        def holds($x): any(.[]; . == $x);
+        $ARGS.positional[0] as $s | $ARGS.positional[1] as $l | $ARGS.positional[2] as $cm | $ARGS.positional[3] as $c
+        | ($cm.mapped.items | if type == "string" then fromjson else . end) as $comments
+        | ([$comments[]? | .body // "" | trim | select(startswith("<!-- sdlc-manager program lint -->"))] | last // "") as $last
+        | [$l.labels[] | . as $x | select($s.current | holds($x) | not)] as $add
+        | (if ($s.current | holds($c.triage_label)) and ($l.labels | holds($c.triage_label) | not) then $c.triage_label else "" end) as $remove
+        | (if $l.admitted then
+             (if $remove != "" and ($last | contains("Admission failed")) then "<!-- sdlc-manager program lint -->\nAdmitted: the issue now passes every admission check.\n" else "" end)
+           elif $last == ($l.note | trim) then ""
+           else $l.note end) as $note
+        | {
+            add: $add,
+            add_count: ($add | length),
+            remove: $remove,
+            remove_count: (if $remove == "" then 0 else 1 end),
+            note: $note,
+            changed: (($s.labeled | length) > 0
+              or (if $l.admitted then $remove != "" else ($l.triaged | not) or $last != ($l.note | trim) end))
+          }
+      - --jsonargs
+    argv:
+      - {field: subject, positional: true, position: 1, source: $from(subject).$}
+      - {field: lint, positional: true, position: 2, source: $from(lint).$}
+      - {field: comments, positional: true, position: 3, source: $from(comments).$}
+      - {field: control, positional: true, position: 4, source: $from(control).$}
+    visibility: internal
+    category: word
+    description: The writes admission's verdict asks of GitHub, as program.Apply made them, a refusal's comment posted once and an admission noted under an earlier refusal (srd013 R1.2).
+    signature:
+      input: builtin.Message<sdlc-manager-issue-lint-declarations-types.PlanInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-issue-lint-declarations-types.LintPlan>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {default: CommandError}
+    output:
+      description: The labels to add and drop, and the comment to post.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the subject, verdict, comments, and control steps; nothing is written.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A plan changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'lint_plan: <error>', state_after_failure: nothing was written}
+
+  - name: lint_adds
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the verdict adds labels, the component or the triage label.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: AddNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: AddNotNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(plan).add_count
+      op: gt
+      right: 0
+      operand_type: number
+      satisfied: AddNeeded
+      unsatisfied: AddNotNeeded
+
+  - name: lint_removes
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the verdict drops the triage label from an admitted issue.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: RemoveNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: RemoveNotNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(plan).remove_count
+      op: gt
+      right: 0
+      operand_type: number
+      satisfied: RemoveNeeded
+      unsatisfied: RemoveNotNeeded
+
+  - name: lint_notes
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the verdict posts a comment, a refusal's reasons or an admission under an earlier refusal.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NoteNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoteNotNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(plan).note
+      op: non_empty
+      operand_type: string
+      satisfied: NoteNeeded
+      unsatisfied: NoteNotNeeded
+
+  - name: lint_report
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def some($k; $v): if $v == null or $v == "" or $v == [] then {} else {($k): $v} end;
+        $ARGS.positional[0] as $r | $ARGS.positional[1] as $s | $ARGS.positional[2] as $l | $ARGS.positional[3] as $p
+        | {project: $r.project, iid: ($r.issue | tonumber), admitted: $l.admitted}
+          + some("reasons"; $l.reasons) + {changed: $p.changed}
+          + some("labeled"; $s.labeled) + some("milestone"; $l.milestone) + some("notes"; $l.notes)
+      - --jsonargs
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: subject, positional: true, position: 2, source: $from(subject).$}
+      - {field: lint, positional: true, position: 3, source: $from(lint).$}
+      - {field: plan, positional: true, position: 4, source: $from(plan).$}
+    visibility: internal
+    category: word
+    description: What issue lint reports, the shape the Go word's --json gave for one issue.
+    signature:
+      input: builtin.Message<sdlc-manager-issue-lint-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-issue-lint-declarations-types.LintReport>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The issue's admission, its reasons, and what lint changed.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the run's steps; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A report changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'lint_report: <error>', state_after_failure: the issue is linted as the earlier steps left it}

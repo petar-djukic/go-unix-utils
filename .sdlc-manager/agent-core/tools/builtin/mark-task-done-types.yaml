@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of mark-task-done.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-mark-task-done-types
+types:
+  - name: MarkTaskDoneOutput
+    schema:
+      type: string

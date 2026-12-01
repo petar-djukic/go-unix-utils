@@ -1,0 +1,277 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The reviewer machine's words (st008, GH-7): the request and what it asks,
+# the caller and the issue from the GitHub rest unit, the issue's Reviewer
+# line in jq, the value predicates its refusals and no-ops are, the unit's
+# update_issue_body, and gh pr edit asking the reviewer on the branch's pull
+# request. No word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-reviewer-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/request.yaml
+  - ../../units/issue-facts.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: reviewer_ask
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        (.person // "" | tostring) as $person
+        | (.clear // false) as $clear
+        | if ($person == "") == ($clear != true) then refuse("reviewer needs one of person or clear")
+          elif ($person | test("[\\s/\\\\]")) then refuse("\($person | @json) is not a username")
+          else {person: $person, force: ((.force // false) == true | tostring)} end
+    stdin_source: $from(request).$
+    visibility: internal
+    category: word
+    description: What the request asks, a person to name or clear, refusing both, neither, or a person who is not a username.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: AskRead, message: builtin.Message<sdlc-manager-reviewer-declarations-types.Ask>}
+        - {signal: AskRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: AskRead, parse: json}
+      - {exit: 1, signal: AskRefused}
+      - {default: CommandError}
+    output:
+      description: The person, empty to clear, and whether to force a replacement.
+    side_effects:
+      - kind: none
+        target: request
+        description: Reads the request; nothing is written.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: AskRefused
+        condition: the request names both a person and clear, neither, or a person with a space or a slash
+        message_shape: <the reason>
+        state_after_failure: nothing was written
+      - signal: CommandError
+        condition: jq cannot start
+        message_shape: 'reviewer_ask: <error>'
+        state_after_failure: nothing was written
+
+  - name: reviewer_line
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        (.body.body // "") as $description
+        | $ask.person as $person
+        | ([$description | split("\n")[] | gsub("^\\s+"; "") | select(startswith("Reviewer:"))] | first // null) as $line
+        | (if $line == null then "" else ($line | ltrimstr("Reviewer:") | gsub("^\\s+|\\s+$"; "")) end) as $previous
+        | (reduce ($description | split("\n")[]) as $l ({lines: [], found: false};
+            if ($l | gsub("^\\s+"; "") | startswith("Reviewer:") | not) then .lines += [$l]
+            elif (.found | not) and $person != "" then .lines += ["Reviewer: " + $person] | .found = true
+            else . end)) as $kept
+        | (if $kept.found or $person == "" then ($kept.lines | join("\n"))
+           elif ($description | gsub("\\s"; "")) == "" then "Reviewer: " + $person + "\n"
+           else ($description | sub("\n+$"; "")) + "\n\nReviewer: " + $person + "\n" end) as $body
+        | {
+            previous: $previous,
+            new_body: $body,
+            changed: ($body != $description | tostring),
+            conflict: ($previous != "" and $previous != $person and $person != "" and $ask.force != "true" | tostring),
+            assigned: ([.body.assignees[]?.login] | index($person) != null | tostring)
+          }
+      - --argjson
+      - ask
+    stdin_source: $from(issue).$
+    argv:
+      - field: ask
+        positional: true
+        source: $from(ask).$
+    visibility: internal
+    category: word
+    description: The issue's body with its Reviewer line naming the person, or without one, and what the predicates compare (srd013 R11.4).
+    signature:
+      input: builtin.Message<sdlc-manager-reviewer-declarations-types.ReviewerLineInput>
+      emits:
+        - {signal: LineRead, message: builtin.Message<sdlc-manager-reviewer-declarations-types.ReviewerLine>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: LineRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: The previous reviewer, the new body, and whether it changed, conflicts, or names an assignee.
+    side_effects:
+      - kind: none
+        target: command_state
+        description: Reads the issue and the ask.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: CommandError
+        condition: jq cannot start, or a step's output is not JSON
+        message_shape: 'reviewer_line: <error>'
+        state_after_failure: nothing was written
+
+  - name: reviewer_free
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the issue names no other reviewer, or the request forces the replacement.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ReviewerFree, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NamesAnotherReviewer, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(line).conflict
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: ReviewerFree
+      unsatisfied: NamesAnotherReviewer
+
+  - name: reviewer_changed
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the Reviewer line changes the issue's body.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: LineChanged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: LineUnchanged, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(line).changed
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: LineChanged
+      unsatisfied: LineUnchanged
+
+  - name: reviewer_named
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the run named a reviewer rather than dropping the line.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ReviewerNamed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: ReviewerDropped, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(ask).person
+      op: non_empty
+      operand_type: string
+      satisfied: ReviewerNamed
+      unsatisfied: ReviewerDropped
+
+  - name: reviewer_not_assignee
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the reviewer wrote none of the work; an assignee signs off by running the merge.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ReviewerNotAssignee, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: ReviewerIsAssignee, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(line).assigned
+      op: eq
+      right: "false"
+      operand_type: string
+      satisfied: ReviewerNotAssignee
+      unsatisfied: ReviewerIsAssignee
+
+  - name: reviewer_not_caller
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the reviewer is someone other than the person running the word.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ReviewerNotCaller, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: ReviewerIsCaller, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(ask).person
+      op: ne
+      right: $from(me).mapped.login
+      operand_type: string
+      satisfied: ReviewerNotCaller
+      unsatisfied: ReviewerIsCaller
+
+  - name: request_review
+    type: exec
+    binary: gh
+    args:
+      - pr
+      - edit
+    argv:
+      - field: branch
+        positional: true
+        position: 1
+        source: $from(branch).branch
+      - field: repo
+        flag: --repo
+        position: 2
+        source: $from(request).branch_project
+      - field: person
+        flag: --add-reviewer
+        position: 3
+        source: $from(ask).person
+    visibility: internal
+    category: boundary
+    description: Ask the reviewer to review the pull request of the issue's branch, as gh pr edit does.
+    signature:
+      input: builtin.Message<sdlc-manager-reviewer-declarations-types.RequestReviewInput>
+      emits:
+        - {signal: ReviewRequested, message: builtin.Message<builtin.Text>}
+        - {signal: ReviewNotRequested, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ReviewRequested}
+      - {exit: 1, signal: ReviewNotRequested}
+      - {default: CommandError}
+    output:
+      description: gh's output, the pull request's URL when it asked them.
+    side_effects:
+      - kind: external_api
+        target: github.pull_request.requested_reviewers
+        state: review_requested
+        description: Asks the reviewer on the branch's pull request.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A person withdraws the request on GitHub.
+    errors:
+      - signal: ReviewNotRequested
+        condition: the branch has no pull request, or GitHub will not ask that person; the Reviewer line stands
+        message_shape: <gh's output>
+        state_after_failure: the issue names the reviewer, and the pull request does not ask them
+      - signal: CommandError
+        condition: gh cannot start
+        message_shape: 'request_review: <error>'
+        state_after_failure: the issue names the reviewer

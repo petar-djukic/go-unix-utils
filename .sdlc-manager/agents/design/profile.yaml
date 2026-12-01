@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The design skill as a declarative-agents profile (GH-58, design.md D14,
+# srd047): the machine around the one model step, words as its tools, the
+# model acting only in the Design state. sdlc-manager install renders the SKILL.md from this
+# machine, and mage audit validates the profile at the pin.
+kind: agent-profile
+schema_version: 1
+name: design
+packages: [agent-core-tools]
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_config_dirs:
+  - agent-core-tools:builtin/filesystem
+tool_declarations:
+  - declarations.yaml
+  - llm/default.yaml
+  - agent-core-tools:builtin/report-parse-error.yaml
+  - agent-core-tools:builtin/reset-history.yaml
+  - agent-core-tools:builtin/nudge-reread.yaml
+  - agent-core-tools:builtin/done.yaml
+# The provider library invoke_llm reads its chat dialect from.
+libraries:
+  providers: agent-core-tools:providers/ollama

@@ -1,0 +1,39 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-reviewer-declarations-types
+types:
+  - name: BacklogReviewerInput
+    schema:
+      properties:
+        clear:
+          description: Drop the reviewer instead of naming someone.
+          type: boolean
+        commit:
+          description: Commit the changed document on the current branch.
+          type: boolean
+        dir:
+          description: A checkout of the repository holding the document.
+          type: string
+        document:
+          description: The document, by id or path.
+          type: string
+        force:
+          description: Replace the reviewer the document already names.
+          type: boolean
+        person:
+          description: The tracker username who signs off.
+          type: string
+      type: object
+  - name: BacklogReviewerResult
+    schema:
+      properties:
+        path: {type: string, description: "The document's path in the checkout."}
+        reviewer: {type: string, description: "Who it names now."}
+        previous: {type: string, description: "Who it named before."}
+        action: {type: string, enum: [named, dropped, unchanged]}
+        commit: {type: string, description: "The commit that holds the change, with commit."}
+      required: [path, action]
+      type: object

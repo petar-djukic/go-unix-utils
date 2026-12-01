@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The release workflow as a declarative-agents profile (st013, design.md
+# D14): a model-free machine of the release facts, release next, the gate,
+# and release tag, which a skill runs with the stock agent-kernel, GH_TOKEN
+# holding gh's credential.
+kind: agent-profile
+schema_version: 1
+name: release
+packages: [agent-core-tools]
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml
+  - agent-core-tools:exec/tree-status.yaml
+  - agent-core-tools:exec/remote-tags.yaml
+  - agent-core-tools:exec/create-tag.yaml
+  - agent-core-tools:exec/push-tag.yaml
+  - agent-core-tools:exec/delete-tag.yaml
+rest_definitions:
+  - rest.yaml

@@ -1,0 +1,1672 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The weekly reports' words as declarations (st016, sdlc-manager#43; srd018,
+# GH-2725; tpm ARCHITECTURE decisions 8 and 9): the run's request, the roster
+# and the teams the system checkout holds, a level's reports and rollups
+# collected from GitHub where they were merged, a person's previous report,
+# where this week's report or rollup goes, and the reports and rollups held
+# to their schemas with jv. Each is an exec tool over sh, gh, git, yq, jq,
+# and jv; none is an sdlc-manager binary. Reports and rollups are YAML
+# (decision 9), read where they were written, in place under status/: the
+# Markdown reports of a central reports repository, which the Go words read
+# for the release that moved reports into place, are not read.
+#
+# A profile reads its own parameters with a reports_fields tool of its own,
+# labelled fields, so its skill names only those; a machine labels the steps
+# request (reports_request), control (the control unit's read_control), and
+# program (reports_program), and the words after them read those labels.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-reports
+imports:
+  - reports-types.yaml
+  - predicate-types.yaml
+tools:
+  - name: reports_request
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def day_seconds: . + "T00:00:00Z" | fromdateiso8601;
+        def monday: (gmtime | .[6]) as $wd | . - ((($wd + 6) % 7) * 86400);
+        def week_ok: test("^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$");
+        def week_start: capture("^(?<y>[0-9]{4})-W(?<w>[0-9]{2})$") as $m
+          | ("\($m.y)-01-04" | day_seconds | monday) + ((($m.w | tonumber) - 1) * 604800);
+        ((["control", "ref", "system", "level", "subsystem", "project", "issue", "from", "to", "date", "user", "dir", "schemas", "paths", "push"]
+          | map({key: ., value: ""}) | from_entries) + (. // {} | map_values(tostring))) as $r
+        | (if $r.date == "" then (now | strftime("%Y-%m-%d")) else $r.date end) as $date
+        | if ($date | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") | not) or ((try ($date | day_seconds) catch null) == null) then refuse("date \($date | @json) is not YYYY-MM-DD")
+          else ($date | day_seconds | strftime("%G-W%V")) as $this
+          | (if $r.from == "" then $this else $r.from end) as $from
+          | (if $r.to == "" then $from else $r.to end) as $to
+          | if ($from | week_ok | not) then refuse("week \($from | @json) is not YYYY-Www")
+            elif ($to | week_ok | not) then refuse("week \($to | @json) is not YYYY-Www")
+            elif ($to | week_start) < ($from | week_start) then refuse("the range ends at \($to) before it starts at \($from)")
+            else $r + {date: $date, week: $this, from: $from, to: $to, push: (if $r.push == "true" then "true" else "false" end)} end
+          end
+    stdin_source: $from(fields).$
+    visibility: internal
+    category: word
+    description: Read the run's request as its profile's reports_fields gives it, its weeks defaulted to this week (from) and the first (to) and its day to today, refusing a week or day that does not read.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: RequestRead, message: builtin.Message<sdlc-manager-reports-types.ReportsRequest>}
+        - {signal: RequestRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: RequestRead, parse: json}
+      - {exit: 1, signal: RequestRefused}
+      - {default: CommandError}
+    output:
+      description: Every reports request field, empty when the profile reads none, with date, week, from, and to filled in, and push true or false.
+    side_effects:
+      - {kind: none, target: request, description: Reads the run's request; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: RequestRefused, condition: 'a week is not YYYY-Www, the day is not YYYY-MM-DD, or the range ends before it starts', message_shape: '<field> <value> is not <form>', state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'reports_request: <error>', state_after_failure: nothing was read or written}
+
+  - name: reports_program
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        refuse() { echo "$*"; exit 1; }
+        arg() { if [ "$1" = "-" ]; then echo ""; else echo "$1"; fi; }
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it.
+        exec 2> "$work/log"
+        control=$(arg "$1")
+        ref=$(arg "$2")
+        facts=$3
+        [ -n "$control" ] || refuse "no checkout of the program's system repository holds control/trackers here or beside this checkout; name it as control"
+        have() {
+          if [ -n "$ref" ]; then git -C "$control" cat-file -e "$ref:$1" 2> /dev/null; else [ -f "$control/$1" ]; fi
+        }
+        show() {
+          if [ -n "$ref" ]; then git -C "$control" show "$ref:$1"; else cat "$control/$1"; fi
+        }
+        roster=null
+        if have control/reports.yaml; then
+          roster=$(show control/reports.yaml | yq -o=json -I=0 '.') || refuse "control/reports.yaml in $control does not parse as YAML"
+        elif have control/reports.md; then
+          refuse "control/reports.md in $control is Markdown; convert it to control/reports.yaml with mage convert"
+        fi
+        escalation=null
+        if have control/policy.yaml; then
+          escalation=$(show control/policy.yaml | yq -o=json -I=0 '.escalation // null') || refuse "control/policy.yaml in $control does not parse as YAML"
+        fi
+        printf '%s' "$facts" | jq --compact-output --argjson roster "$roster" --argjson escalation "$escalation" '
+          def project_path:
+            sub("/$"; "") | sub("\\.git$"; "")
+            | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+              elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+              else . end
+            | gsub("^/+|/+$"; "");
+          def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+          def text($v; $d): ($v // "" | tostring) as $s | if $s == "" then $d else $s end;
+          def days($v): if ($v | type) == "number" and $v >= 1 then $v else 1 end;
+          def threshold($v; $d): if ($v | type) == "number" and $v > 0 then $v else $d end;
+          . as $c
+          | ($c.system // "" | project_path) as $system
+          | ($system | split("/") | last) as $system_name
+          # The teams: each subsystem SRD but the system repository'"'"'s own, with
+          # its repositories as project paths (program.Teams).
+          | [($c.subsystems // [])[]
+              | (.scrum // "" | project_path) as $scrum
+              | [.components[] | {name, repository: (.repository | project_path), path}] as $components
+              | select(any($components[]; .repository == $system or (.repository | split("/") | last) == $system_name) | not)
+              | {id, owner, scrum: $scrum, components: $components,
+                 scrum_repository: (if $scrum != "" then $scrum else ($components[0].repository // "") end),
+                 repositories: ([(if $scrum != "" then $scrum else empty end), $components[].repository] | uniq)}] as $teams
+          # A person the roster lists in a code repository of a team whose SRD
+          # names a scrum repository reports in that scrum repository (GH-2738).
+          | def in_scrum:
+              . as $m
+              | ([$teams[] | select(any(.components[]; .repository == $m.project))] + [$teams[] | select(.scrum != "" and .scrum == $m.project)]) as $t
+              | if ($t | length) > 0 and $t[0].scrum != "" then .project = $t[0].scrum else . end;
+          ($roster // {}) as $r
+          | {
+              control: ($c.control // ""),
+              ref: ($c.ref // ""),
+              system: $system,
+              roster: ($roster != null),
+              config: {
+                team: [($r.team // [])[] | {username: (.username | tostring), project: (.project | tostring | project_path)} | in_scrum],
+                reminder_weekday: (text($r.reminder_weekday; "wednesday") | ascii_downcase),
+                status_issue_title: text($r.status_issue_title; "Recurring: weekly status {week}"),
+                team_rollup_title: text($r.team_rollup_title; "Recurring: team rollup {subsystem} {week}"),
+                program_rollup_title: text($r.program_rollup_title; "Recurring: program rollup {week}"),
+                program_lead: text($r.program_lead; ""),
+                report_due_days: days($r.report_due_days),
+                team_rollup_due_days: days($r.team_rollup_due_days),
+                program_rollup_due_days: days($r.program_rollup_due_days),
+                system: $system
+              },
+              escalation: {
+                blocker_age_days: threshold($escalation.blocker_age_days; 14),
+                slip_releases: threshold($escalation.slip_releases; 2)
+              },
+              components_read: ($c.components_read // false),
+              components: ($c.components // []),
+              subsystems: [($c.subsystems // [])[] | {id, scrum: (.scrum // "" | project_path),
+                components: [.components[] | {name, repository: (.repository | project_path)}]}],
+              teams: $teams
+            }'
+      - reports-program
+    argv:
+      - {field: control, positional: true, position: 1, source: $from(control).control, optional: true, default: "-"}
+      - {field: ref, positional: true, position: 2, source: $from(control).ref, optional: true, default: "-"}
+      - {field: facts, positional: true, position: 3, source: $from(control).$}
+    visibility: internal
+    category: word
+    description: Read the roster, control/reports.yaml, and the policy's escalation thresholds from the program's system checkout, beside the teams its subsystem SRDs declare, each roster entry moved to its team's scrum repository; the defaults where the roster is absent.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.ProgramInput>
+      emits:
+        - {signal: ProgramRead, message: builtin.Message<sdlc-manager-reports-types.Program>}
+        - {signal: ProgramRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ProgramRead, parse: json}
+      - {exit: 1, signal: ProgramRefused}
+      - {default: CommandError}
+    output:
+      description: The system repository, whether a roster was read, the roster with its defaults (config), the escalation thresholds, the components the program declares, and the teams with their repositories.
+    side_effects:
+      - {kind: none, target: control files, description: Reads the system checkout's roster and policy; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ProgramRefused, condition: 'no system checkout is found, or its roster is Markdown or does not parse', message_shape: <the reason and its fix>, state_after_failure: nothing was read or written}
+      - {signal: CommandError, condition: 'sh, git, yq, or jq cannot run', message_shape: 'reports_program: <error>', state_after_failure: nothing was read or written}
+
+  - name: reports_collect
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        refuse() { echo "$*"; exit 1; }
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it.
+        exec 2> "$work/log"
+        printf '%s' "$1" > "$work/program.json"
+        printf '%s' "$2" > "$work/request.json"
+        cat > "$work/lib.jq" <<'JQ'
+        def project_path:
+          sub("/$"; "") | sub("\\.git$"; "")
+          | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+            elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+            else . end
+          | gsub("^/+|/+$"; "");
+        def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+        def day_seconds: . + "T00:00:00Z" | fromdateiso8601;
+        def monday: (gmtime | .[6]) as $wd | . - ((($wd + 6) % 7) * 86400);
+        def week_ok: test("^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$");
+        def week_start: capture("^(?<y>[0-9]{4})-W(?<w>[0-9]{2})$") as $m
+          | ("\($m.y)-01-04" | day_seconds | monday) + ((($m.w | tonumber) - 1) * 604800);
+        def quarter: (. + 259200 | gmtime) as $t | "\($t[0])-Q\(($t[1] / 3 | floor) + 1)";
+        def weeks($from; $to): [range($from | week_start; ($to | week_start) + 1; 604800) | strftime("%G-W%V")];
+        def status_name:
+          (split("/") | last | sub("\\.(ya?ml|md)$"; "")) as $b
+          | if ($b | length) >= 10 and $b[8:9] == "-" and ($b[:8] | week_ok) then {week: $b[:8], name: $b[9:]} else null end;
+        JQ
+        # Who the level reads: a team's subsystem's repositories, or the
+        # system repository and every team's, a sub-program read at its
+        # interface (GH-2742); with no subsystem SRDs, the roster's.
+        jq -n -c -L "$work" --slurpfile p "$work/program.json" --slurpfile q "$work/request.json" 'include "lib";
+          $p[0] as $p | $q[0] as $q
+          # A request naming a project and no level reads the period of
+          # that project, as sprint-end facts does (GH-116): the program
+          # for the system repository, else the team of the project.
+          | (if $q.level == "" and $q.project != "" then
+               (if ($q.project | project_path) == $p.system then "program" else "team" end)
+             else $q.level end) as $level
+          | $q + {level: $level} | . as $q
+          | if $q.level == "" then "collect needs a level, team or program, or the project whose period it reads\n" | halt_error(1)
+            elif $q.level != "team" and $q.level != "program" then "level \($q.level | @json) is not team or program\n" | halt_error(1)
+            elif $q.level == "team" then
+              ([$p.teams[] | select(.id == $q.subsystem)] | first) as $named
+              | (if $named == null and $q.subsystem == "" and $q.project != "" then
+                   ($q.project | project_path) as $want
+                   | ([$p.teams[] | select(any(.components[]; .repository == $want))] + [$p.teams[] | select(.scrum != "" and .scrum == $want)]) | first
+                 else $named end) as $sub
+              | if $sub == null then "no subsystem SRD in \($p.system) names \(if $q.subsystem != "" then $q.subsystem else $q.project end); a team rollup collects one subsystem'"'"'s repositories\n" | halt_error(1)
+                else {level: "team", subsystem: $sub.id, candidates: []} end
+            else {level: "program", subsystem: "", candidates: [$p.teams[].scrum_repository | select(. != "")] | uniq} end' > "$work/plan.json"
+        # A team's scrum repository that holds control/trackers is a program
+        # of its own, a sub-program.
+        : > "$work/programs"
+        for r in $(jq -r '.candidates[]' "$work/plan.json"); do
+          if gh api "repos/$r/contents/control/trackers.yaml" --silent 2> /dev/null || gh api "repos/$r/contents/control/trackers.md" --silent 2> /dev/null; then
+            echo "$r" >> "$work/programs"
+          fi
+        done
+        jq -n -c -L "$work" --slurpfile p "$work/program.json" --slurpfile q "$work/request.json" --slurpfile plan "$work/plan.json" \
+          --rawfile programs "$work/programs" 'include "lib";
+          $p[0] as $p | $q[0] as $q | $plan[0] as $plan
+          | ($programs | split("\n") | map(select(. != ""))) as $programs
+          | weeks($q.from; $q.to) as $weeks
+          | ([$weeks[] | week_start | quarter] | uniq) as $quarters
+          | if $plan.level == "team" then
+              ($p.teams[] | select(.id == $plan.subsystem)) as $sub
+              | {repositories: $sub.repositories, sub_programs: {}, interior: []}
+            else
+              reduce $p.teams[] as $sub ({repositories: [$p.system], sub_programs: {}, interior: []};
+                if ($programs | index([$sub.scrum_repository])) then
+                  .repositories += [$sub.scrum_repository] | .sub_programs[$sub.scrum_repository] = $sub.id
+                  | .interior += [$sub.repositories[] | select(. != $sub.scrum_repository)]
+                else .repositories += $sub.repositories end)
+              | if ($p.teams | length) == 0 then .repositories += [$p.config.team[].project] else . end
+            end
+          | .repositories |= (map(select(. != "")) | uniq)
+          | . + {level: $plan.level, weeks: $weeks, quarters: $quarters, subsystem: $plan.subsystem,
+                 read: [.repositories[] as $r | select((.interior | index([$r])) == null) | $r]}' > "$work/scope.json"
+        # Each repository's merged reports and rollups for the weeks, from
+        # GitHub on its default branch, each with the commit that last
+        # changed it, and its open status and rollup issues for them.
+        : > "$work/files.ndjson"
+        : > "$work/open.ndjson"
+        : > "$work/unread.ndjson"
+        for repo in $(jq -r '.read[]' "$work/scope.json"); do
+          for q in $(jq -r '.quarters[]' "$work/scope.json"); do
+            for d in status/reports/$q status/rollups/$q; do
+              if ! gh api "repos/$repo/contents/$d" --jq '.[] | select(.type == "file") | .path' > "$work/paths" 2> "$work/err"; then
+                if ! grep -q 'HTTP 404' "$work/err"; then
+                  jq -n -c --arg r "$repo" --arg e "$d: $(tr '\n' ' ' < "$work/err" | sed 's/ *$//')" '{repository: $r, reason: $e}' >> "$work/unread.ndjson"
+                fi
+                continue
+              fi
+              while IFS= read -r p; do
+                case $p in *.yaml|*.yml) ;; *) continue ;; esac
+                if ! jq -n -e -L "$work" --arg p "$p" --slurpfile s "$work/scope.json" 'include "lib"; ($p | status_name) as $n | $n != null and ($s[0].weeks | index([$n.week])) != null' > /dev/null; then
+                  continue
+                fi
+                if ! gh api "repos/$repo/contents/$p" -H 'Accept: application/vnd.github.raw' > "$work/content" 2> "$work/err" \
+                  || ! commit=$(gh api "repos/$repo/commits?path=$p&per_page=1" --jq '.[0].sha // ""' 2>> "$work/err"); then
+                  jq -n -c --arg r "$repo" --arg e "$p: $(tr '\n' ' ' < "$work/err" | sed 's/ *$//')" '{repository: $r, reason: $e}' >> "$work/unread.ndjson"
+                  continue
+                fi
+                document=$(yq -o=json -I=0 '.' "$work/content" 2> /dev/null) || document=null
+                [ -n "$document" ] || document=null
+                jq -n -c --arg repository "$repo" --arg path "$p" --arg commit "$commit" --rawfile content "$work/content" --argjson document "$document" \
+                  '{repository: $repository, path: $path, commit: $commit, source: "host", content: $content, document: $document}' >> "$work/files.ndjson"
+              done < "$work/paths"
+            done
+          done
+          if jq -e --arg r "$repo" '.sub_programs | has($r)' "$work/scope.json" > /dev/null; then continue; fi
+          if ! gh api --paginate "repos/$repo/issues?state=open&labels=type%3A%3Arecurring&per_page=100" \
+            --jq '.[] | select(.pull_request | not) | {number, body: (.body // ""), html_url}' > "$work/issues" 2> "$work/err"; then
+            jq -n -c --arg r "$repo" --arg e "its issues: $(tr '\n' ' ' < "$work/err" | sed 's/ *$//')" '{repository: $r, reason: $e}' >> "$work/unread.ndjson"
+            continue
+          fi
+          jq -c --arg r "$repo" '. as $i
+            | ((.body | capture("<!-- sdlc-manager reports status week=(?<week>\\S+) user=(?<name>\\S+) -->") | . + {kind: "status"})
+               // (.body | capture("<!-- sdlc-manager reports rollup week=(?<week>\\S+) level=(?<name>\\S+) -->")
+                   | . + {kind: (if .name == "program" then "program-rollup" else "team-rollup" end)})) as $m
+            | if $m == null then empty else
+                {repository: $r, iid: $i.number, kind: $m.kind, name: $m.name, week: $m.week,
+                 due_date: ((.body | capture("(?m)^Due: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})") | .d) // ""), web_url: $i.html_url}
+                | with_entries(select(.value != ""))
+              end' "$work/issues" >> "$work/open.ndjson"
+        done
+        jq -n -c -L "$work" --slurpfile p "$work/program.json" --slurpfile q "$work/request.json" --slurpfile s "$work/scope.json" \
+          --slurpfile files "$work/files.ndjson" --slurpfile open "$work/open.ndjson" --slurpfile unread "$work/unread.ndjson" 'include "lib";
+          $p[0] as $p | $q[0] as $q | $s[0] as $s
+          | [$files[] | . + ((.path | status_name) // {}) | select(.week != null)] as $all
+          | [$all[] | select(.path | test("(^|/)status/rollups/"))
+              | (.repository) as $r | ($s.sub_programs[$r] // null) as $sub
+              | if $s.level != "program" then empty
+                elif $sub != null and .name == "program" then .name = $sub
+                elif $sub == null and .name != "program" then .
+                else empty end] as $rollups
+          | [$all[] | select(.path | test("(^|/)status/rollups/") | not) | select($s.sub_programs[.repository] == null)] as $reports
+          | {
+              level: $s.level,
+              subsystem: $s.subsystem,
+              from: $q.from,
+              to: $q.to,
+              system: $p.system,
+              repositories: $s.repositories,
+              sub_programs: [$s.sub_programs | keys_unsorted[]],
+              reports: ($reports | sort_by(.path + .repository) | map({repository, path, commit, week, name, source, content, document})),
+              rollups: ($rollups | sort_by(.path + .repository) | map({repository, path, commit, week, name, source, content, document})),
+              open: [$open[] | select(.week as $w | $s.weeks | index([$w]))],
+              unread: $unread
+            }
+          | if .subsystem == "" then del(.subsystem) else . end
+          | if (.sub_programs | length) == 0 then del(.sub_programs) else . end
+          | if (.unread | length) == 0 then del(.unread) else . end' 2> "$work/err" || { cat "$work/err"; exit 2; }
+      - reports-collect
+    argv:
+      - {field: program, positional: true, position: 1, source: $from(program).$}
+      - {field: request, positional: true, position: 2, source: $from(request).$}
+    visibility: internal
+    category: boundary
+    description: Collect a team's or the program's merged reports and rollups for the weeks, and its open status and rollup issues, from the repositories where they were written, read on GitHub (srd018 R13.1, GH-2725).
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.CollectInput>
+      emits:
+        - {signal: Collected, message: builtin.Message<sdlc-manager-reports-types.Collection>}
+        - {signal: CollectRefused, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Collected, parse: json}
+      - {exit: 1, signal: CollectRefused}
+      - {exit: 2, signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: The collection as reports collect gives it, each report and rollup with its parsed YAML document beside its text.
+    side_effects:
+      - {kind: external_api, target: github.contents, state: read_only, description: 'Reads the repositories'' status files, commits, and recurring issues; writes nothing.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CollectRefused, condition: 'the level is not team or program, or no subsystem SRD names the team', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: ToolFailed, condition: jq cannot compose the collection, message_shape: '<jq''s error>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, yq, or jq cannot run', message_shape: 'reports_collect: <error>', state_after_failure: nothing was written}
+
+  - name: reports_previous
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        refuse() { echo "$*"; exit 1; }
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it.
+        exec 2> "$work/log"
+        printf '%s' "$1" > "$work/request.json"
+        project=$(jq -r '.project' "$work/request.json")
+        [ -n "$project" ] || refuse "previous needs a project, the repository the person reports in"
+        user=$(jq -r '.user' "$work/request.json")
+        if [ -z "$user" ]; then
+          user=$(gh api user --jq .login 2> "$work/err") || refuse "the caller is not known to GitHub: $(cat "$work/err")"
+        fi
+        # This quarter's reports and the last's, as status/reports/<quarter>/
+        # holds them on the repository's default branch.
+        jq -r '
+          def day_seconds: . + "T00:00:00Z" | fromdateiso8601;
+          def monday: (gmtime | .[6]) as $wd | . - ((($wd + 6) % 7) * 86400);
+          def quarter: (. + 259200 | gmtime) as $t | "\($t[0])-Q\(($t[1] / 3 | floor) + 1)";
+          (.date | day_seconds | monday) as $start
+          | ($start | gmtime) as $g
+          | ([$g[0], $g[1] - 3, $g[2], 0, 0, 0, 0, 0] | mktime) as $earlier
+          | ($earlier | quarter), ($start | quarter)' "$work/request.json" > "$work/quarters"
+        : > "$work/paths"
+        while IFS= read -r q; do
+          if ! gh api "repos/$project/contents/status/reports/$q" --jq '.[] | select(.type == "file") | .path' >> "$work/paths" 2> "$work/err"; then
+            grep -q 'HTTP 404' "$work/err" || refuse "$project: status/reports/$q: $(tr '\n' ' ' < "$work/err")"
+          fi
+        done < "$work/quarters"
+        best=$(jq -R -s -r --arg user "$user" --slurpfile q "$work/request.json" '
+          def week_ok: test("^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$");
+          def status_name:
+            (split("/") | last | sub("\\.(ya?ml|md)$"; "")) as $b
+            | if ($b | length) >= 10 and $b[8:9] == "-" and ($b[:8] | week_ok) then {week: $b[:8], name: $b[9:]} else null end;
+          [split("\n")[] | select(test("\\.ya?ml$")) | . as $p | (status_name // empty) | . + {path: $p}
+            | select(.name == $user and .week < $q[0].week)] | max_by(.week) // empty | "\(.week)\t\(.path)"' "$work/paths")
+        if [ -z "$best" ]; then
+          echo '{"found":false}'
+          exit 0
+        fi
+        week=$(printf '%s' "$best" | cut -f 1)
+        path=$(printf '%s' "$best" | cut -f 2)
+        gh api "repos/$project/contents/$path" -H 'Accept: application/vnd.github.raw' > "$work/content" 2> "$work/err" || refuse "$project: $path: $(cat "$work/err")"
+        commit=$(gh api "repos/$project/commits?path=$path&per_page=1" --jq '.[0].sha // ""' 2> "$work/err") || refuse "$project: $path: $(cat "$work/err")"
+        report=$(yq -o=json -I=0 '.' "$work/content" 2> "$work/err") || refuse "$project: $path does not read as YAML: $(cat "$work/err")"
+        jq -n -c --arg repository "$project" --arg path "$path" --arg commit "$commit" --arg week "$week" --argjson r "$report" '
+          {found: true, repository: $repository, path: $path, commit: $commit, week: $week,
+           work: ($r.work // []), blockers: ($r.blockers // []), impact: ($r.impact // []), next: ($r.next // [])}
+          | with_entries(select(.value != [] and .value != ""))'
+      - reports-previous
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+    visibility: internal
+    category: boundary
+    description: A person's last report before this week in the repository they report in, looking back through this quarter and the last, read on GitHub (GH-2725) — its blockers and what they committed to next, which this week's report answers.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.PreviousInput>
+      emits:
+        - {signal: PreviousRead, message: builtin.Message<sdlc-manager-reports-types.Previous>}
+        - {signal: PreviousRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PreviousRead, parse: json}
+      - {exit: 1, signal: PreviousRefused}
+      - {default: CommandError}
+    output:
+      description: 'found false when there is none; else the report''s repository, path, commit, and week, and its work, blockers, impact, and next.'
+    side_effects:
+      - {kind: external_api, target: github.contents, state: read_only, description: 'Reads the repository''s status reports; writes nothing.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: PreviousRefused, condition: 'the request names no project, the caller is unknown, or GitHub cannot read the reports', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, yq, or jq cannot run', message_shape: 'reports_previous: <error>', state_after_failure: nothing was written}
+
+  - name: reports_path
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it.
+        exec 2> "$work/log"
+        dir=$(printf '%s' "$1" | jq -r '.dir')
+        [ -n "$dir" ] || dir=.
+        central=false
+        if [ -f "$dir/reports.yaml" ]; then central=true; fi
+        printf '%s' "$1" | jq -e -c --argjson central "$central" '
+          def day_seconds: . + "T00:00:00Z" | fromdateiso8601;
+          def monday: (gmtime | .[6]) as $wd | . - ((($wd + 6) % 7) * 86400);
+          def quarter: (. + 259200 | gmtime) as $t | "\($t[0])-Q\(($t[1] / 3 | floor) + 1)";
+          if .user == "" and .level == "" then "path needs a user, or a level: program or the team'"'"'s subsystem SRD id\n" | halt_error(1)
+          else
+            (.date | day_seconds | monday) as $start
+            | ($start | strftime("%G-W%V")) as $week
+            | ($start | quarter) as $quarter
+            | if .level != "" then {path: "status/rollups/\($quarter)/\($week)-\(.level).yaml", week: $week, quarter: $quarter}
+              elif $central then {path: "reports/\($quarter)/\($week)-\(.user).yaml", week: $week, quarter: $quarter, branch: "\($week)-\(.user)"}
+              else {path: "status/reports/\($quarter)/\($week)-\(.user).yaml", week: $week, quarter: $quarter} end
+          end'
+      - reports-path
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: Where this week's report or rollup goes, as its status issue names it (GH-2777) — status/reports/<quarter>/<week>-<user>.yaml in place, a rollup under status/rollups/ named for its level; a central reports checkout, holding reports.yaml, names its path and branch.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.PathInput>
+      emits:
+        - {signal: PathNamed, message: builtin.Message<sdlc-manager-reports-types.StatusPath>}
+        - {signal: PathRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: PathNamed, parse: json}
+      - {exit: 1, signal: PathRefused}
+      - {default: CommandError}
+    output:
+      description: The path, its week and quarter, and for a central reports checkout the branch its issue names.
+    side_effects:
+      - {kind: none, target: the checkout, description: Asks whether the checkout holds reports.yaml; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: PathRefused, condition: the request names neither a user nor a level, message_shape: 'path needs a user, or a level', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: sh or jq cannot run, message_shape: 'reports_path: <error>', state_after_failure: nothing was written}
+
+  - name: reports_validate
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -gt 1 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        printf '%s' "$1" > "$work/request.json"
+        dir=$(jq -r '.dir' "$work/request.json")
+        schemas=$(jq -r '.schemas' "$work/request.json")
+        [ -n "$dir" ] || dir=.
+        if [ -z "$schemas" ]; then
+          for s in "$dir/.sdlc-manager/schemas" .sdlc-manager/schemas plugin/schemas; do
+            if [ -d "$s" ]; then schemas=$s; break; fi
+          done
+        fi
+        for f in status_report rollup; do
+          if [ -z "$schemas" ] || [ ! -f "$schemas/$f.schema.yaml" ]; then
+            echo "reports validate: no $f schema in $schemas; vendor the release, or name the schemas directory" >&2
+            exit 2
+          fi
+        done
+        schemas=$(cd "$schemas" && pwd)
+        if ! command -v jv > /dev/null 2>&1; then
+          echo "reports validate: no jv on PATH, the JSON Schema validator the check runs; install it with go install github.com/santhosh-tekuri/jsonschema/cmd/jv@v0.7.0" >&2
+          exit 2
+        fi
+        cd "$dir" 2> /dev/null || { echo "reports validate: $dir is no directory" >&2; exit 2; }
+        # The files: those the request names, comma-separated, else every
+        # report and rollup under status/, and a central repository's reports/.
+        jq -r '.paths | split(",")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")' "$work/request.json" > "$work/files"
+        if [ ! -s "$work/files" ]; then
+          for d in status/reports status/rollups reports; do
+            [ -d "$d" ] && find "$d" -type f \( -name '*.yaml' -o -name '*.yml' \) -print
+          done | LC_ALL=C sort > "$work/files"
+        fi
+        for f in "$schemas"/*.schema.yaml; do
+          yq -o=json -I=0 "{\"$(basename "$f")\": .}" "$f"
+        done | jq -s 'add' > "$work/schemas.json"
+        : > "$work/results.ndjson"
+        while IFS= read -r f; do
+          [ -f "$f" ] || { echo "reports validate: $f is no file" >&2; exit 2; }
+          case "/$f" in
+            */status/rollups/*) kind=rollup ;;
+            *) kind=status_report ;;
+          esac
+          if ! yq -o=json -I=0 '.' "$f" > "$work/doc.json" 2> "$work/err"; then
+            jq -n -c --arg p "$f" --arg e "$(tr '\n' ' ' < "$work/err")" '{path: $p, problems: ["does not read as YAML: " + $e]}' >> "$work/results.ndjson"
+            continue
+          fi
+          : > "$work/invalid"
+          if ! jv -o detailed "$schemas/$kind.schema.yaml" "$work/doc.json" > "$work/jv" 2>&1; then
+            if head -n 1 "$work/jv" | grep -q ': failed$'; then
+              echo "reports validate: jv does not compile $kind.schema.yaml:" >&2
+              sed 1d "$work/jv" >&2
+              exit 2
+            fi
+            sed -n '/^{/,$p' "$work/jv" | jq -r '
+              def fails:
+                if (.errors // []) | length > 0 then
+                  if .keywordLocation | test("/(anyOf|oneOf)$") then
+                    {at: .instanceLocation, m: ("matches none of the forms the schema allows ("
+                      + ([.errors[] | fails | (if .at == "" then "/" else .at end) + ": " + .m] | join("; ")) + ")")}
+                  else .errors[] | fails end
+                else {at: .instanceLocation, m: .error} end;
+              fails | "\(if .at == "" then "/" else .at end): \(.m)"' > "$work/invalid"
+          fi
+          # What the schemas cannot state: the file name the document names,
+          # a report written in place with Impact and Next, a report's index
+          # derived from its body, a rollup's weeks and every claim citing a
+          # source its Sources lists, and the keys in the schema's order.
+          jq -n -c --arg p "$f" --arg kind "$kind" --slurpfile d "$work/doc.json" --slurpfile s "$work/schemas.json" --rawfile invalid "$work/invalid" '
+            def week_ok: test("^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$");
+            def sorted_set: map(select(. != null and . != "")) | unique;
+            def order($s; $at):
+              if ($s | type) == "object" and ($s.properties | type) == "object" and type == "object" then
+                ($s.properties | keys_unsorted) as $names
+                | reduce to_entries[] as $e ({last: -1, after: "", out: []};
+                    ($names | index($e.key)) as $r
+                    | if $r == null then .
+                      elif $r < .last then .out += ["\($at)/\($e.key): comes after \(.after), which the schema lists after it"]
+                      else .last = $r | .after = $e.key end)
+                | .out[]
+              else empty end;
+            $d[0] as $x | ($p | split("/") | last) as $base
+            | ($x | type) as $type
+            | [($invalid | split("\n")[] | select(. != "")),
+               (if $type != "object" then empty
+                elif $kind == "status_report" then
+                  ("\($x.sprint)-\($x.author).yaml") as $want
+                  | (if $base != $want then "file name is \($base); the document says \($want)" else empty end),
+                    (if ("/" + $p | test("/status/reports/")) then
+                       (if $x | has("impact") | not then "no impact: a report written in place says why the week'"'"'s work mattered" else empty end),
+                       (if $x | has("next") | not then "no next: a report written in place says what its author commits to next" else empty end)
+                     else empty end),
+                    ([(($x.work // []) | arrays | .[] | objects | .component), (($x.blockers // []) | arrays | .[] | objects | .component)] | sorted_set) as $components
+                    | ([($x.blockers // []) | arrays | .[] | objects | .["waiting-on"]] | sorted_set) as $blocked
+                    | (if ($x.components // []) != $components then "components \($x.components // [] | tojson) disagree with the body \($components | tojson)" else empty end),
+                      (if ($x["blocked-on"] // []) != $blocked then "blocked-on \($x["blocked-on"] // [] | tojson) disagree with the body \($blocked | tojson)" else empty end)
+                else
+                  ($x.period // "" | tostring) as $period
+                  | ($period | split("..")) as $span
+                  | (if $x.level == "program" then "program" else ($x.subsystem // "") end) as $name
+                  | ("\($span | last)-\($name).yaml") as $want
+                  | ($span[] | select(week_ok | not) | "period \($period | @json): week \(tojson) is not YYYY-Www"),
+                    (if $base != $want then "file name is \($base); the document says \($want)" else empty end),
+                    ([($x.sources // []) | arrays | .[] | objects | "\(.repository)@\(.commit)"]) as $sources
+                    | (("headlines", "progress", "risks_and_asks") as $section
+                       | ($x[$section] // []) | arrays | to_entries[] | (.value | objects | .cites // "" | tostring | split(",")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")) as $c
+                       | select($sources | index([$c]) | not)
+                       | "\($section)/\(.key) cites \($c), which sources does not list")
+                end),
+               ($x | order($s[0]["\($kind).schema.yaml"]; ""))]
+            | {path: $p, problems: .}' >> "$work/results.ndjson"
+        done < "$work/files"
+        jq -s -c '{checked: length, findings: map(select(.problems | length > 0))}' "$work/results.ndjson" > "$work/report.json"
+        cat "$work/report.json"
+        jq -e '.findings | length == 0' "$work/report.json" > /dev/null || exit 1
+      - reports-validate
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: Check weekly reports and rollups against the status report and rollup schemas with jv, the environment's JSON Schema validator, and against what the schemas cannot state (srd018 R2, GH-2725), every report and rollup under status/ when the request names none.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.ValidateInput>
+      emits:
+        - {signal: Valid, message: builtin.Message<sdlc-manager-reports-types.ValidateReport>}
+        - {signal: Invalid, message: builtin.Message<sdlc-manager-reports-types.ValidateReport>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Valid, parse: json}
+      - {exit: 1, signal: Invalid, parse: json}
+      - {default: ToolFailed}
+    output:
+      description: How many files were checked, and each that breaks its format with its problems.
+    side_effects:
+      - {kind: filesystem_read, target: the checkout's status files and the schemas, state: read_only, description: Reads the reports and rollups; writes only its own temporary directory.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: The check writes nothing to reverse.}
+    errors:
+      - {signal: ToolFailed, condition: 'the schemas, jv, the checkout, or a named file cannot be found, or a schema does not compile', message_shape: 'reports validate: <reason>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: the shell cannot start, message_shape: 'reports_validate: <error>', state_after_failure: nothing ran}
+
+  - name: reports_facts
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it.
+        exec 2> "$work/log"
+        printf '%s' "$1" > "$work/collection.json"
+        printf '%s' "$2" > "$work/program.json"
+        printf '%s' "$3" > "$work/request.json"
+        fail() { echo "$*" >&2; exit 2; }
+        pp() { jq -Rr 'sub("/$"; "") | sub("\\.git$"; "")
+          | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+            elif test("^[^/:]+:.") then sub("^[^/:]+:"; "") else . end | gsub("^/+|/+$"; "")'; }
+        control=$(jq -r '.control' "$work/program.json")
+        start=$(jq -r '.from | capture("^(?<y>[0-9]{4})-W(?<w>[0-9]{2})$") as $m
+          | ("\($m.y)-01-04T00:00:00Z" | fromdateiso8601) as $j | ($j | gmtime | .[6]) as $wd
+          | $j - ((($wd + 6) % 7) * 86400) + ((($m.w | tonumber) - 1) * 604800)' "$work/collection.json")
+        since=$(jq -rn --argjson s "$start" '$s | strftime("%Y-%m-%dT%H:%M:%SZ")')
+        # locate: the checkout of a repository, the system checkout itself or
+        # one beside it, by its origin; an origin that is a local path names
+        # its repository by its directory's name (checkout.Of).
+        locate() {
+          want=$1
+          [ -n "$control" ] || return 1
+          parent=$(dirname "$control")
+          grand=$(dirname "$parent")
+          name=$(basename "$want")
+          for c in "$control" "$parent/$name" "$parent/$want" "$grand/$want" "$grand/$name"; do
+            [ -e "$c/.git" ] || continue
+            origin=$(git -C "$c" config --get remote.origin.url 2> /dev/null || true)
+            [ -n "$origin" ] || continue
+            case $origin in
+              /*|.*) [ "$(basename "$origin" .git)" = "$name" ] && { echo "$c"; return 0; } ;;
+              *) [ "$(printf '%s' "$origin" | pp)" = "$want" ] && { echo "$c"; return 0; } ;;
+            esac
+          done
+          return 1
+        }
+        # Each repository's open issues and those closed since the period
+        # began, and the merges on its default branch since then, from its
+        # checkout's first-parent history (checkout.Merges).
+        : > "$work/repos.ndjson"
+        for repo in $(jq -r '.repositories[]' "$work/collection.json"); do
+          gh api --paginate "repos/$repo/issues?state=open&per_page=100" \
+            --jq '.[] | select(.pull_request | not) | {number, created_at, body: (.body // "")}' > "$work/issues" 2> "$work/err" || fail "$repo's issues: $(cat "$work/err")"
+          gh api --paginate "repos/$repo/issues?state=closed&since=$since&per_page=100" \
+            --jq '.[] | select(.pull_request | not) | {number, created_at, body: (.body // "")}' >> "$work/issues" 2> "$work/err" || fail "$repo's issues: $(cat "$work/err")"
+          : > "$work/log"
+          checkout=false
+          if c=$(locate "$repo"); then
+            checkout=true
+            base=$(git -C "$c" symbolic-ref --short refs/remotes/origin/HEAD 2> /dev/null | sed 's|^origin/||' || true)
+            [ -n "$base" ] || base=main
+            git -C "$c" fetch -q origin "$base" 2> /dev/null || true
+            ref=refs/heads/$base
+            if ! git -C "$c" rev-parse --verify -q "$ref" > /dev/null; then
+              ref=refs/remotes/origin/$base
+            elif ! git -C "$c" merge-base --is-ancestor "refs/remotes/origin/$base" "$ref" 2> /dev/null; then
+              if git -C "$c" rev-parse --verify -q "refs/remotes/origin/$base" > /dev/null; then ref=refs/remotes/origin/$base; fi
+            fi
+            if git -C "$c" rev-parse --verify -q "$ref" > /dev/null; then
+              git -C "$c" log --first-parent --merges --reverse "--since=@$start" --format='%h%x1f%an%x1f%ct%x1f%B%x1e' "$ref" > "$work/log" 2> "$work/err" || fail "$repo's history: $(cat "$work/err")"
+            fi
+          fi
+          jq -n -c --arg repo "$repo" --argjson checkout "$checkout" --slurpfile issues "$work/issues" --rawfile log "$work/log" '
+            def citations: [match("[A-Za-z0-9_.\\-]+(?:/[A-Za-z0-9_.\\-]+)*#[0-9]+"; "g") | .string];
+            {($repo): {
+              checkout: $checkout,
+              issues: [$issues[] | {created_at, sprint_goal: (.body | contains("<!-- sdlc-manager goals sprint-goal ") or contains("<!-- sdlc-manager goals objective="))}],
+              merges: [$log | split("\u001e")[] | sub("^\n+"; "") | split("\u001f") | select(length == 4)
+                | (.[3] | gsub("^\\s+|\\s+$"; "")) as $message
+                | (($message | capture("(?m)^Merged-by: (?<by>\\S+)$") | .by) // null) as $by
+                | (if $by then $message | gsub("(?m)^Merged-by: \\S+$"; "") | gsub("^\\s+|\\s+$"; "") else $message end) as $m
+                | ($m | index("\n")) as $nl
+                | (if $nl == null then [$m, ""] else [$m[:$nl], $m[$nl + 1:]] end) as [$title, $body]
+                | (.[2] | tonumber) as $at
+                | {commit: .[0], title: $title,
+                   description: (([$body | gsub("^\\s+|\\s+$"; "")] + ($m | citations | map("Closes " + .))) | join("\n\n") | gsub("^\\s+|\\s+$"; "")),
+                   author: ($by // .[1]), merged_at: ($at | strftime("%Y-%m-%d")), at: $at}]
+            }}' >> "$work/repos.ndjson"
+        done
+        jq -s 'add // {}' "$work/repos.ndjson" > "$work/repos.json"
+        # The issues the aggregate names: each Sprint Goal a report names,
+        # with the events its ledger holds, each issue a merge of the period
+        # closes, and each issue those link to by a serving link.
+        fetch() {
+          ref=$1 events=$2
+          project=$(printf '%s' "$ref" | sed 's/#[^#]*$//')
+          n=$(printf '%s' "$ref" | sed 's/.*#//')
+          case $n in ''|*[!0-9]*) return 0 ;; esac
+          if ! gh api "repos/$project/issues/$n" --jq '{state, title, created_at, body: (.body // ""), labels: [.labels[]?.name]}' > "$work/issue" 2> "$work/err"; then
+            grep -q 'HTTP 404' "$work/err" || fail "$ref: $(cat "$work/err")"
+            jq -n -c --arg ref "$ref" '{($ref): {found: false}}' >> "$work/issues.ndjson"
+            return 0
+          fi
+          echo '[]' > "$work/events"
+          if [ "$events" = yes ]; then
+            gh api --paginate "repos/$project/issues/$n/comments" --jq '.[].body // "" | @json' > "$work/comments" 2> "$work/err" || fail "$ref's comments: $(cat "$work/err")"
+            jq -s -c '[.[] | [match("<!--\\s*sdlc-manager program (event=\\S+(?:\\s+[a-z_]+=\\S+)*)\\s*-->"; "g")]
+              | select(length == 1) | .[0].captures[0].string | split(" ")[0] | sub("^event="; "")]' "$work/comments" > "$work/events"
+          fi
+          jq -c --arg ref "$ref" --arg project "$project" --slurpfile e "$work/events" '{($ref): (. + {found: true, project: $project, events: $e[0]})}' "$work/issue" >> "$work/issues.ndjson"
+        }
+        : > "$work/issues.ndjson"
+        for ref in $(jq -r '[.reports[] | (.document // {}) | objects | (.work // []) | arrays | .[] | objects | .sprint_goal // empty | tostring] | unique[]' "$work/collection.json"); do
+          fetch "$ref" yes
+        done
+        end=$(jq -r '.to | capture("^(?<y>[0-9]{4})-W(?<w>[0-9]{2})$") as $m
+          | ("\($m.y)-01-04T00:00:00Z" | fromdateiso8601) as $j | ($j | gmtime | .[6]) as $wd
+          | ($j - ((($wd + 6) % 7) * 86400) + ((($m.w | tonumber) - 1) * 604800) + 518400) | strftime("%Y-%m-%d")' "$work/collection.json")
+        jq -r --arg end "$end" 'to_entries[] | .key as $p | .value.merges[] | select(.merged_at <= $end) | .description
+          | [match("(?i)closes\\s+(\\S*#\\d+)"; "g") | .captures[0].string | if startswith("#") then $p + . else . end][]' "$work/repos.json" > "$work/closes.all"
+        LC_ALL=C sort -u "$work/closes.all" > "$work/closes"
+        while IFS= read -r ref; do
+          if ! jq -s -e --arg r "$ref" 'add // {} | has($r)' "$work/issues.ndjson" > /dev/null; then fetch "$ref" no; fi
+        done < "$work/closes"
+        jq -s -r --rawfile closes "$work/closes" 'add // {} | . as $all
+          | ($closes | split("\n") | map(select(. != "")))[] | . as $ref | ($all[$ref] // {}) | select(.found == true)
+          | .project as $owner | .body | split("\n")[] | gsub("^\\s+|\\s+$"; "")
+          | capture("^(?:Relates-to|Blocked-by|Blocks|Depends-on):\\s*(?<t>.*)$") | .t | gsub("^\\s+|\\s+$"; "")
+          | if startswith("#") then $owner + . else . end' "$work/issues.ndjson" > "$work/linked.all"
+        LC_ALL=C sort -u "$work/linked.all" > "$work/linked"
+        while IFS= read -r ref; do
+          if ! jq -s -e --arg r "$ref" 'add // {} | has($r)' "$work/issues.ndjson" > /dev/null; then fetch "$ref" no; fi
+        done < "$work/linked"
+        # The facts hold everything the aggregate reads and grow with the
+        # program, past agent-kernel's 1 MiB limit on an exec word's stdin,
+        # so they go to a file reports_aggregate reads and removes, never
+        # through stdin or argv (GH-283).
+        out=$(mktemp)
+        jq -n -c --slurpfile c "$work/collection.json" --slurpfile p "$work/program.json" --slurpfile q "$work/request.json" \
+          --slurpfile repos "$work/repos.json" --slurpfile issues "$work/issues.ndjson" \
+          '{collection: $c[0], program: $p[0], request: $q[0], facts: {issues: ($issues | add // {}), repos: $repos[0]}}' > "$out"
+        jq -n -c --arg path "$out" '{path: $path}'
+      - reports-facts
+    argv:
+      - {field: collection, positional: true, position: 1, source: $from(collection).$}
+      - {field: program, positional: true, position: 2, source: $from(program).$}
+      - {field: request, positional: true, position: 3, source: $from(request).$}
+    visibility: internal
+    category: boundary
+    description: What the aggregate reads besides the reports (srd018 R3.2, R3.5) — each Sprint Goal a report names with its ledger's events, each repository's open and recently closed issues and its merges since the period began, from its checkout beside the system checkout, and each issue a merge closes and those it links to — read with gh and git.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.FactsInput>
+      emits:
+        - {signal: FactsRead, message: builtin.Message<sdlc-manager-reports-types.Facts>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: FactsRead, parse: json}
+      - {exit: 2, signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: "The file holding the facts: the collection, the program, and the request, beside the issues and repositories' facts (GH-283)."
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: Reads issues and their comments; writes nothing.}
+      - {kind: child_process, target: git, state: read_only, description: 'Fetches and reads the default branch''s history in each checkout beside the system checkout.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing a person keeps.}
+    errors:
+      - {signal: ToolFailed, condition: 'GitHub or git cannot read an issue, a repository''s issues, or its history', message_shape: '<what>: <the error>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, git, or jq cannot run', message_shape: 'reports_facts: <error>', state_after_failure: nothing was written}
+
+  - name: reports_aggregate
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |-
+        set -eu
+        # The facts come as the file reports_facts wrote, since they outgrow
+        # agent-kernel's 1 MiB stdin limit (GH-283); the file is removed
+        # once read.
+        program=$1 facts=$2
+        trap 'rm -f "$facts"' EXIT
+        jq --compact-output "$program" "$facts"
+      - reports-aggregate
+      - |-
+        def project_path:
+          sub("/$"; "") | sub("\\.git$"; "")
+          | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+            elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+            else . end
+          | gsub("^/+|/+$"; "");
+        def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+        def day_seconds: . + "T00:00:00Z" | fromdateiso8601;
+        def monday: (gmtime | .[6]) as $wd | . - ((($wd + 6) % 7) * 86400);
+        def week_start: capture("^(?<y>[0-9]{4})-W(?<w>[0-9]{2})$") as $m
+          | ("\($m.y)-01-04" | day_seconds | monday) + ((($m.w | tonumber) - 1) * 604800);
+        def weeks($from; $to): [range($from | week_start; ($to | week_start) + 1; 604800) | strftime("%G-W%V")];
+        def s($k): (.[$k] // "") | tostring;
+        def key: (.kind + "/" + .component + "/" + .subject) | gsub("[^A-Za-z0-9._/#-]+"; "-") | gsub("^-+|-+$"; "");
+        def is_goal: contains("<!-- sdlc-manager goals sprint-goal ") or contains("<!-- sdlc-manager goals objective=");
+        def instant: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+        def trunc: if . < 0 then -(-. | floor) else floor end;
+        # The story ids a Sprint Goal's Sprint Backlog lists (sprintgoal.SprintBacklog).
+        def backlog_of:
+          split("## Sprint Backlog") | if length < 2 then [] else
+            .[1:] | join("## Sprint Backlog") | split("\n") | map(gsub("^\\s+|\\s+$"; ""))
+            | reduce .[] as $l ({stop: false, out: []};
+                if .stop then .
+                elif ($l | startswith("## ") or startswith("<!--")) then .stop = true
+                elif ($l | startswith("- ")) then ([$l[2:] | splits("\\s+") | select(. != "")] | first) as $f | if $f then .out += [$f] else . end
+                else . end)
+            | .out end;
+        def links:
+          split("\n")[] | gsub("^\\s+|\\s+$"; "") as $l
+          | (["Blocked-by", "Blocks", "Depends-on", "Relates-to", "Duplicates", "Implements"] | map(select(. as $k | $l | startswith($k + ":"))) | first) as $k
+          | if $k then {kind: $k, target: ($l[($k | length) + 1:] | gsub("^\\s+|\\s+$"; ""))} else empty end;
+        def closes($project): [match("(?i)closes\\s+(\\S*#\\d+)"; "g") | .captures[0].string | if startswith("#") then $project + . else . end];
+        def implements($project; $backlog):
+          any(links | select(.kind == "Implements") | .target | split("#")[0] | split("/") | last | sub("\\.(md|ya?ml)$"; "")
+            | . as $story | $backlog | index([$project + "#" + $story]) != null; .);
+        . as $in | $in.collection as $col | $in.program as $p | $in.request as $q | ($in.facts // {}) as $f
+        | ($f.issues // {}) as $issues
+        | ($col.from // $q.from) as $from | ($col.to // $q.to) as $to
+        | weeks($from; $to) as $weeks
+        | ($from | week_start) as $start
+        | ($p.escalation.blocker_age_days // 14) as $age_limit
+        | ($p.escalation.slip_releases // 2) as $slip_limit
+        # A person in a sub-program reports to its rollup, not here.
+        | [$p.config.team[] | select(.project as $r | ($col.repositories | index([$r])) != null and (($col.sub_programs // []) | index([$r])) == null)] as $team
+        | [$col.reports[] | select((.document | type) == "object") | select(.document.sprint as $w | $weeks | index([$w]) != null)]
+          as $listed
+        | ($listed | to_entries | sort_by([.value.document.sprint, .key]) | map(.value)) as $reports
+        | ($reports | map((.document.work // []) | arrays | map(objects)) ) as $work_of
+        | [range(0; $reports | length) as $i | $reports[$i].document as $d
+            | (($d.work // []) | arrays | .[] | objects | {c: s("component"), item: s("sprint_goal")}),
+              (($d.blockers // []) | arrays | .[] | objects | {c: s("component"), item: ("blocker: " + s("blocker"))})] as $items
+        | (reduce $items[] as $x ({}; .[$x.c] += [$x.item]) | map_values(unique)) as $by_component
+        | (reduce ($reports[] | .document as $d | ($weeks | index([$d.sprint])) as $wi
+              | ($d.work // []) | arrays | .[] | objects | {g: s("sprint_goal"), c: s("component"), st: s("status"), done: (s("complete") == "yes"), wi: $wi}) as $e
+            ({}; .[$e.g] |= ((. // {component: $e.c, statuses: [range(0; $weeks | length) | ""]}) | .statuses[$e.wi] = $e.st | .latest = $e.st | .complete = $e.done)))
+          as $goals
+        | [$reports[] | .document as $d | ($d.blockers // []) | arrays | .[] | objects
+            | {week: ($d.sprint | tostring), waiting: s("waiting-on"), component: s("component"), blocker: s("blocker"), since: s("since")}] as $blocks
+        | [$blocks[] | select(.since | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
+            | (((.week | week_start) + 518400 - (.since | day_seconds)) / 86400 | trunc) as $age
+            | select($age > $age_limit)
+            | {kind: "aging-blocker", component, subject: .blocker, week,
+               detail: "\(.component) has been blocked by \(.blocker | tojson) for \($age) days, past the \($age_limit)-day threshold", actionable: true}] as $aging
+        | [$blocks | group_by([.week, .waiting])[] | .[0] as $b
+            | ([$reports[] | select(.document.sprint == $b.week)
+                | select(any((.document.blockers // []) | arrays | .[] | objects; s("waiting-on") == $b.waiting))] | length) as $n
+            | select($n >= 2)
+            | ([.[].component] | unique | map(select(. != $b.waiting))) as $names
+            | {kind: "shared-blocker", component: $b.waiting, subject: $b.waiting, week: $b.week,
+               detail: (if ($names | length) == 0 then "\($b.waiting) reports a blocker in its own work in \($n) reports"
+                        else "\($b.waiting) blocks \($names | join(", ")) in \($n) reports" end), actionable: true}
+              + (if ($names | length) > 0 then {blocked: $names} else {} end)] as $shared
+        | [$goals | keys[] as $ref | $goals[$ref] as $h
+            | (reduce $h.statuses[] as $st (0; if $st == "at-risk" or $st == "blocked" then . + 1 elif $st != "" then 0 else . end)) as $run
+            | ($issues[$ref] // {found: false}) as $i
+            | (($i.events // []) | index(["met"]) != null) as $met
+            | (($i.events // []) | index(["reported_complete"]) != null) as $closed_complete
+            | {ref: $ref, h: $h, run: $run, met: $met, closed_complete: $closed_complete, closed: ($i.found == true and $i.state == "closed")}] as $goal_states
+        | [$goal_states[] | select($slip_limit > 0 and .run >= $slip_limit)
+            | {kind: "slipped-commitment", component: .h.component, subject: .ref, week: $to,
+               detail: "Sprint Goal \(.ref) (\(.h.component)) has been at risk or blocked in \(.run) consecutive reports", actionable: true}] as $slipped
+        | [$goal_states[] | select((.met | not) and (.closed_complete | not) and (.h.complete or .h.latest == "done") and (.closed | not))
+            | {kind: "tracker-contradiction", component: .h.component, subject: .ref, week: $to,
+               detail: "Sprint Goal \(.ref) (\(.h.component)) is reported complete but its ledger has no met event", actionable: true}] as $contradictions
+        | [$goal_states[] | {sprint_goal: .ref, component: .h.component, reported: .h.latest,
+            reported_complete: (.h.complete or .closed_complete), met: .met,
+            state: (if .met then "met" elif .closed_complete then "reported complete" elif .h.complete or .h.latest == "done" then "reported complete" else .h.latest end)}] as $progress
+        | ([$reports[] | "\(.document.sprint)\u0000\(.document.author)"] | unique) as $have
+        | ($q.date | day_seconds) as $now
+        # Reporting began with the earliest week a report was merged or a
+        # status issue opened for; a week that ended before it misses none.
+        | ([$col.reports[].week, ($col.open[] | select(.kind == "status") | .week)] | map(select(. != null and . != "")) | min) as $first
+        | (if $first == null then null else ($first | week_start) end) as $began
+        | [$weeks[] | select((week_start) <= $now and ($began == null or (week_start) + 604800 > $began))] as $started
+        | [$team[] as $m | $started[] as $w | select(($have | index(["\($w)\u0000\($m.username)"])) == null)
+            | ([$col.open[] | select(.kind == "status" and .name == $m.username and .week == $w and .repository == ($m.project | project_path))] | first) as $open
+            | {kind: "missing-report", component: $m.project, subject: $m.project, week: $w,
+               detail: ("no status report for \($m.project) in \($w)" + (if $open then "; its status issue \($open.repository)#\($open.iid) is open" else "" end)), actionable: false}] as $missing
+        | ([$team[].project] | uniq) as $projects
+        | [$projects[] as $project
+            | select($project != $p.config.system)
+            | select(any($team[] | select(.project == $project); . as $m | any($weeks[]; . as $w | $have | index(["\($w)\u0000\($m.username)"]) != null)))
+            | select(any($goals | keys[]; startswith($project + "#")) | not)
+            | {kind: "missing-report", component: $project, subject: $project, week: $weeks[-1],
+               detail: "no report from \($from) to \($to) names a Sprint Goal of \($project)", actionable: false}] as $unnamed
+        # Merged work no report accounts for (srd018 R3.2).
+        | ($goals | keys) as $mentioned
+        | (($to | week_start) + 518400 | strftime("%Y-%m-%d")) as $end
+        | [$mentioned[] | . as $ref | ($issues[$ref] // {}) | select(.found == true) | . + {ref: $ref}] as $reported
+        | [$reported[] | (.ref | sub("#[^#]*$"; "")) as $project | .body | backlog_of[] | "\($project)#\(.)"] as $backlog
+        | ([$start, ([$reported[] | select(.body | is_goal) | .created_at | instant] | min // $start)] | max) as $since
+        | [$col.repositories[] as $project
+            | ($f.repos[$project] // {issues: [], merges: []}) as $r
+            | ([$r.issues[] | select(.sprint_goal)] | if length > 0 then . else $r.issues end) as $own_issues
+            | ([$start] + [$own_issues[] | .created_at | instant] | if length > 1 then [.[0], (.[1:] | min)] | max else .[0] end) as $own
+            | ([$own, $since] | max) as $bound
+            | $r.merges[] | select(.at >= $bound)
+            | select(.merged_at <= $end and (.description | contains("Closes ")))
+            | (.description | closes($project)) as $refs
+            | select(any($refs[]; . as $c | $mentioned | index([$c]) != null) | not)
+            | select((($refs | length) > 0 and all($refs[]; ($issues[.] // {}) as $i | $i.found == true
+                and ($i.labels | any(. == "type::recurring" or . == "plane::management" or . == "plane::control" or . == "kind::release")))) | not)
+            | select(any($refs[]; ($issues[.] // {}) as $i | $i.found == true
+                and (($i.body | implements($i.project; $backlog))
+                     or any($i.body | links | select(.kind == "Relates-to" or .kind == "Blocked-by" or .kind == "Blocks" or .kind == "Depends-on")
+                         | .target | if startswith("#") then $i.project + . else . end;
+                         ($issues[.] // {}) as $l | $l.found == true and ($l.body | implements($l.project; $backlog))))) | not)
+            | {kind: "unreported-merged-work", component: $project, subject: "\($project)@\(.commit)", week: (.merged_at | day_seconds | strftime("%G-W%V")),
+               detail: "\($project)@\(.commit) \(.title | tojson) merged on \(.merged_at) and closes no reported Sprint Goal, nor an issue that implements, or links to one that implements, a story on one's Sprint Backlog",
+               actionable: false}] as $unreported
+        | ([$p.config.team[]] | length) as $reporters
+        | {
+            from: $from,
+            to: $to,
+            reports: ($reports | length),
+            by_component: $by_component,
+            signals: ($aging + $shared + $slipped + $contradictions + $missing + $unnamed + $unreported | sort_by([.kind, key])),
+            progress: $progress,
+            source: (if $reporters > 0 then "in place: the roster in \($p.system) control/reports.yaml names \($reporters) reporter(s)"
+                     else "in place: the roster in \($p.system) control/reports.yaml names no reporter" end)
+          }
+    argv:
+      - {field: facts, positional: true, position: 1, source: $from(facts).path}
+    visibility: internal
+    category: word
+    description: Aggregate a week or a range of reports into signals by component (srd018 R3.1, R3.2, R3.4, R3.5) — shared, aging blockers, slipped commitments, tracker contradictions, missing reports, and merged work no report accounts for — and each Sprint Goal's progress from its latest report and its ledger, naming components, never a person.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.AggregateInput>
+      emits:
+        - {signal: Aggregated, message: builtin.Message<sdlc-manager-reports-types.Aggregation>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Aggregated, parse: json}
+      - {default: CommandError}
+    output:
+      description: The aggregate as reports aggregate gives it, with where the reports were read.
+    side_effects:
+      - {kind: none, target: the facts, description: "Computes from the facts file reports_facts wrote, and removes that temporary file; writes nothing else (GH-283)."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: Nothing is written.}
+    errors:
+      - {signal: CommandError, condition: 'sh or jq cannot start, or the facts file is missing or not JSON', message_shape: 'reports_aggregate: <error>', state_after_failure: nothing was written}
+
+  - name: reports_push
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it.
+        exec 2> "$work/log"
+        fail() { echo "$*" >&2; exit 2; }
+        printf '%s' "$1" > "$work/aggregation.json"
+        printf '%s' "$2" > "$work/program.json"
+        system=$(jq -r '.system' "$work/program.json")
+        [ -n "$system" ] || fail "push needs the system repository, which the system checkout's origin names"
+        me=$(gh api user --jq .login 2> "$work/err") || fail "the caller is not known to GitHub: $(cat "$work/err")"
+        gh api --paginate "repos/$system/issues?state=open&per_page=100" --jq '.[] | select(.pull_request | not) | {number, body: (.body // ""), html_url}' > "$work/open" 2> "$work/err" \
+          || fail "$system's issues: $(cat "$work/err")"
+        # Each actionable signal as the issue do-work reads (srd018 R3.6,
+        # R6.3), once: an open issue carrying its marker is kept. Its
+        # component is one the program lists, the first a shared blocker
+        # holds up when the blocker itself is not one.
+        jq -c --arg me "$me" --slurpfile p "$work/program.json" '
+          def key: (.kind + "/" + .component + "/" + .subject) | gsub("[^A-Za-z0-9._/#-]+"; "-") | gsub("^-+|-+$"; "");
+          $p[0] as $p
+          | .signals[] | select(.actionable)
+          | . as $s | key as $key | "<!-- sdlc-manager reports signal=\($key) -->" as $marker
+          | (if ($p.components_read | not) or ($p.components | length) == 0 or ($p.components | index([$s.component])) or (($s.blocked // []) | length) == 0
+             then $s.component else $s.blocked[0] end) as $component
+          | {key: $key, marker: $marker,
+             title: "Signal: \(.kind) on \(.subject)",
+             body: ("@\($me): \(.detail) (\(.kind), \(.week)).\n\n\($marker)\n\n## Requirements\n\n1. Find the cause of the \(.kind) signal for \(.subject) and decide with the component'"'"'s owner what changes.\n2. Record the decision as a comment on this issue and update the affected Sprint Goal or blocker issues.\n\n## Acceptance Criteria\n\n- The next aggregate, which the aggregate skill runs, no longer reports \(.kind) for \(.subject) (test: reports_aggregate; environment: local)\n"),
+             labels: ["plane::management", "component::\($component)", "op::report"]}' "$work/aggregation.json" > "$work/signals"
+        : > "$work/pushed"
+        while IFS= read -r s; do
+          printf '%s' "$s" > "$work/signal.json"
+          marker=$(jq -r '.marker' "$work/signal.json")
+          found=$(jq -s -c --arg m "$marker" '[.[] | select(.body | contains($m))] | first // empty' "$work/open")
+          if [ -n "$found" ]; then
+            jq -n -c --slurpfile s "$work/signal.json" --argjson f "$found" '{key: $s[0].key, action: "exists", iid: $f.number, web_url: $f.html_url, admitted: false}' >> "$work/pushed"
+            continue
+          fi
+          jq -c '{title, body, labels}' "$work/signal.json" > "$work/create.json"
+          gh api "repos/$system/issues" --method POST --input "$work/create.json" --jq '{number, html_url}' > "$work/made" 2> "$work/err" \
+            || fail "$system: filing $(jq -r .title "$work/signal.json"): $(cat "$work/err")"
+          jq -n -c --slurpfile s "$work/signal.json" --slurpfile m "$work/made" '{key: $s[0].key, action: "filed", iid: $m[0].number, web_url: $m[0].html_url, admitted: false,
+            reasons: ["filed without admission lint; the issue skill lints it"]}' >> "$work/pushed"
+        done < "$work/signals"
+        jq -c --slurpfile pushed "$work/pushed" '. + {pushed: $pushed}' "$work/aggregation.json"
+      - reports-push
+    argv:
+      - {field: aggregation, positional: true, position: 1, source: $from(aggregation).$}
+      - {field: program, positional: true, position: 2, source: $from(program).$}
+    visibility: internal
+    category: boundary
+    description: File each actionable signal as an issue in the system repository, once (srd018 R3.6, R6.3) — a management issue mentioning the person who pushes it, its component one the program lists — keeping an open issue that already carries the signal.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.PushInput>
+      emits:
+        - {signal: Pushed, message: builtin.Message<sdlc-manager-reports-types.Aggregation>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Pushed, parse: json}
+      - {exit: 2, signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: The aggregate with each pushed signal's key, whether it was filed or exists, and its issue.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: mutating, description: Files an issue in the system repository for each actionable signal none carries.}
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo: {strategy: noop, description: 'A filed issue cannot be unfiled; close it on GitHub.'}
+    errors:
+      - {signal: ToolFailed, condition: 'the caller is unknown, or GitHub refuses to list or file an issue', message_shape: '<what>: <the error>', state_after_failure: the signals filed before the failure stay filed}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot run', message_shape: 'reports_push: <error>', state_after_failure: nothing was written}
+
+  - name: reports_push_asked
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the request asks to push the actionable signals.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: PushAsked, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoPush, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(request).push
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: PushAsked
+      unsatisfied: NoPush
+
+  - name: reports_week
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; exit 1; }
+        printf '%s' "$1" > "$work/request.json"
+        printf '%s' "$2" > "$work/control.json"
+        pp() { jq -Rr 'sub("/$"; "") | sub("\\.git$"; "")
+          | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+            elif test("^[^/:]+:.") then sub("^[^/:]+:"; "") else . end | gsub("^/+|/+$"; "")'; }
+        project=$(jq -r '.project' "$work/request.json" | pp)
+        [ -n "$project" ] || refuse "week needs a project, the repository the person reports in"
+        user=$(jq -r '.user' "$work/request.json")
+        if [ -z "$user" ]; then
+          user=$(gh api user --jq .login) || refuse "the caller is not known to GitHub"
+        fi
+        start=$(jq -r '.date + "T00:00:00Z" | fromdateiso8601 | . as $t | ($t | gmtime | .[6]) as $wd | $t - ((($wd + 6) % 7) * 86400)' "$work/request.json")
+        since=$(jq -rn --argjson s "$start" '$s | strftime("%Y-%m-%d")')
+        issues() {
+          gh api --paginate "repos/$1/issues?state=open&per_page=100" \
+            --jq '.[] | select(.pull_request | not) | {number, title, state, created_at, html_url, body: (.body // ""), labels: [.labels[]?.name], assignees: [.assignees[]?.login]}' \
+            || { echo "$1's open issues could not be read"; exit 2; }
+          gh api --paginate "repos/$1/issues?state=closed&since=$since""T00:00:00Z&per_page=100" \
+            --jq '.[] | select(.pull_request | not) | {number, title, state, created_at, html_url, body: (.body // ""), labels: [.labels[]?.name], assignees: [.assignees[]?.login]}' \
+            || { echo "$1's closed issues could not be read"; exit 2; }
+        }
+        issues "$project" > "$work/own"
+        # A project holding no issue of its own takes the Sprint Goals of the
+        # teams, the repositories the system's subsystem SRDs name.
+        : > "$work/teams"
+        if [ ! -s "$work/own" ]; then
+          for team in $(jq -r '[.subsystems[]? | (.scrum // empty), (.components[]?.repository // empty)] | .[]' "$work/control.json" | pp | LC_ALL=C sort -u); do
+            [ "$team" = "$project" ] && continue
+            issues "$team" >> "$work/teams"
+          done
+        fi
+        # The merges on the project's default branch, from its checkout:
+        # this run's own, or one beside it, by its origin (checkout.Merges).
+        : > "$work/merges"
+        top=$(git rev-parse --show-toplevel 2> /dev/null || true)
+        c=
+        if [ -n "$top" ]; then
+          for d in "$top" "$(dirname "$top")/$(basename "$project")"; do
+            [ -e "$d/.git" ] || continue
+            origin=$(git -C "$d" config --get remote.origin.url 2> /dev/null || true)
+            case $origin in
+              '') continue ;;
+              /*|.*) [ "$(basename "$origin" .git)" = "$(basename "$project")" ] && { c=$d; break; } ;;
+              *) [ "$(printf '%s' "$origin" | pp)" = "$project" ] && { c=$d; break; } ;;
+            esac
+          done
+        fi
+        base=main
+        if [ -n "$c" ]; then
+          base=$(git -C "$c" symbolic-ref --short refs/remotes/origin/HEAD 2> /dev/null | sed 's|^origin/||' || true)
+          [ -n "$base" ] || base=main
+          git -C "$c" fetch -q origin "$base" 2> /dev/null || true
+          ref=refs/heads/$base
+          if ! git -C "$c" rev-parse --verify -q "$ref" > /dev/null; then
+            ref=refs/remotes/origin/$base
+          elif ! git -C "$c" merge-base --is-ancestor "refs/remotes/origin/$base" "$ref" 2> /dev/null; then
+            if git -C "$c" rev-parse --verify -q "refs/remotes/origin/$base" > /dev/null; then ref=refs/remotes/origin/$base; fi
+          fi
+          if git -C "$c" rev-parse --verify -q "$ref" > /dev/null; then
+            git -C "$c" log --first-parent --merges --reverse --format='%h%x1f%an%x1f%ct%x1f%B%x1e' "$ref" > "$work/merges"
+          fi
+        fi
+        jq -n -c --arg project "$project" --arg user "$user" --arg base "$base" --argjson start "$start" \
+          --slurpfile own "$work/own" --slurpfile teams "$work/teams" --rawfile log "$work/merges" '
+          def is_goal: contains("<!-- sdlc-manager goals sprint-goal ") or contains("<!-- sdlc-manager goals objective=");
+          def instant: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+          def due: (capture("(?m)^Due: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})") | .d) // "";
+          def citations: [match("[A-Za-z0-9_.\\-]+(?:/[A-Za-z0-9_.\\-]+)*#[0-9]+"; "g") | .string];
+          def goal($p): {ref: "\($p)#\(.number)", title, due_date: (.body | due), web_url: .html_url} | with_entries(select(.key != "due_date" or .value != ""));
+          # The later of the week'"'"'s start and the earliest creation among the
+          # issues that count (periodStart).
+          def bound($issues): ([$issues[] | .created_at | instant] | min) as $first | if $first != null and $first > $start then $first else $start end;
+          # In the order of their numbers, as the tracker of the Go words lists them.
+          ($own | map(select(.state == "open")) | sort_by(.number)) as $open
+          | ($own | map(select(.state == "closed")) | sort_by(.number)) as $closed
+          | (if ($own | map(select(.body | is_goal)) | length) > 0 then bound($own | map(select(.body | is_goal)))
+             elif ($own | length) > 0 then bound($own)
+             else bound($teams | map(select(.body | is_goal))) end) as $bound
+          | [$log | split("\u001e")[] | sub("^\n+"; "") | split("\u001f") | select(length == 4)] as $entries
+          | [range(0; $entries | length) as $n | $entries[$n]
+              | (.[3] | gsub("^\\s+|\\s+$"; "")) as $message
+              | (($message | capture("(?m)^Merged-by: (?<by>\\S+)$") | .by) // null) as $by
+              | (if $by then $message | gsub("(?m)^Merged-by: \\S+$"; "") | gsub("^\\s+|\\s+$"; "") else $message end) as $m
+              | ($m | index("\n")) as $nl
+              | (if $nl == null then [$m, ""] else [$m[:$nl], $m[$nl + 1:]] end) as [$title, $body]
+              | (.[2] | tonumber) as $at
+              | {iid: ($n + 1), title: $title,
+                 description: (([$body | gsub("^\\s+|\\s+$"; "")] + ($m | citations | map("Closes " + .))) | join("\n\n") | gsub("^\\s+|\\s+$"; "")),
+                 source_branch: "", target_branch: $base, state: "merged", web_url: "", author: ($by // .[1]),
+                 merged_at: ($at | strftime("%Y-%m-%d")), commit: .[0], at: $at}
+              | select(.at >= $bound and .author == $user) | del(.at)] as $merged
+          | ([$merged[] | .description | [match("(?i)closes\\s+(\\S*#\\d+)"; "g") | .captures[0].string | if startswith("#") then $project + . else . end][]] | unique) as $by_merge
+          | {
+              project: $project,
+              user: $user,
+              week: ($start | strftime("%G-W%V")),
+              since: ($start | strftime("%Y-%m-%d")),
+              sprint_goals: [$open[] | select(.body | is_goal) | goal($project)],
+              merged: $merged,
+              closed: [$closed[] | . as $i | select((((.assignees | index([$user])) != null) and ((.labels | index(["type::recurring"])) == null))
+                  or (($by_merge | index(["\($project)#\($i.number)"])) != null)) | goal($project)]
+            }'
+      - reports-week
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: control, positional: true, position: 2, source: $from(control).$}
+    visibility: internal
+    category: boundary
+    description: The open Sprint Goals of the repository a person reports in and the person's activity since the ISO week began (srd018 R8.1) — the merges they made on its default branch since the period's first Sprint Goal, and the issues closed assigned to them or by those merges — read with gh and git; a repository with no issue of its own takes the period from the teams' Sprint Goals.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.WeekInput>
+      emits:
+        - {signal: WeekRead, message: builtin.Message<sdlc-manager-reports-types.WeekResult>}
+        - {signal: WeekRefused, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: WeekRead, parse: json}
+      - {exit: 1, signal: WeekRefused}
+      - {exit: 2, signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: The project, the person, the week and its first day, the open Sprint Goals, the merges, and the issues closed.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: Reads the repository's issues; writes nothing.}
+      - {kind: child_process, target: git, state: read_only, description: Fetches and reads the default branch's history in the checkout.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing a person keeps.}
+    errors:
+      - {signal: WeekRefused, condition: 'the request names no project, or the caller is unknown', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: ToolFailed, condition: GitHub cannot list the issues, message_shape: '<what> could not be read', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, git, or jq cannot run', message_shape: 'reports_week: <error>', state_after_failure: nothing was written}
+
+  - name: reports_status_issues
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; exit 1; }
+        printf '%s' "$1" > "$work/request.json"
+        printf '%s' "$2" > "$work/program.json"
+        jq -e '.roster' "$work/program.json" > /dev/null \
+          || refuse "$(jq -r '.system' "$work/program.json") holds no control/reports.yaml: the roster of who reports, and where, lives there (GH-2725)"
+        lead=$(gh api user --jq .login) || refuse "the caller is not known to GitHub"
+        # The teams whose scrum repository is a program of its own.
+        : > "$work/programs"
+        for r in $(jq -r '[.teams[].scrum_repository | select(. != "")] | unique[]' "$work/program.json"); do
+          if gh api "repos/$r/contents/control/trackers.yaml" --silent 2> /dev/null || gh api "repos/$r/contents/control/trackers.md" --silent 2> /dev/null; then
+            echo "$r" >> "$work/programs"
+          fi
+        done
+        # The issues to leave for the coming week (StatusIssuesInPlace): one
+        # status issue per person in the repository they report in, one team
+        # rollup per subsystem in its scrum repository unless no person
+        # reports in it or it is a program, and the program's rollup in the
+        # system repository, each due after the last.
+        jq -n -c --arg lead "$lead" --slurpfile q "$work/request.json" --slurpfile p "$work/program.json" --rawfile programs "$work/programs" '
+          def day_seconds: . + "T00:00:00Z" | fromdateiso8601;
+          def monday: (gmtime | .[6]) as $wd | . - ((($wd + 6) % 7) * 86400);
+          def date: strftime("%Y-%m-%d");
+          def quarter: (. + 259200 | gmtime) as $t | "\($t[0])-Q\(($t[1] / 3 | floor) + 1)";
+          def add_working($n): if $n <= 0 then . else (. + 86400) as $d | ($d | gmtime | .[6]) as $wd
+            | if $wd == 0 or $wd == 6 then $d | add_working($n) else $d | add_working($n - 1) end end;
+          $q[0] as $q | $p[0] as $p | $p.config as $cfg
+          | ($programs | split("\n") | map(select(. != ""))) as $programs
+          | ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as $names
+          | ($names | index($cfg.reminder_weekday)) as $reminder
+          | (if $reminder == 0 then 7 else $reminder end) as $day
+          | (($cfg.reminder_weekday | .[:1] | ascii_upcase) + ($cfg.reminder_weekday | .[1:])) as $Reminder
+          | ($q.date | day_seconds) as $now
+          | ($now | monday) as $this
+          | (if $now > $this + $day * 86400 then $this + 604800 else $this end) as $start
+          | ($start | strftime("%G-W%V")) as $week
+          | ($start | quarter) as $q4
+          | ($start + $day * 86400 + ($cfg.report_due_days - 1) * 86400) as $report_due
+          | ($report_due | add_working($cfg.team_rollup_due_days)) as $team_due
+          | ($team_due | add_working($cfg.program_rollup_due_days)) as $program_due
+          | (if $cfg.report_due_days <= 1 then "the day after \($Reminder)" else "\($cfg.report_due_days) days after \($Reminder)" end) as $rule
+          # The component the subsystem SRDs give the repository (program.Derive).
+          | def component($project):
+              ([$p.subsystems[] | .components[] | select(.repository == $project) | .name] | first)
+              // ([$p.subsystems[] | select(.scrum != "" and .scrum == $project) | .components[0].name] | first)
+              // "";
+          def status_body($user; $project):
+            "status/reports/\($q4)/\($week)-\($user).yaml" as $path
+            | "@\($user): your weekly status for \($week), due \($report_due | date).\n\n<!-- sdlc-manager reports status week=\($week) user=\($user) -->\n\n## Requirements\n\n"
+              + "1. Work this issue with the status-report skill in \($project): it gathers your week (reports week), what you committed to last week (reports previous), and where the report goes (reports path), asks you only what the tracker cannot know, and writes the report once you approve it.\n"
+              + "2. Without the skill: take this issue with the pop skill, write \($path) in its worktree in the report format: author, sprint, components, and blocked-on, then work, blockers, impact, and next, each as the reports-validate skill checks it, and fix what that skill names.\n"
+              + "3. Commit and push; when the program'"'"'s policy requires approval, ask a reviewer to approve it with the approve skill. Merge it with the merge skill; the merge closes this issue.\n\n"
+              + "## Acceptance Criteria\n\n- \($path) in \($project) covers every open Sprint Goal of \($project) and passes the reports-validate skill'"'"'s check (test: reports_validate; environment: local)\n\n"
+              + "## Recurrence\n\nWeekly, due \($rule). After its merge closes it, the scheduled run of the status-issues skill opens the next week'"'"'s instance.\n\n## Previous Runs\n\n- none\n";
+          def rollup_body($level; $owner; $project; $due):
+            "status/rollups/\($q4)/\($week)-\($level).yaml" as $path
+            | (if $level == "program" then ["the program rollup", "the teams'"'"' rollups and the system repository'"'"'s own reports (reports collect --level program), opening a raw report only to cite a signal"]
+               else ["the \($level) team rollup", "the week'"'"'s merged reports of the subsystem'"'"'s repositories (reports collect --level team)"] end) as [$what, $reads]
+            | (if $owner != "" then "@\($owner): " else "" end)
+              + "\($what) for \($week), due \($due | date).\n\n<!-- sdlc-manager reports rollup week=\($week) level=\($level) -->\n\n## Requirements\n\n"
+              + "1. Work this issue with the status-rollup skill in \($project): it collects \($reads), aggregates them into signals (reports aggregate), proposes a disposition for each signal and asks you only for judgment, and writes the rollup once you approve it.\n"
+              + "2. Without the skill: take this issue with the pop skill, write \($path) in its worktree in the rollup format, every claim citing the report or rollup it rests on by repository and commit, and check it with the reports-validate skill.\n"
+              + "3. Commit and push; when the program'"'"'s policy requires approval, ask a reviewer to approve it with the approve skill. Merge it with the merge skill; the merge closes this issue.\n\n"
+              + "## Acceptance Criteria\n\n- \($path) in \($project) passes the reports-validate skill'"'"'s check, every claim citing its source by repository and commit (test: reports_validate; environment: local)\n\n"
+              + "## Recurrence\n\nWeekly, due the working day after the rollups it reads. After its merge closes it, the scheduled run of the status-issues skill opens the next week'"'"'s instance.\n\n## Previous Runs\n\n- none\n";
+          ($cfg.team | sort_by(.username)) as $people
+          | [ ($people[] | {kind: "status", user: .username, project, week: $week, due_date: ($report_due | date),
+                title: ($cfg.status_issue_title | gsub("\\{week\\}"; $week)), body: status_body(.username; .project),
+                marker: "reports status week=", name: .username, labels: (["type::recurring", "plane::data", "kind::review"] + (component(.project) | if . != "" then ["component::\(.)"] else [] end) + ["op::status"])}),
+              ($p.teams[] as $sub
+                | if ($programs | index([$sub.scrum_repository])) != null then
+                    {kind: "team-rollup", user: $sub.owner, project: $sub.scrum_repository, week: $week, action: "sub-program",
+                     reasons: ["\($sub.scrum_repository) is a program: its program rollup stands for \($sub.id)'"'"'s team rollup"]}
+                  elif any($cfg.team[]; .project as $r | $sub.repositories | index([$r]) != null) | not then
+                    {kind: "team-rollup", user: $sub.owner, project: $sub.scrum_repository, week: $week, action: "no-reporters",
+                     reasons: ["no person on the roster reports in \($sub.repositories | join(", ")), so \($sub.id) has nothing to roll up"]}
+                  else
+                    {kind: "team-rollup", user: $sub.owner, project: $sub.scrum_repository, week: $week, due_date: ($team_due | date),
+                     title: ($cfg.team_rollup_title | gsub("\\{subsystem\\}"; $sub.id) | gsub("\\{week\\}"; $week)),
+                     body: rollup_body($sub.id; $sub.owner; $sub.scrum_repository; $team_due), marker: "reports rollup week=", name: $sub.id,
+                     labels: (["type::recurring", "plane::data", "kind::review"] + (component($sub.scrum_repository) | if . != "" then ["component::\(.)"] else [] end) + ["op::status"])}
+                  end),
+              ((if $cfg.program_lead != "" then $cfg.program_lead else $lead end) as $owner
+                | {kind: "program-rollup", user: $owner, project: $p.system, week: $week, due_date: ($program_due | date),
+                   title: ($cfg.program_rollup_title | gsub("\\{week\\}"; $week)), body: rollup_body("program"; $owner; $p.system; $program_due),
+                   marker: "reports rollup week=", name: "program",
+                   labels: (["type::recurring", "plane::data", "kind::review"] + (component($p.system) | if . != "" then ["component::\(.)"] else [] end) + ["op::status"])})
+            ][]' > "$work/plan"
+        today=$(jq -r '.date' "$work/request.json")
+        : > "$work/results"
+        while IFS= read -r item; do
+          printf '%s' "$item" > "$work/item.json"
+          if jq -e 'has("action")' "$work/item.json" > /dev/null; then
+            jq -c 'del(.title, .body, .marker, .name, .labels)' "$work/item.json" >> "$work/results"
+            continue
+          fi
+          project=$(jq -r '.project' "$work/item.json")
+          gh api --paginate "repos/$project/issues?state=all&per_page=100" \
+            --jq '.[] | select(.pull_request | not) | {number, state, title, html_url, body: (.body // ""), labels: [.labels[]?.name], milestone: (.milestone.number // null)} | tojson' \
+            > "$work/issues" || { echo "$project's issues could not be read"; exit 2; }
+          # This kind's issue for the same person or level: the week's, or the
+          # latest earlier one, which the week's instance recurs.
+          jq -s -c --slurpfile i "$work/item.json" '
+            $i[0] as $i
+            | [.[] | select(.labels | index(["type::recurring"]))
+                | . + ((.body | capture("<!-- sdlc-manager (?<what>reports (status|rollup)) week=(?<week>\\S+) (user|level)=(?<name>\\S+) -->")) // {})
+                | select(.week != null and .name == $i.name and ("\(.what) week=" == $i.marker))] as $mine
+            | {exists: ([$mine[] | select(.week == $i.week)] | first),
+               latest: ([$mine[] | select(.week < $i.week)] | max_by(.week))}' "$work/issues" > "$work/found"
+          if jq -e '.exists != null' "$work/found" > /dev/null; then
+            jq -c --slurpfile f "$work/found" '{kind, user, project, week, action: "exists", iid: $f[0].exists.number, web_url: $f[0].exists.html_url, due_date, admitted: true}' "$work/item.json" >> "$work/results"
+            continue
+          fi
+          if jq -e '.latest != null' "$work/found" > /dev/null; then
+            # Recur the latest (standup.Recur): an instance already carrying its
+            # recurs marker is the next one; else close an open one with the
+            # run's summary and file the next with this run under Previous Runs.
+            prev=$(jq -r '.latest.number' "$work/found")
+            next=$(jq -s -r --arg m "<!-- sdlc-manager standup recurs $project#$prev -->" '[.[] | select(.body | contains($m))] | first | if . == null then "" else "\(.number)\t\(.html_url)" end' "$work/issues")
+            if [ -n "$next" ]; then
+              jq -c --arg n "$(printf '%s' "$next" | cut -f 1)" --arg u "$(printf '%s' "$next" | cut -f 2)" '{kind, user, project, week, action: "recurred", iid: ($n | tonumber), web_url: $u, due_date, admitted: false}' "$work/item.json" >> "$work/results"
+              continue
+            fi
+            jq -n -c --arg project "$project" --arg today "$today" --slurpfile f "$work/found" --slurpfile i "$work/item.json" '
+              def split_runs:
+                split("\n") as $lines
+                | ([range(0; $lines | length) | select($lines[.] | gsub("^\\s+|\\s+$"; "") == "## Previous Runs")] | first) as $n
+                | if $n == null then {base: ., runs: []}
+                  else ([range($n + 1; $lines | length) | select($lines[.] | startswith("## "))] | first // ($lines | length)) as $rest
+                  | {base: (($lines[:$n] + $lines[$rest:]) | join("\n")), runs: $lines[$n + 1:$rest]} end;
+              def unmark: gsub("\\n*<!-- sdlc-manager standup recurs \\S+ -->\\n?"; "\n");
+              $f[0].latest as $old | $i[0] as $i
+              | (($old.body | capture("(?m)^Due: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})") | .d) // "") as $was
+              | ($old.state == "closed") as $merged
+              | "- \($project)#\($old.number) (due \(if $was == "" then "none" else $was end)): \(if $merged then "closed by its merge" else "closed by the recur skill without its work" end)." as $run
+              | ($old.body | gsub("(?m)^Due: [0-9]{4}-[0-9]{2}-[0-9]{2}\\n?"; "") | unmark | split_runs) as $o
+              | ($i.body | unmark | split_runs) as $b
+              | ([$o.runs[] | gsub("^\\s+|\\s+$"; "") | select(. != "" and . != "- none" and (startswith("<!--") | not))] + [$run]) as $kept
+              | {
+                  close: ($merged | not),
+                  note: "Run summary: closed on \($today) without a merge; the next instance is due \($i.due_date).",
+                  title: $i.title,
+                  body: (($b.base | sub("\\n+$"; "")) + "\n\n## Previous Runs\n\n" + ($kept | join("\n")) + "\n\n<!-- sdlc-manager standup recurs \($project)#\($old.number) -->\n\nDue: \($i.due_date)\n"),
+                  labels: ([$old.labels[] | select(startswith("op::") | not)] + ["op::recur"]),
+                  milestone: $old.milestone
+                }' > "$work/recur.json"
+            if jq -e '.close' "$work/recur.json" > /dev/null; then
+              jq -c '{body: .note}' "$work/recur.json" > "$work/note.json"
+              gh api "repos/$project/issues/$prev/comments" --method POST --input "$work/note.json" --silent || { echo "$project#$prev: the run summary could not be posted"; exit 2; }
+              gh api "repos/$project/issues/$prev" --method PATCH -f state=closed -f state_reason=completed --silent || { echo "$project#$prev could not be closed"; exit 2; }
+            fi
+            jq -c '{title, body, labels} + (if .milestone != null then {milestone} else {} end)' "$work/recur.json" > "$work/create.json"
+          else
+            jq -c '{title, body: (.body + "\nDue: " + .due_date + "\n"), labels}' "$work/item.json" > "$work/create.json"
+          fi
+          gh api "repos/$project/issues" --method POST --input "$work/create.json" --jq '{number, html_url}' > "$work/made" \
+            || { echo "$project: filing $(jq -r .title "$work/item.json") failed"; exit 2; }
+          action=filed
+          jq -e '.latest != null' "$work/found" > /dev/null && action=recurred
+          jq -c --arg action "$action" --slurpfile m "$work/made" '{kind, user, project, week, action: $action, iid: $m[0].number, web_url: $m[0].html_url, due_date, admitted: false,
+            reasons: ["filed without admission lint; the issue skill lints it"]}' "$work/item.json" >> "$work/results"
+        done < "$work/plan"
+        jq -s -c '.' "$work/results"
+      - reports-status-issues
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: program, positional: true, position: 2, source: $from(program).$}
+    visibility: internal
+    category: boundary
+    description: Leave, for the coming week, one status issue per person on the roster in the repository they report in, one team rollup issue per subsystem in its scrum repository for its owner, and the program rollup issue in the system repository, each due after the last (srd018 R7, R9; GH-2725, GH-2738); an existing one is kept, the latest earlier one recurred, and none filed twice.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.StatusIssuesInput>
+      emits:
+        - {signal: StatusIssuesLeft, message: builtin.Message<builtin.Object>}
+        - {signal: StatusIssuesRefused, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: StatusIssuesLeft, parse: json}
+      - {exit: 1, signal: StatusIssuesRefused}
+      - {exit: 2, signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: 'One result per issue: kind, user, project, week, action (exists, recurred, filed, sub-program, no-reporters), the issue and its URL, the due date, and admission.'
+    side_effects:
+      - {kind: external_api, target: github.issues, state: mutating, description: 'Files and recurs the week''s status and rollup issues, closing a recurred one still open with its run summary.'}
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo: {strategy: noop, description: 'A filed issue cannot be unfiled; close it on GitHub.'}
+    errors:
+      - {signal: StatusIssuesRefused, condition: 'the system repository holds no roster, or the caller is unknown', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: ToolFailed, condition: GitHub refuses a read or a write, message_shape: '<what> failed', state_after_failure: the issues left before the failure stay}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot run', message_shape: 'reports_status_issues: <error>', state_after_failure: the issues left before the failure stay}
+
+  - name: reports_init
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; exit 1; }
+        arg() { if [ "$1" = "-" ]; then echo ""; else echo "$1"; fi; }
+        dir=$(arg "$1")
+        system=$(arg "$2")
+        members=$(arg "$3")
+        reminder=$(arg "$4")
+        [ -n "$dir" ] || dir=.
+        [ -n "$reminder" ] || reminder=wednesday
+        reminder=$(printf '%s' "$reminder" | tr '[:upper:]' '[:lower:]')
+        case $reminder in monday|tuesday|wednesday|thursday|friday|saturday|sunday) ;; *) refuse "reminder_weekday \"$reminder\" is not a weekday" ;; esac
+        printf '%s' "$members" | jq -R -s -c '[split(",")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")
+          | (capture("^(?<username>[^=]+)=(?<project>.+)$") // ("member \(tojson) is not username=project\n" | halt_error(1)))]' > "$work/team" 2> "$work/err" \
+          || refuse "$(cat "$work/err")"
+        # A system repository whose roster names a reporter writes its reports
+        # in place: this repository is the site's home only (GH-2778).
+        inplace=false
+        if [ -n "$system" ]; then
+          if gh api "repos/$system/contents/control/reports.yaml" -H 'Accept: application/vnd.github.raw' > "$work/roster" 2> /dev/null; then
+            if [ "$(yq '.team // [] | length' "$work/roster" 2> /dev/null || echo 0)" -gt 0 ]; then inplace=true; fi
+          fi
+        fi
+        if [ "$(jq 'length' "$work/team")" -eq 0 ] && [ ! -f "$dir/reports.yaml" ]; then inplace=true; fi
+        : > "$work/results"
+        # put writes a file that does not exist from stdin and keeps one that does.
+        put() {
+          if [ -e "$dir/$1" ]; then
+            cat > /dev/null
+            jq -n -c --arg p "$1" '{path: $p, action: "kept"}' >> "$work/results"
+          else
+            mkdir -p "$(dirname "$dir/$1")"
+            cat > "$dir/$1"
+            jq -n -c --arg p "$1" '{path: $p, action: "created"}' >> "$work/results"
+          fi
+        }
+        now=$(date -u +%s)
+        week=$(jq -n -r --argjson t "$now" '$t | strftime("%G-W%V")')
+        quarter=$(jq -n -r --argjson t "$now" '($t - (($t | gmtime | .[6] + 6) % 7) * 86400 + 259200 | gmtime) as $g | "\($g[0])-Q\(($g[1] / 3 | floor) + 1)"')
+        today=$(date -u +%Y-%m-%d)
+        if [ "$inplace" = false ]; then
+          jq -n --arg system "$system" --arg reminder "$reminder" --slurpfile team "$work/team" '{
+              id: "reports", title: "Reports configuration",
+              team: (if ($team[0] | length) == 0 then null else $team[0] end),
+              reminder_weekday: $reminder,
+              status_issue_title: "Recurring: weekly status {week}",
+              system: (if $system == "" then null else $system end),
+              team_rollup_title: "Recurring: team rollup {subsystem} {week}",
+              program_rollup_title: "Recurring: program rollup {week}",
+              report_due_days: 1, team_rollup_due_days: 1, program_rollup_due_days: 1
+            }' | yq -P '.' | put reports.yaml
+          put "reports/$quarter/.gitkeep" < /dev/null
+          cat <<EOF | put schema/report.yaml
+        # The report format (st007's status_report schema): one file per person per
+        # ISO week at reports/<YYYY-Qn>/<YYYY-Www>-<username>.yaml, its author,
+        # sprint, components, and blocked-on, then work, blockers, impact, and next;
+        # the reports-validate skill checks it, and refuses a report written in
+        # place, under status/, without impact or next (GH-2778).
+        author: po-1
+        sprint: $week
+        components:
+          - grader
+        blocked-on:
+          - scoring-api
+        work:
+          - sprint_goal: group/product-owners/po-1#4
+            component: grader
+            status: at-risk
+            complete: 'no'
+            problems: the scoring API returns stale results
+        blockers:
+          - blocker: stale results from the scoring API
+            component: grader
+            since: '$today'
+            waiting-on: scoring-api
+        impact:
+          - the grader scores the first task end to end
+        next:
+          - score a second task once the scoring API is fixed
+        EOF
+          put summaries/.gitkeep < /dev/null
+        fi
+        cat <<'EOF' | put deck/template.md
+        # {title}
+
+        <!-- The release skill renders the deck from this template: one slide per
+        outline section of an approved summary, up to the slide limit (srd018 R4). -->
+        EOF
+        if [ "$inplace" = true ]; then
+          cat <<'EOF' | put README.md
+        # Site
+
+        The program's site: its status, timeline, requirement history, and corpus,
+        as Markdown pages the site skill generates from the system repository and
+        the tracker, in site/, and the release deck's template in deck/. Weekly
+        reports and rollups are not here: each is written and merged in the
+        repository where its author worked, under status/, and collected from
+        there (the roster is the system repository's control/reports.yaml).
+
+        Open site/index.md on the forge: GitHub renders the pages and their
+        mermaid gantt charts as they are. Every generated page closes with a
+        stamp; a page you edit is kept, never replaced. site/index.md is yours to
+        edit.
+
+        To refresh it, run the site skill from a checkout of this repository with
+        the system repository checked out beside it, and land the change like any
+        other: file the issue, pop it, and merge it. The site never commits.
+
+        Name this repository as site_repository in the system repository's
+        control/program.yaml, so setup lays it down from a fresh clone and roll
+        takes each release into it.
+        EOF
+        else
+          cat <<'EOF' | put README.md
+        # Reports
+
+        The program's reports repository: each person's weekly status report under
+        reports/, the report format in schema/, the sprint-end summaries in
+        summaries/, the release deck's template in deck/, and the program's site
+        in site/.
+
+        ## The site
+
+        site/ holds the program's status, timeline, and requirement history, and
+        its corpus, as Markdown pages the site skill generates from the system
+        repository and the tracker. Open site/index.md on the forge: GitHub
+        renders the pages and their mermaid gantt charts as they are, so a
+        reader needs access to this repository and nothing else. Every generated
+        page closes with a stamp; a page you edit is kept, never replaced.
+        site/index.md is yours to edit.
+
+        To refresh it, run the site skill from a checkout of this repository with
+        the system repository checked out beside it, and land the change like any
+        other: file the issue, pop it, and merge it. The site never commits.
+        EOF
+        fi
+        cat <<'EOF' | put site/index.md
+        # Program site
+
+        The site skill writes the program's status, timeline, requirement history,
+        and corpus here; run it to fill this site. This page is yours to edit.
+        EOF
+        jq -s -c '{files: .}' "$work/results"
+      - reports-init
+    argv:
+      - {field: dir, positional: true, position: 1, source: $from(fields).dir, optional: true, default: "-"}
+      - {field: system, positional: true, position: 2, source: $from(fields).system, optional: true, default: "-"}
+      - {field: members, positional: true, position: 3, source: $from(fields).members, optional: true, default: "-"}
+      - {field: reminder, positional: true, position: 4, source: $from(fields).reminder, optional: true, default: "-"}
+    visibility: internal
+    category: word
+    description: Lay down the repository the program's site lives in (srd018 R1; GH-2725) — its README, the site's front page, and the deck template — and, for a central reports repository the roster does not supersede, its reports.yaml, the quarter's reports directory, the report format's example, and a summaries directory; a file that exists is kept.
+    signature:
+      input: builtin.Message<sdlc-manager-reports-types.InitInput>
+      emits:
+        - {signal: InitDone, message: builtin.Message<builtin.Object>}
+        - {signal: InitRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: InitDone, parse: json}
+      - {exit: 1, signal: InitRefused}
+      - {default: CommandError}
+    output:
+      description: Each file init considered, created or kept.
+    side_effects:
+      - {kind: filesystem_write, target: the reports checkout, description: Writes each file that does not exist; keeps each that does.}
+      - {kind: external_api, target: github.contents, state: read_only, description: 'Reads the system repository''s roster, whose reporters keep reports in place.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: 'The files are the person''s to commit or discard; a rerun keeps what exists.'}
+    errors:
+      - {signal: InitRefused, condition: 'the reminder is no weekday, or a member is not username=project', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, yq, or jq cannot run', message_shape: 'reports_init: <error>', state_after_failure: the files before the failure are written}

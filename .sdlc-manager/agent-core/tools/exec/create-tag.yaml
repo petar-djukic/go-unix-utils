@@ -1,0 +1,55 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-create-tag
+imports:
+  - create-tag-types.yaml
+tools:
+  - name: create_tag
+    type: exec
+    binary: git
+    args:
+      - tag
+      - -a
+    description: Create an annotated tag on HEAD with the given message. The local tag is the compensation boundary; nothing leaves the repository until push_tag.
+    precondition: git_repo
+    category: boundary
+    side_effects:
+      - kind: filesystem_write
+        target: git_repository
+        description: Creates a tag object and a ref under refs/tags.
+    reversibility:
+      classification: compensatable
+    undo:
+      strategy: compensating_action
+      description: Delete the local tag with delete_tag.
+      payload: boundary_compensation
+      captures:
+        - git_ref
+      requires:
+        - git_ref
+    signature:
+      input: builtin.Message<exec-create-tag-types.CreateTagInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-create-tag-types.CreateTagOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from `git tag -a`.
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or the git process cannot be started
+        message_shape: 'create_tag: <error>'
+        state_after_failure: no tag is created by a process that did not start
+      - signal: ToolFailed
+        condition: the tag exists already or `git tag` exits non-zero
+        message_shape: '<captured git output>'
+        state_after_failure: no new ref was created
+    argv:
+      - field: message
+        flag: -m
+        position: 2
+      - field: name
+        position: 1
+        positional: true

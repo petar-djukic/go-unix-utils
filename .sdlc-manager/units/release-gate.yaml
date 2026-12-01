@@ -1,0 +1,273 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The release gate word's own tools (st013 R1.2; srd015 R1, srd008 R2):
+# whether the policy declares a gate for the artifact, the run of each check
+# it declares in its named environment, the report and its evidence
+# comments, their posting on the release issue with gh, whether the gate
+# held, and the report a gate run on its own ends with. They replace
+# internal/release's RunGate, runCheck, and the evidence events.Post wrote;
+# no tool is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-release-gate
+imports:
+  - release-gate-types.yaml
+  - predicate-types.yaml
+tools:
+  - name: gate_declared
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the policy declares checks for the artifact or a default gate; a release needs a gate (srd008 R2.1).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GateDeclared, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: NoGate, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(policy).gate
+      op: non_empty
+      operand_type: string
+      satisfied: GateDeclared
+      unsatisfied: NoGate
+
+  - name: gate_run
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        policy=$1
+        peer=$2
+        run=$(date -u +%Y%m%dT%H%M%SZ)
+        printf '%s\n' "$policy" | jq -c '.checks[]' > "$work/checks"
+        : > "$work/results"
+        while IFS= read -r check; do
+          kind=$(printf '%s\n' "$check" | jq -r .kind)
+          environment=$(printf '%s\n' "$check" | jq -r .environment)
+          command=$(printf '%s\n' "$check" | jq -r .command)
+          result=fail
+          reason=
+          : > "$work/output"
+          # srd015 R2.5: a peer read passes on another person's read; a local
+          # tests or custom check runs its command from the checkout's root;
+          # any other check, or one in another environment, is not runnable here.
+          if [ "$kind" = peer-read ]; then
+            result=$(printf '%s\n' "$peer" | jq -r .result)
+            reason=$(printf '%s\n' "$peer" | jq -r .reason)
+          elif [ "$kind" != tests ] && [ "$kind" != custom ]; then
+            reason="a $kind check is not runnable by this release gate (srd015 R2.5)."
+          elif [ "$environment" != local ]; then
+            reason="environment \"$environment\" is not runnable by this release gate; only local is (srd015 R2.5)."
+          elif [ -z "$(printf '%s' "$command" | tr -d '[:space:]')" ]; then
+            reason="the check declares no command to run."
+          elif sh -c "$command" > "$work/output" 2>&1 < /dev/null; then
+            result=pass
+          else
+            status=$?
+            reason="$command failed: exit status $status."
+          fi
+          jq -nc --argjson check "$check" --arg result "$result" --arg reason "$reason" --rawfile output "$work/output" \
+            '{test: $check.test, kind: $check.kind, environment: (if $check.environment == "" then "none" else $check.environment end),
+              result: $result, reason: $reason, output: ($output | .[-2000:])}' >> "$work/results"
+        done < "$work/checks"
+        jq -sc --arg run "$run" '{run: $run, checks: .}' "$work/results"
+      - gate-run
+    precondition: git_repo
+    argv:
+      - {field: policy, positional: true, position: 1, source: $from(policy).$}
+      - {field: peer, positional: true, position: 2, source: $from(peer).$}
+    visibility: internal
+    category: boundary
+    description: 'Run each check the policy declares for the artifact (srd015 R1.2, R2.5): a local tests or custom check runs its command with sh in the checkout and passes on exit 0; a peer-read check takes peer_read''s result; any other kind, any other environment, or a check with no command fails with that reason.'
+    signature:
+      input: builtin.Message<sdlc-manager-release-gate-types.GateRunInput>
+      emits:
+        - {signal: GateRan, message: builtin.Message<sdlc-manager-release-gate-types.GateRun>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: GateRan, parse: json}
+      - {default: CommandError}
+    output:
+      description: The run's id and each check's result, reason, and the end of its output.
+    side_effects:
+      - kind: child_process
+        target: the policy's check commands
+        description: Runs each local check's command in the checkout, which may do what the command does.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: A check's effects are its command's; the policy's checks are tests, which write nothing a release keeps.
+    errors:
+      - {signal: ToolFailed, condition: the run's directory is not a git checkout, message_shape: <the precondition's reason>, state_after_failure: nothing ran}
+      - {signal: CommandError, condition: 'sh or jq cannot start', message_shape: 'gate_run: <error>', state_after_failure: the checks that ran left what their commands leave}
+
+  - name: gate_report
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        def clean: tostring | gsub("\\s"; "-");
+        ($ARGS.positional[0] | fromjson) as $candidate
+        | ($ARGS.positional[1] | fromjson) as $head
+        | ($ARGS.positional[2] | fromjson) as $release
+        | $ARGS.positional[3] as $state
+        | .run as $run
+        | .checks as $checks
+        | ($checks | all(.result == "pass")) as $passed
+        | ($checks | any(.kind == "peer-read" and .result == "pending")) as $awaiting
+        | ($checks | all(.result == "pass" or (.kind == "peer-read" and .result == "pending"))) as $others
+        | ($awaiting and $others and ($passed | not)) as $awaiting_peer_read
+        | {
+            project: $release.project,
+            issue: $release.issue,
+            artifact: $candidate.artifact,
+            version: $candidate.recommended_version,
+            tag: $candidate.tag,
+            revision: $head.revision,
+            run: $run,
+            passed: $passed,
+            awaiting_peer_read: $awaiting_peer_read,
+            issue_closed: ($state == "closed"),
+            outcome: (if $passed then "passed" elif $awaiting_peer_read then "awaiting_peer_read" else "failed" end),
+            checks: [$checks[] | {test, environment, result, reason}],
+            comments: [$checks[]
+              | ("Release gate for \($candidate.tag) at \($head.short): \(.test) \(.result)"
+                 + (if .environment != "none" then " in \(.environment)." else "." end)
+                 + (if .reason != "" then " " + .reason else "" end))
+                + "\n\n<!-- sdlc-manager program event=evidence requirement=definition_of_done.\($candidate.artifact | clean)"
+                + " test=\(.test | clean) environment=\(.environment | clean) version=\($candidate.tag | clean) result=\(.result)"
+                + " artifact=\($candidate.artifact | clean) revision=\($head.revision) run=\($run) -->"]
+          }
+      - --args
+    stdin_source: $from(ran).$
+    argv:
+      - {field: candidate, positional: true, position: 1, source: $from(candidate).$}
+      - {field: head, positional: true, position: 2, source: $from(head).$}
+      - {field: release, positional: true, position: 3, source: $from(release).$}
+      - {field: state, positional: true, position: 4, source: $from(issue).mapped.state}
+    visibility: internal
+    category: word
+    description: 'release gate''s report (srd015 R1): the candidate''s tag, HEAD, the run, each check''s result, whether the gate passed or awaits only a peer read (R1.3), and one evidence comment a check — a sentence and the evidence event''s marker with the requirement, test, environment, version, result, artifact, revision, and run (srd006 R9.2, R9.3).'
+    signature:
+      input: builtin.Message<sdlc-manager-release-gate-types.GateReportInput>
+      emits:
+        - {signal: GateReported, message: builtin.Message<sdlc-manager-release-gate-types.GateReport>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: GateReported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The gate's report and its evidence comments.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the run, the candidate, HEAD, and the release issue.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'gate_report: <error>', state_after_failure: nothing was written}
+
+  - name: gate_post
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        printf '%s\n' "$3" | jq -c '.comments[]' > "$work/bodies"
+        total=$(wc -l < "$work/bodies" | tr -d ' ')
+        posted=0
+        while IFS= read -r body; do
+          if ! printf '%s\n' "$body" | jq '{body: .}' | gh api "repos/$1/issues/$2/comments" --input - > "$work/out" 2>&1; then
+            echo "posted $posted of $total evidence comments on $1#$2; GitHub refused the next: $(cat "$work/out")"
+            exit 1
+          fi
+          posted=$((posted + 1))
+        done < "$work/bodies"
+        jq -nc --argjson posted "$posted" '{posted: $posted}'
+      - gate-post
+    argv:
+      - {field: project, positional: true, position: 1, source: $from(request).project}
+      - {field: issue, positional: true, position: 2, source: $from(request).issue}
+      - {field: report, positional: true, position: 3, source: $from(report).$}
+    visibility: internal
+    category: boundary
+    description: Post each check's evidence comment on the release issue with gh, in the order the policy declares the checks (srd015 R1.1).
+    signature:
+      input: builtin.Message<sdlc-manager-release-gate-types.PostInput>
+      emits:
+        - {signal: EvidencePosted, message: builtin.Message<sdlc-manager-release-gate-types.Posted>}
+        - {signal: EvidenceUnposted, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: EvidencePosted, parse: json}
+      - {exit: 1, signal: EvidenceUnposted}
+      - {default: CommandError}
+    output:
+      description: How many evidence comments were posted.
+    side_effects:
+      - {kind: external_api, target: github.issue.comments, state: comment_created, description: 'Posts the evidence comments on the release issue.'}
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: Evidence is a record; a later gate run posts its own, and release tag reads only the latest run.
+    errors:
+      - {signal: EvidenceUnposted, condition: GitHub refused a comment, message_shape: 'posted <n> of <total> evidence comments on <issue>; GitHub refused the next: <gh''s output>', state_after_failure: the comments before it are posted; a release tag reads the run as missing those checks}
+      - {signal: CommandError, condition: 'sh, jq, or gh cannot start', message_shape: 'gate_post: <error>', state_after_failure: GitHub is as the posts before it left it}
+
+  - name: gate_held
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the gate held, every check passing or only a peer read pending, which release tag reads again; a failed gate ends the release with no tag.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GateHeld, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: GateNotHeld, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(report).outcome
+      op: ne
+      right: failed
+      operand_type: string
+      satisfied: GateHeld
+      unsatisfied: GateNotHeld
+
+  - name: gate_summary
+    type: exec
+    binary: jq
+    args: [--compact-output, 'del(.comments)']
+    stdin_source: $from(report).$
+    visibility: internal
+    category: word
+    description: The gate's report without its comments, which a gate run on its own ends with.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: GateSummarized, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: GateSummarized}
+      - {default: CommandError}
+    output:
+      description: The report.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the report.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'gate_summary: <error>', state_after_failure: nothing was written}

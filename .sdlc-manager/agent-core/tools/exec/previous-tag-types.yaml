@@ -1,0 +1,27 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of previous-tag.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-previous-tag-types
+types:
+  - name: PreviousTagOutput
+    schema:
+      properties:
+        commit:
+          type: string
+        commits_since:
+          type: integer
+        date:
+          type: string
+        released:
+          type: string
+        tag:
+          type: string
+      required:
+        - tag
+        - commit
+        - date
+        - commits_since
+        - released
+      type: object

@@ -1,0 +1,393 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The close-released machine's words (GH-175): the request and its tag, gh
+# reading the tag on the remote and the release GitHub publishes at it, jq
+# holding the release to being published with its assets, the link between
+# the release and the issue, the issue from the GitHub rest unit, and the
+# unit's create_comment and close_issue. No word is an sdlc-manager binary.
+#
+# The release and the issue are linked when one names the other, the
+# release first. A release names its issue when its name or its notes cite
+# it: as owner/name#number, case aside, or as the issue's URL,
+# github.com/owner/name/issues/number; and, when the issue is in the
+# release's own repository, as #number alone. A cite's number ends where
+# its digits do, so #98 does not name #988, and a bare #number that follows
+# a repository's name, as other/name#988, cites that repository's issue,
+# not this one. Failing that, as for a release cut before its notes cited
+# issues, the issue names the release when its body or one of its comments,
+# read through gh, holds the tag or the release's URL as a whole token: not
+# run on into a letter, a digit, or one of _ . + / -, so v1.0.01, xv1.0.0,
+# v1.0.0-rc1, and another repository's .../tag/v1.0.0 do not hold v1.0.0,
+# while a closing period, as in tagged v1.0.0., does.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-close-released-declarations
+imports:
+  - declarations-types.yaml
+  - ../close/declarations.yaml
+  - ../../units/request.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: release_plan
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        (.tag // "" | tostring | gsub("^\\s+|\\s+$"; "") | sub("^refs/tags/"; "")) as $tag
+        | if $tag == "" then
+            refuse("the request names no tag; give the tag the release was cut at, such as v1.2.0")
+          elif ($tag | test("^[A-Za-z0-9][A-Za-z0-9._+/-]*$") | not) or ($tag | test("\\.\\.|//|/$|\\.lock$")) then
+            refuse("the request's tag is not a tag name: tag is \($tag | @json)")
+          else
+            {release_project: .branch_project, tag: $tag, cite: "\(.project)#\(.issue)"}
+          end
+    stdin_source: $from(request).$
+    visibility: internal
+    category: word
+    description: The release the request names, its repository and its tag, refusing a request that names no tag.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-close-released-declarations-types.Plan>}
+        - {signal: TagUnnamed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {exit: 1, signal: TagUnnamed}
+      - {default: CommandError}
+    output:
+      description: The release's repository, its tag, and the issue's cite.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: TagUnnamed, condition: the request names no tag or one that is not a tag name, message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'release_plan: <error>', state_after_failure: nothing was written}
+
+  - name: remote_tag
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        project=$1
+        tag=$2
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        if gh api "repos/$project/git/ref/tags/$tag" > "$work/ref" 2> "$work/err"; then
+          if jq -e -c --arg tag "$tag" 'select(type == "object" and .ref == "refs/tags/" + $tag) | {ref: .ref, sha: (.object.sha // "")}' "$work/ref"; then
+            exit 0
+          fi
+        elif ! grep -q 'HTTP 404' "$work/err"; then
+          cat "$work/err"
+          exit 2
+        fi
+        echo "the tag $tag is not on the remote of $project; push it, and publish its release with its assets, before closing its release issue"
+        exit 1
+      - remote-tag
+    argv:
+      - {field: repository, positional: true, position: 1, source: $from(plan).release_project}
+      - {field: release_tag, positional: true, position: 2, source: $from(plan).tag}
+    visibility: internal
+    category: boundary
+    description: The tag on the release repository's remote, refusing a tag GitHub does not hold.
+    signature:
+      input: builtin.Message<sdlc-manager-close-released-declarations-types.ReadInput>
+      emits:
+        - {signal: TagFound, message: builtin.Message<sdlc-manager-close-released-declarations-types.Tag>}
+        - {signal: TagMissing, message: builtin.Message<builtin.Text>}
+        - {signal: TagUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: TagFound, parse: json}
+      - {exit: 1, signal: TagMissing}
+      - {exit: 2, signal: TagUnread}
+      - {default: CommandError}
+    output:
+      description: The tag's ref and the object it names.
+    side_effects:
+      - {kind: external_api, target: github.git.ref, state: read_only, description: Reads the tag's ref.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: TagMissing, condition: the release repository holds no such tag, message_shape: 'the tag <tag> is not on the remote of <project>; ...', state_after_failure: GitHub is unchanged}
+      - {signal: TagUnread, condition: gh cannot read the repository, message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot start', message_shape: 'remote_tag: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: published_release
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        project=$1
+        tag=$2
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        # GitHub serves a release at its tag only once it is published.
+        if gh api "repos/$project/releases/tags/$tag" > "$work/release" 2> "$work/err"; then
+          jq -c '{url: (.html_url // ""), tag: (.tag_name // ""), name: (.name // ""), body: (.body // ""),
+            draft: (.draft == true), prerelease: (.prerelease == true),
+            assets: [(.assets // [])[] | {name: (.name // ""), state: (.state // "")}]}' "$work/release"
+          exit 0
+        fi
+        if ! grep -q 'HTTP 404' "$work/err"; then
+          cat "$work/err"
+          exit 2
+        fi
+        # A draft is listed, to those who may push, but not served at its tag.
+        if ! gh api --paginate "repos/$project/releases?per_page=100" > "$work/releases" 2> "$work/err"; then
+          cat "$work/err"
+          exit 2
+        fi
+        drafts=$(jq -s --arg tag "$tag" '[.[] | arrays | .[] | select(.tag_name == $tag and .draft == true)] | length' "$work/releases")
+        if [ "$drafts" -gt 0 ]; then
+          echo "the release $tag in $project is a draft; publish it, with its assets, before closing its release issue"
+        else
+          echo "$project has no release at the tag $tag; publish one, with its assets, before closing its release issue"
+        fi
+        exit 1
+      - published-release
+    argv:
+      - {field: repository, positional: true, position: 1, source: $from(plan).release_project}
+      - {field: release_tag, positional: true, position: 2, source: $from(plan).tag}
+    visibility: internal
+    category: boundary
+    description: The release GitHub publishes at the tag, refusing a draft and a tag with no release.
+    signature:
+      input: builtin.Message<sdlc-manager-close-released-declarations-types.ReadInput>
+      emits:
+        - {signal: ReleaseRead, message: builtin.Message<sdlc-manager-close-released-declarations-types.Release>}
+        - {signal: ReleaseMissing, message: builtin.Message<builtin.Text>}
+        - {signal: ReleaseUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ReleaseRead, parse: json}
+      - {exit: 1, signal: ReleaseMissing}
+      - {exit: 2, signal: ReleaseUnread}
+      - {default: CommandError}
+    output:
+      description: The release's URL, tag, name, notes, draft and pre-release flags, and assets.
+    side_effects:
+      - {kind: external_api, target: github.release, state: read_only, description: 'Reads the release at the tag, and the releases when none is published there.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ReleaseMissing, condition: 'the release at the tag is a draft, or there is none', message_shape: 'the release <tag> in <project> is a draft; ... | <project> has no release at the tag <tag>; ...', state_after_failure: GitHub is unchanged}
+      - {signal: ReleaseUnread, condition: gh cannot read the repository's releases, message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot start', message_shape: 'published_release: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: release_check
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def quote_meta: gsub("(?<c>[\\\\.+*?()|\\[\\]{}^$])"; "\\\(.c)");
+        $ARGS.positional[0] as $request
+        | ($request.project | tostring) as $project
+        | ($request.branch_project | tostring) as $home
+        | ($request.issue | tostring) as $n
+        | (($project | ascii_downcase) == ($home | ascii_downcase)) as $same
+        | "the release \(.tag) in \($home)" as $release
+        | ((.name // "") + "\n" + (.body // "")) as $text
+        | ("(^|[^A-Za-z0-9_./-])" + ($project | quote_meta) + "#" + $n + "([^0-9]|$)") as $by_cite
+        | ("github\\.com/" + ($project | quote_meta) + "/issues/" + $n + "([^0-9]|$)") as $by_url
+        | ("(^|[^A-Za-z0-9_./-])#" + $n + "([^0-9]|$)") as $by_number
+        | [(.assets // [])[] | select(.state != "uploaded") | .name] as $pending
+        | if .draft == true then
+            refuse("\($release) is a draft; publish it, with its assets, before closing its release issue")
+          elif (.assets // [] | length) == 0 then
+            refuse("\($release) is published with no assets; close-released closes a release issue once its release carries them")
+          elif ($pending | length) > 0 then
+            refuse("\($release) has assets not yet uploaded: \($pending | join(", ")); close the release issue once every one is")
+          else
+            {url: .url, tag: .tag, assets: (.assets | length), release_project: $home, issue_project: $project, number: $n,
+             cite: "\($project)#\($n)",
+             names: (($text | test($by_cite; "i")) or ($text | test($by_url; "i")) or ($same and ($text | test($by_number))))}
+          end
+      - --jsonargs
+    stdin_source: $from(release).$
+    argv:
+      - {field: request, positional: true, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: The release held to its assets, and whether its name or notes name the issue, refusing a draft and a release whose assets are not all uploaded.
+    signature:
+      input: builtin.Message<sdlc-manager-close-released-declarations-types.NoteInput>
+      emits:
+        - {signal: Checked, message: builtin.Message<sdlc-manager-close-released-declarations-types.Check>}
+        - {signal: ReleaseRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Checked, parse: json}
+      - {exit: 1, signal: ReleaseRefused}
+      - {default: CommandError}
+    output:
+      description: 'The release''s URL, tag, and asset count, the issue, and whether the release names it.'
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the release and the request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ReleaseRefused, condition: 'the release is a draft, or carries no assets or one not yet uploaded', message_shape: 'the release <tag> in <project> <why>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'release_check: <error>', state_after_failure: nothing was written}
+
+  - name: release_link
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # No brace parameter expansion: agent-kernel expands each dollar-brace
+        # reference in a declaration before the shell reads it.
+        program=$1
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        cat > "$work/check"
+        if [ "$(jq -r '.names' "$work/check")" = true ]; then
+          jq -c --arg link release --argjson issue '[]' --argjson comments '[]' "$program" "$work/check"
+          exit 0
+        fi
+        cite=$(jq -r '.cite' "$work/check")
+        path=$(jq -r '"repos/" + .issue_project + "/issues/" + .number' "$work/check")
+        if ! gh api "$path" > "$work/issue" 2> "$work/err"; then
+          if grep -q 'HTTP 404' "$work/err"; then
+            echo "GitHub holds no issue $cite"
+            exit 1
+          fi
+          cat "$work/err"
+          exit 2
+        fi
+        if ! gh api --paginate "$path/comments?per_page=100" > "$work/comments" 2> "$work/err"; then
+          cat "$work/err"
+          exit 2
+        fi
+        note=$(jq -c --arg link issue --slurpfile issue "$work/issue" --slurpfile comments "$work/comments" "$program" "$work/check")
+        if [ "$note" != null ]; then
+          printf '%s\n' "$note"
+          exit 0
+        fi
+        tag=$(jq -r '.tag' "$work/check")
+        home=$(jq -r '.release_project' "$work/check")
+        echo "the release $tag in $home does not name $cite, and $cite names neither the tag $tag nor the release's URL in its body or comments; close-released closes a release issue only when the one names the other"
+        exit 1
+      - release-link
+      - |-
+        def quote_meta: gsub("(?<c>[\\\\.+*?()|\\[\\]{}^$])"; "\\\(.c)");
+        def token($s): "(^|[^A-Za-z0-9_.+/-])" + ($s | quote_meta) + "($|[^A-Za-z0-9_.+/-]|\\.($|[^A-Za-z0-9]))";
+        def note($why): {url: .url, tag: .tag, assets: .assets, link: $link,
+          text: "Released as \(.tag), published with \(.assets) asset\(if .assets == 1 then "" else "s" end): \(.url) (\($why))"};
+        if $link == "release" then note("the release names this issue")
+        else
+          ([($issue[0].body // "")] + [$comments[] | arrays | .[] | (.body // "")]) as $texts
+          | token(.tag) as $by_tag | token(.url) as $by_url
+          | if any($texts[]; test($by_tag) or test($by_url)) then note("this issue names the release") else null end
+        end
+    stdin_source: $from(check).$
+    visibility: internal
+    category: boundary
+    description: 'The comment that closes the release issue, naming the release''s tag and URL and which names the other: the release the issue, or else the issue, in its body or a comment, the tag or the release''s URL; refusing when neither does.'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Noted, message: builtin.Message<sdlc-manager-close-released-declarations-types.Note>}
+        - {signal: Unlinked, message: builtin.Message<builtin.Text>}
+        - {signal: LinkUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Noted, parse: json}
+      - {exit: 1, signal: Unlinked}
+      - {exit: 2, signal: LinkUnread}
+      - {default: CommandError}
+    output:
+      description: 'The release''s URL, tag, and asset count, which link held, and the comment''s text.'
+    side_effects:
+      - {kind: external_api, target: github.issue, state: read_only, description: 'Reads the issue''s body and comments when the release does not name it.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: Unlinked, condition: 'neither the release names the issue nor the issue the release, or GitHub holds no such issue', message_shape: 'the release <tag> in <project> does not name <cite>, and <cite> names neither the tag <tag> nor the release''s URL in its body or comments; ...', state_after_failure: GitHub is unchanged}
+      - {signal: LinkUnread, condition: 'gh cannot read the issue or its comments', message_shape: '<gh''s output>', state_after_failure: GitHub is unchanged}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot start', message_shape: 'release_link: <error>', state_after_failure: GitHub is unchanged}
+
+  - name: already_closed
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $request | $ARGS.positional[1] as $note
+        | {project: $request.project, iid: ($request.issue | tonumber), tag: $note.tag, url: $note.url,
+           state: .mapped.state, state_reason: (.mapped.state_reason // "" | tostring), changed: false}
+      - --jsonargs
+    stdin_source: $from(issue).$
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: note, positional: true, position: 2, source: $from(note).$}
+    visibility: internal
+    category: word
+    description: The report on a release issue already closed, which the run leaves as it is.
+    signature:
+      input: builtin.Message<sdlc-manager-close-released-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-close-released-declarations-types.Report>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The issue, the release, its state and state_reason, and changed false.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the issue, the release, and the request.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'already_closed: <error>', state_after_failure: nothing was written}
+
+  - name: closed_released
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $request | $ARGS.positional[1] as $note
+        | {project: $request.project, iid: ($request.issue | tonumber), tag: $note.tag, url: $note.url,
+           state: .mapped.state, state_reason: (.mapped.state_reason // "" | tostring), changed: true}
+      - --jsonargs
+    stdin_source: $from(closed).$
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: note, positional: true, position: 2, source: $from(note).$}
+    visibility: internal
+    category: word
+    description: The report on the release issue this run closed as completed.
+    signature:
+      input: builtin.Message<sdlc-manager-close-released-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-close-released-declarations-types.Report>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The issue, the release, its state and state_reason, and changed true.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads GitHub''s answer, the release, and the request.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'closed_released: <error>', state_after_failure: nothing was written}

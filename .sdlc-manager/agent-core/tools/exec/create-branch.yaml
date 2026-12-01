@@ -1,0 +1,53 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-create-branch
+imports:
+  - create-branch-types.yaml
+tools:
+  - name: create_branch
+    type: exec
+    binary: git
+    args:
+      - switch
+      - --create
+    description: Create a branch from a start point, the current HEAD when omitted, and switch to it (srd027 R5.1).
+    precondition: git_repo
+    category: boundary
+    side_effects:
+      - kind: filesystem_write
+        target: git_repository
+        description: Creates a branch ref and moves HEAD to it.
+    reversibility:
+      classification: compensatable
+    undo:
+      strategy: compensating_action
+      description: Switch back to the prior branch and delete the new branch ref.
+      payload: boundary_compensation
+      captures:
+        - git_ref
+    signature:
+      input: builtin.Message<exec-create-branch-types.CreateBranchInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-create-branch-types.CreateBranchOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from `git switch --create`.
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or the process cannot be started
+        message_shape: 'create_branch: <error>'
+        state_after_failure: refs are unchanged
+      - signal: ToolFailed
+        condition: the branch already exists, the start point does not resolve, or the working tree blocks the switch
+        message_shape: '<captured output>'
+        state_after_failure: refs and HEAD are unchanged
+    argv:
+      - field: name
+        positional: true
+        position: 1
+      - field: start_point
+        positional: true
+        position: 2

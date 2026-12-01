@@ -1,0 +1,168 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Facts about an issue that several issue words branch on (st008): whether it
+# is open, who is assigned, its pop branch's name, and whether that branch
+# exists. They read the steps a machine labels request (read_request) and
+# issue (github_get_issue), and publish what a value predicate compares; a
+# machine labels them logins, branch, and started.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-facts
+imports:
+  - issue-facts-types.yaml
+  - predicate-types.yaml
+tools:
+  - name: issue_open
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the issue is open; a closed one is refused.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: IssueOpen, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: IssueClosed, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(issue).mapped.state
+      op: eq
+      right: open
+      operand_type: string
+      satisfied: IssueOpen
+      unsatisfied: IssueClosed
+
+  - name: assignee_logins
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - '{logins: ([.body.assignees[]?.login] | sort | join(","))}'
+    stdin_source: $from(issue).$
+    visibility: internal
+    category: word
+    description: The issue's assignees' logins, sorted and comma-separated, for a value predicate to compare with one login.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: LoginsRead, message: builtin.Message<sdlc-manager-issue-facts-types.Logins>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: LoginsRead, parse: json}
+      - {default: CommandError}
+    output:
+      description: The logins as one string.
+    side_effects:
+      - kind: none
+        target: command_state
+        description: Reads the issue as github_get_issue published it.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: CommandError
+        condition: jq cannot start, or the issue's output is not JSON
+        message_shape: 'assignee_logins: <error>'
+        state_after_failure: nothing was written
+
+  - name: pop_branch
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        def slug: ascii_downcase | gsub("[^a-z0-9]+"; "-") | sub("^-+"; "") | sub("-+$"; "")
+          | if length > 40 then .[:40] | sub("-+$"; "") else . end
+          | if . == "" then "issue" else . end;
+        ($request.branch // "" | tostring) as $named
+        | (if $named != "" then $named else "\(.body.number)-\(.body.title | slug)" end) as $branch
+        | {
+            branch: $branch,
+            refs: "repos/\($request.branch_project)/git/matching-refs/heads/\($branch)",
+            ref_filter: "{exists: (map(select(.ref == \(("refs/heads/" + $branch) | @json))) | length > 0 | tostring)}"
+          }
+      - --argjson
+      - request
+    stdin_source: $from(issue).$
+    argv:
+      - field: request
+        positional: true
+        source: $from(request).$
+    visibility: internal
+    category: word
+    description: The issue's branch, the request's branch or the one pop opens, <number>-<slug of the title> (srd013 R7).
+    signature:
+      input: builtin.Message<sdlc-manager-issue-facts-types.PopBranchInput>
+      emits:
+        - {signal: BranchNamed, message: builtin.Message<sdlc-manager-issue-facts-types.PopBranch>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BranchNamed, parse: json}
+      - {default: CommandError}
+    output:
+      description: The branch, and the gh api path and filter branch_exists reads it with.
+    side_effects:
+      - kind: none
+        target: command_state
+        description: Reads the request and the issue.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: CommandError
+        condition: jq cannot start, or a step's output is not JSON
+        message_shape: 'pop_branch: <error>'
+        state_after_failure: nothing was written
+
+  - name: branch_exists
+    type: exec
+    binary: gh
+    args:
+      - api
+    argv:
+      - field: refs
+        positional: true
+        position: 1
+        source: $from(branch).refs
+      - field: ref_filter
+        flag: --jq
+        position: 2
+        source: $from(branch).ref_filter
+    visibility: internal
+    category: boundary
+    description: Whether the issue's branch exists in the branch's repository on GitHub, as gh reads it.
+    signature:
+      input: builtin.Message<sdlc-manager-issue-facts-types.BranchExistsInput>
+      emits:
+        - {signal: BranchRead, message: builtin.Message<sdlc-manager-issue-facts-types.BranchExists>}
+        - {signal: BranchUnread, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: BranchRead, parse: json}
+      - {exit: 1, signal: BranchUnread}
+      - {default: CommandError}
+    output:
+      description: exists, true or false.
+    side_effects:
+      - kind: external_api
+        target: github.git.refs
+        state: read_only
+        description: Reads the branch's refs.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    errors:
+      - signal: BranchUnread
+        condition: gh cannot read the repository's refs, for want of a login, access, or the repository
+        message_shape: <gh's output>
+        state_after_failure: GitHub is unchanged
+      - signal: CommandError
+        condition: gh cannot start
+        message_shape: 'branch_exists: <error>'
+        state_after_failure: GitHub is unchanged

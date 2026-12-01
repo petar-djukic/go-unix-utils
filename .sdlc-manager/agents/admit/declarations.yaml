@@ -1,0 +1,170 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The admit machine's words (st012, sdlc-manager#29): the request
+# (request.yaml), the control files (control.yaml), the issue from the GitHub
+# rest unit, the milestones and ended sprints (sprint.yaml), the milestone the
+# Go words' issue milestone chose, the rest unit's set_milestone, and issue
+# lint again (relint.yaml). No word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-admit-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/request.yaml
+  - ../../units/control.yaml
+  - ../../units/sprint.yaml
+  - ../../units/relint.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: admit_plan
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        def holds($x): any(.[]; . == $x);
+        def view:
+          {number, title, start: ((.description | capture("(?m)^Start: (?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})") | .d) // ""), due: (.due_on // "" | .[0:10])};
+        # program.SprintMilestone, as issue-file's file_derive reads it.
+        def sprint_milestone($all; $ended; $day; $cuts):
+          ([$all[] | select(.state == "open") | view] | sort_by(.due + "\u0000" + .title)) as $ms
+          | (reduce $ms[] as $m ({covering: [], closed: [], next: null};
+              if $m.start == "" or $m.due == "" or (.covering | holds($m.title)) then .
+              elif ($ended | holds($m.title)) and ($cuts | not) then
+                (if $m.start <= $day and $day <= $m.due then .closed += [$m.title] else . end)
+              elif $m.start <= $day and $day <= $m.due then .covering += [$m.title]
+              elif $m.start > $day and (.next == null or $m.start < .next.start) then .next = $m
+              else . end)) as $s
+          | if ($s.covering | length) == 0 and ($s.closed | length) > 0 and $s.next != null then {title: $s.next.title, reason: ""}
+            elif ($s.covering | length) == 1 then {title: $s.covering[0], reason: ""}
+            elif ($s.covering | length) == 0 and ($s.closed | length) > 0 then
+              {title: "", reason: "the sprint of \($s.closed | join(", ")) has ended, its sprint-end or release issue closed though its dates still cover \($day), and no later milestone is dated; name one as the issue's milestone"}
+            elif ($s.covering | length) == 0 then {title: "", reason: "no active milestone with a start and due date covers \($day)"}
+            else {title: "", reason: "several active milestones cover \($day): \($s.covering | join(", ")); name one as the issue's milestone"} end;
+        $ARGS.positional[0] as $r | $ARGS.positional[1].body as $i | $ARGS.positional[2] as $f
+        | ($r.milestone // "" | tostring) as $named
+        | (($r.create // false) | tostring | ascii_downcase) as $create
+        | ($i.milestone.title // "") as $now
+        # "none" takes the issue out of its milestone, and changes nothing
+        # for one with none; create "true" makes a named milestone the
+        # repository lacks before the issue moves into it (sdlc-manager#293).
+        | if ($named | ascii_downcase) == "none" then
+            {milestone: "", milestone_number: null, milestone_description: "", due_on: null,
+             change_count: (if $now == "" then 0 else 1 end), create: "false"}
+          else
+            (if $named != "" then $named
+             else sprint_milestone($f.milestones; $f.released; $f.today; ([$i.labels[]?.name] | holds("kind::release")))
+               | if .title == "" then refuse("no milestone named and \(.reason); name the milestone") else .title end
+             end) as $title
+            | ([$f.milestones[] | select(.title == $title) | .number] | first) as $number
+            | if $number == null and $named != "" and $create == "true" then
+                {milestone: $title, milestone_number: null, milestone_description: "", due_on: null, change_count: 1, create: "true"}
+              elif $number == null then
+                refuse("\($r.project) finds no milestone \($title) in its group or an ancestor: milestone \($title) for \($r.project): not found")
+              else
+                {milestone: $title, milestone_number: $number, milestone_description: "", due_on: null,
+                 change_count: (if $now == $title then 0 else 1 end), create: "false"}
+              end
+          end
+      - --jsonargs
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: issue, positional: true, position: 2, source: $from(issue).$}
+      - {field: facts, positional: true, position: 3, source: $from(facts).$}
+    visibility: internal
+    category: word
+    description: 'The milestone the issue goes in, the request''s or the active sprint''s (srd013 R3.3), or none when the request names "none", refusing one the repository lacks unless the request says create "true", and an empty one when no single sprint covers today (sdlc-manager#293).'
+    signature:
+      input: builtin.Message<sdlc-manager-admit-declarations-types.PlanInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-admit-declarations-types.AdmitPlan>}
+        - {signal: PlanRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {exit: 1, signal: PlanRefused}
+      - {default: CommandError}
+    output:
+      description: The milestone's title and number, and whether the issue needs moving.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the request, issue, and facts steps; nothing is written.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A plan changes nothing.}
+    errors:
+      - {signal: PlanRefused, condition: "the repository lacks the milestone and the request does not say create, or none is named and no single sprint covers today", message_shape: <the reason and its fix>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'admit_plan: <error>', state_after_failure: nothing was written}
+
+  - name: admit_moves
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the issue is not in the milestone yet.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: MoveNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: MoveNotNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(plan).change_count
+      op: gt
+      right: 0
+      operand_type: number
+      satisfied: MoveNeeded
+      unsatisfied: MoveNotNeeded
+
+  - name: admit_creates
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: 'Whether admit creates the milestone before the issue moves into it (sdlc-manager#293).'
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: CreateNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CreateNotNeeded, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(plan).create
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: CreateNeeded
+      unsatisfied: CreateNotNeeded
+
+  - name: admit_created
+    type: exec
+    binary: jq
+    args:
+      - --null-input
+      - --compact-output
+      - |-
+        $ARGS.positional[0] + {milestone_number: $ARGS.positional[1].mapped.number, create: "false"}
+      - --jsonargs
+    argv:
+      - {field: plan, positional: true, position: 1, source: $from(plan).$}
+      - {field: created, positional: true, position: 2, source: $from(created).$}
+    visibility: internal
+    category: word
+    description: 'The plan again, with the number of the milestone admit created, so the issue moves into it (sdlc-manager#293).'
+    signature:
+      input: builtin.Message<sdlc-manager-admit-declarations-types.CreatedInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-admit-declarations-types.AdmitPlan>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {default: CommandError}
+    output:
+      description: The plan with the created milestone's number.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the plan and GitHub''s answer.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A plan changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'admit_created: <error>', state_after_failure: the milestone stands as created}

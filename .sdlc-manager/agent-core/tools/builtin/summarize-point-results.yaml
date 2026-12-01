@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: tool-declaration
+schema_version: 1
+unit: builtin-summarize-point-results
+tools:
+  - name: summarize_point_results
+    type: builtin
+    init: summarize_point_results
+    visibility: internal
+    description: Summarize previously collected point oracle, trace, and version state.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ResultsCollected, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    category: word
+    side_effects:
+      - kind: state_read
+        target: point_context
+        description: Reads PointContext test, token, and version fields without mutating them.
+    errors:
+      - signal: CommandError
+        condition: required input, configuration, or runtime state is invalid
+        message_shape: 'summarize_point_results: <error>'
+        state_after_failure: no additional workflow step is executed by this tool
+    output:
+      description: summarize_point_results command result summary.

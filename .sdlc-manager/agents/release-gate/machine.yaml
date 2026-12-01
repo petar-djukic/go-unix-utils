@@ -1,0 +1,108 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: release-gate
+purpose: |-
+  Run a release's gates for a version and post their evidence on the
+  release issue (srd015 R1), the step a plan or sprint-end tags behind.
+  Use when a model skill's steps gate a release without a model; the
+  release skill gates and tags in one run.
+
+  This machine has no model state and no sdlc-manager binary (st013, tpm
+  ARCHITECTURE decision 8), each part a machine template it composes: the
+  release facts read the request and control/policy.yaml with jq and yq,
+  release_chosen names the candidate by the request's version, and release
+  gate runs each check the policy declares for the artifact in its named
+  environment and posts each result as an evidence event on the release
+  issue with gh; a check it cannot run fails the gate with that reason. The
+  run starts in the artifact's checkout. The project and issue parameters
+  name the release issue, the artifact and version parameters the release;
+  the control and ref parameters, when set, name where the control files
+  are read.
+configuration:
+  machine: plugin/agents/release-gate/machine.yaml
+  tools: plugin/agents/release-gate/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in the state that names it, on the signal that says why
+- Every check the policy declares for the artifact posts one evidence event
+lifecycle: |-
+  1. Idle → Facts (Seed): read_request, release_request, read_control, and release_policy read the release
+  2. Facts → Chosen (PolicyRead): release_chosen names the version and its tag
+  3. Chosen → Gate (Recommended): tree_status, then release gate's template runs the checks and posts their evidence
+  4. Gate → Reported (GateHeld): gate_summary reports the gate
+  5. Reported → Done (GateSummarized)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  # gate_run runs the policy's release gates, mage tag:gates for
+  # sdlc-manager, which outlast 16 minutes on a loaded machine: a hang guard,
+  # not a speed limit, as merge's 45m is for its merge checks (GH-229).
+  command_timeout: 90m
+  max_iterations: 60
+compose:
+- template: ../../units/release-facts-machine.yaml
+  as: Facts
+  args: {next_action: release_chosen, next_label: candidate}
+  enter: {from: Idle, on: Seed, action: read_request, label: request}
+  exit: {Read: Chosen, Refused: Refused, Failed: Failed}
+- template: ../../units/release-gate-machine.yaml
+  as: Gate
+  args: {next_action: gate_summary, next_label: summary}
+  exit: {Gated: Reported, GateFailed: GateFailed, Refused: Refused, Unposted: Unposted, Failed: Failed}
+states:
+- name: Idle
+  meaning: Initial state before the first word.
+- name: Chosen
+  meaning: release_chosen names the version the request gives and its tag.
+- name: Reported
+  meaning: gate_summary reports the gate.
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. Every check passed, or all but a pending peer read did, and
+    each result is an evidence event on the release issue; release tag
+    reads them.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. Nothing ran: the request or the policy is not one a gate can
+    run from, the checkout is dirty, or the policy declares no gate for the
+    artifact; the signal that ended the run names why.
+- name: GateFailed
+  run_status: failed
+  meaning: |
+    Terminal. A check failed, or could not run, and its evidence on the
+    release issue says why; no tag follows it.
+- name: Unposted
+  run_status: failed
+  meaning: |
+    Terminal. The checks ran but GitHub refused an evidence comment.
+- name: Failed
+  run_status: failed
+  meaning: Terminal. An infrastructure error outside the words' refusals.
+terminal_states:
+- Done
+- Refused
+- GateFailed
+- Unposted
+- Failed
+signals:
+- name: Seed
+  trigger: Loop initialization.
+- name: Recommended
+  trigger: The candidate is named.
+- name: NothingToRelease
+  trigger: The request names no version.
+- name: GateSummarized
+  trigger: The gate is reported.
+- name: CommandError
+  trigger: Infrastructure-level error.
+transitions:
+- {state: Chosen, signal: Recommended, next: GateTree, action: tree_status, label: tree}
+- {state: Chosen, signal: NothingToRelease, next: Refused}
+- {state: Chosen, signal: CommandError, next: Failed}
+- {state: Reported, signal: GateSummarized, next: Done}
+- {state: Reported, signal: CommandError, next: Failed}

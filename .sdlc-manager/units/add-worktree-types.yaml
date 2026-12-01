@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of add-worktree.yaml's tools (st009 R1.2).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-add-worktree-types
+types:
+  - name: BranchInput
+    schema:
+      type: object
+      properties:
+        branch:
+          description: The branch the claim named.
+          type: string
+  - name: Place
+    schema:
+      type: object
+      required: [checkout, worktree, there, local]
+      properties:
+        checkout:
+          description: The checkout the run is in, its top level.
+          type: string
+        worktree:
+          description: The issue's worktree, <checkout>-<branch> beside the checkout.
+          type: string
+        there:
+          description: Whether something is already at the worktree's path, true or false.
+          type: string
+        local:
+          description: Whether the checkout has the branch already, true or false.
+          type: string
+  - name: AddInput
+    schema:
+      type: object
+      properties:
+        worktree:
+          description: The worktree's path.
+          type: string
+        branch:
+          description: The branch it checks out.
+          type: string
+  - name: WorktreeInput
+    schema:
+      type: object
+      properties:
+        worktree:
+          description: The worktree's path.
+          type: string

@@ -1,0 +1,100 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The peer-read machine's words (st013 R1.3; srd015 R1.2): release approve
+# as the request, the release issue and the caller from the GitHub rest unit,
+# a value predicate refusing the issue's author, the issue's comments with
+# gh, jq deciding whether the caller's approval is already there, and the
+# unit's create_comment. They replace internal/release's Approve; no word is
+# an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-peer-read-declarations
+imports:
+  - declarations-types.yaml
+  - ../../units/predicate-types.yaml
+  - ../../units/request.yaml
+  - ../../units/release.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: approve_not_author
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the person approving is someone other than the release issue's author; a peer read comes from someone else (srd015 R1.2).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: NotAuthor, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: OwnIssue, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(caller).mapped.login
+      op: ne
+      right: $from(issue).mapped.author
+      operand_type: string
+      satisfied: NotAuthor
+      unsatisfied: OwnIssue
+
+  - name: approve_plan
+    type: exec
+    binary: jq
+    args:
+      - --slurp
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $login
+        | ($ARGS.positional[1] | fromjson) as $request
+        | (add // []) as $notes
+        | ($notes | any(.author == $login and (.body | contains("<!-- sdlc-manager release peer-read -->")))) as $already
+        | {
+            project: $request.project,
+            issue: $request.issue,
+            by: $login,
+            post: ($already | not | tostring),
+            text: "Peer read: approved.\n\n<!-- sdlc-manager release peer-read -->"
+          }
+      - --args
+    stdin_source: $from(comments).$
+    argv:
+      - {field: login, positional: true, position: 1, source: $from(caller).mapped.login}
+      - {field: request, positional: true, position: 2, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: The peer-read comment, and whether to post it; a second approval by the same person posts nothing.
+    signature:
+      input: builtin.Message<sdlc-manager-peer-read-declarations-types.ApprovalInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-peer-read-declarations-types.Approval>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {default: CommandError}
+    output:
+      description: project, issue, by, post, and the comment's text.
+    side_effects:
+      - {kind: none, target: command_state, description: 'Reads the caller and the issue''s comments.'}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'approve_plan: <error>', state_after_failure: nothing was written}
+
+  - name: approve_posts
+    type: builtin
+    init: value_predicate
+    visibility: internal
+    category: word
+    description: Whether the caller's approval is not on the issue yet.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Posts, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: AlreadyRead, message: builtin.Message<sdlc-manager-predicate-types.Comparison>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    config:
+      left: $from(approval).post
+      op: eq
+      right: "true"
+      operand_type: string
+      satisfied: Posts
+      unsatisfied: AlreadyRead

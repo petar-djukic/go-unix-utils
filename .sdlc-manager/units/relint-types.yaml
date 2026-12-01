@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of relint.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-relint-types
+types:
+  - name: ResultInput
+    schema:
+      type: object
+      required: [lint]
+      properties:
+        lint:
+          description: The issue-lint child's output, its report the last JSON line.
+          type: string
+  - name: LintResult
+    schema:
+      description: The issue-lint child's report for the issue, as issue lint reports it.
+      type: object
+      required: [project, iid, admitted, changed]
+      properties:
+        project: {type: string}
+        iid: {type: integer}
+        admitted: {type: boolean}
+        reasons: {type: array, items: {type: string}}
+        changed: {type: boolean}
+        labeled: {type: array, items: {type: string}}
+        milestone: {type: string}
+        notes: {type: array, items: {type: string}}

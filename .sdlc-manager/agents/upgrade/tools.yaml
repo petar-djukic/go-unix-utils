@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the upgrade machine: no model anywhere (GH-2719). The
+# vendoring and the skills are install's templates, and the repair is the
+# doctor's (st017).
+kind: tool-selection
+schema_version: 1
+tools:
+  # The plan (install-plan-machine.yaml), the agents the repository uses.
+  - install_request_any
+  - install_source
+  - install_found
+  - install_vendor_plan
+  - install_vendor_allowed
+  - install_skills_render
+  - install_skills_plan
+  - install_skills_allowed
+  # The writes (install-apply-machine.yaml).
+  - install_vendor_apply
+  - install_skills_apply
+  # The doctor's plan (doctor-machine.yaml) and the repair.
+  - doctor_facts
+  - doctor_found
+  - doctor_site_level
+  - doctor_site
+  - scaffold_request_doctor
+  - scaffold_plan
+  - doctor_skills_file
+  - doctor_plan
+  - doctor_apply

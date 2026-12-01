@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the corpus-audit machine: the specification critic's
+# words, after the probe that decides whether it has a corpus to read
+# (st013). No model anywhere.
+kind: tool-selection
+schema_version: 1
+tools:
+  - corpus_audit_probe
+  - load_corpus
+  - validate_specs
+  - jurist_ref_scan
+  - reduce_ref_checks
+  - jurist_consistency_scan
+  - reduce_consistency_checks
+  - jurist_rg
+  - reduce_grep_checks
+  - format_report

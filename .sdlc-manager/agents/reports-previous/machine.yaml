@@ -1,0 +1,72 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: reports-previous
+purpose: |-
+  Read a person's last report before this week (GH-2725): what they said
+  was blocking them and what they committed to next, which this week's
+  report answers. Use when a status-report skill drafts the week's report.
+
+  This machine has no model state and no sdlc-manager binary (st016,
+  sdlc-manager#43): one declaration over sh, gh, yq, and jq, which reads
+  the repository's status/reports/ of this quarter and the last on GitHub.
+  The request names the repository the person reports in (project), the
+  person (user; the caller when empty), and a day of this week (date).
+configuration:
+  machine: plugin/agents/reports-previous/machine.yaml
+  tools: plugin/agents/reports-previous/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+lifecycle: |-
+  1. Idle → Fields (Seed): reports_fields
+  2. Fields → Request (FieldsRead): reports_request
+  3. Request → Previous (RequestRead): reports_previous
+  4. Previous → Done (PreviousRead)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 7
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Fields, meaning: 'reports_fields reads the parameters this profile takes.'}
+- {name: Request, meaning: 'reports_request reads the run''s request.'}
+- {name: Previous, meaning: 'reports_previous reads the last report.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The last report, or found false, is the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The request names no project, the caller is unknown, or GitHub cannot read the reports.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. An infrastructure error outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: 'Loop initialization.'}
+- {name: FieldsRead, trigger: 'The parameters are read.'}
+- {name: RequestRead, trigger: 'The request is read.'}
+- {name: RequestRefused, trigger: 'A week or day in the request does not read.'}
+- {name: PreviousRead, trigger: 'The last report is read, or there is none.'}
+- {name: PreviousRefused, trigger: 'The report cannot be read, with its reason.'}
+- {name: CommandError, trigger: 'Infrastructure-level error (not a tool failure).'}
+transitions:
+- {state: Idle, signal: Seed, next: Fields, action: reports_fields, label: fields}
+- {state: Fields, signal: FieldsRead, next: Request, action: reports_request, label: request}
+- {state: Request, signal: RequestRead, next: Previous, action: reports_previous, summary: true}
+- {state: Fields, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Previous, signal: PreviousRead, next: Done}
+- {state: Previous, signal: PreviousRefused, next: Refused}
+- {state: Previous, signal: CommandError, next: Failed}
+- {state: Idle, signal: CommandError, next: Failed}

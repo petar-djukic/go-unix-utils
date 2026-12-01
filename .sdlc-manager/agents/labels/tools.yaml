@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the labels machine: no model anywhere (st012).
+kind: tool-selection
+schema_version: 1
+tools:
+  - labels_request
+  - read_control
+  - labels_plan
+  - github_create_label
+  - github_update_label
+  - labels_report

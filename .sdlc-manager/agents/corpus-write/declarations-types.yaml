@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-write-declarations-types
+types:
+  - name: CorpusWriteInput
+    schema:
+      description: The word reads the run's request whole.
+      type: object
+      required: [request]
+      properties:
+        request:
+          description: "The run's request as JSON, its fields at the top level or under parameters: dir (string), the repository holding the document; empty is the run's directory; path (string), the document, by its path or its path without extension; frontmatter (string), a yq expression to run over its front matter; section (object), the section to replace: marker, the marker tag's text such as field: implementation_targets; markdown, the section's new text from its marker; append, true to add it at the end when there is none; template (string), a file to write the new document from; profiles (string), the directory holding the release's agents; empty finds .sdlc-manager/agents or plugin/agents; schemas (string), the directory holding the level schemas; empty finds .sdlc-manager/schemas or plugin/schemas."
+          type: string

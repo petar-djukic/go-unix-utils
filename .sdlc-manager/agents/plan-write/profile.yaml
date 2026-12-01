@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The plan-write workflow as a declarative-agents profile (st015,
+# design.md D14): a model-free machine of jq, yq, git, gh, and the GitHub
+# rest unit, which a skill runs with agent-kernel, GH_TOKEN holding gh's
+# credential.
+kind: agent-profile
+schema_version: 1
+name: plan-write
+packages: [agent-core-tools]
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml
+  - agent-core-tools:exec/remote-tags.yaml
+rest_definitions:
+  - rest.yaml

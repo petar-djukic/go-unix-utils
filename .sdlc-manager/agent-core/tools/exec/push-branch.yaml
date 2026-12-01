@@ -1,0 +1,55 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-push-branch
+imports:
+  - push-branch-types.yaml
+tools:
+  - name: push_branch
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - git push --porcelain "$1" "HEAD:refs/heads/$2"
+      - push_branch
+    description: Push HEAD to one branch on the remote by the explicit refspec HEAD:refs/heads/<branch>, so the result depends on neither push.default nor an inherited upstream; it never forces (srd027 R5.2).
+    precondition: git_repo
+    category: boundary
+    side_effects:
+      - kind: external_api
+        target: git_remote
+        description: Creates or fast-forwards the branch ref on the remote.
+    reversibility:
+      classification: compensatable
+    undo:
+      strategy: compensating_action
+      description: Delete the remote branch when this push created it; a fast-forward of an existing branch is left for the caller.
+      payload: boundary_compensation
+      captures:
+        - git_ref
+    signature:
+      input: builtin.Message<exec-push-branch-types.PushBranchInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-push-branch-types.PushBranchOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Porcelain output from `git push`.
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or the process cannot be started
+        message_shape: 'push_branch: <error>'
+        state_after_failure: nothing reached the remote
+      - signal: ToolFailed
+        condition: the remote rejects the push, including a non-fast-forward
+        message_shape: '<captured output>'
+        state_after_failure: the remote is unchanged
+    argv:
+      - field: remote
+        default: origin
+        positional: true
+        position: 1
+      - field: branch
+        positional: true
+        position: 2

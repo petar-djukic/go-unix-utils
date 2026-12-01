@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The people-release workflow as a declarative-agents profile (st014, design.md
+# D14): a model-free machine of sh, yq, and jq over control/people.yaml,
+# which a skill runs with the stock agent-kernel. No word is an sdlc-manager
+# binary.
+kind: agent-profile
+schema_version: 1
+name: people-release
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

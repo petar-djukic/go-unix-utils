@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of pr-merge.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-pr-merge-types
+types:
+  - name: PrMergeInput
+    schema:
+      properties:
+        pr:
+          description: The pull request number, URL, or head branch.
+          type: string
+        repo:
+          description: OWNER/REPO; the current repository when omitted.
+          type: string
+      required:
+        - pr
+      type: object
+  - name: PrMergeOutput
+    schema:
+      type: string

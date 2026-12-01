@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The close-unplanned workflow as a declarative-agents profile (st008,
+# design.md D14): a model-free machine of jq, git, gh, and the GitHub rest
+# unit, which a skill runs with agent-kernel, GH_TOKEN holding gh's
+# credential.
+kind: agent-profile
+schema_version: 1
+name: close-unplanned
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml
+rest_definitions:
+  - rest.yaml

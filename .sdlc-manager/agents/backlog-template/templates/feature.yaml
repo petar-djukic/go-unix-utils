@@ -1,0 +1,30 @@
+id: ft001-grader
+title: The grader
+status: to_be_agreed
+authors: your-tracker-username
+context:
+  owner: Product Owner, po-1
+  parent: ep001-agent-evaluation
+  architecture:
+    - grader
+problem: |-
+  Teams cannot show that an agent works before it is deployed.
+goals:
+  - G1: Every deployed agent has passed an evaluation a team can read.
+requirements:
+  R1:
+    title: Scoring
+    items:
+      - R1.1: |-
+          The grader scores a trajectory.
+non_goals:
+  - Choosing which agents teams deploy.
+acceptance_criteria:
+  - id: AC1
+    criterion: |-
+      A score is produced.
+    traces:
+      - R1.1
+    tests:
+      - grader_scores
+    applicability: dev

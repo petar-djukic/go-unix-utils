@@ -1,0 +1,58 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-remote-head-matches
+imports:
+  - remote-head-matches-types.yaml
+tools:
+  - name: remote_head_matches
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        remote=${1:-origin}
+        branch=${2:-main}
+        head=$(git rev-parse HEAD)
+        theirs=$(git rev-parse "refs/remotes/$remote/$branch")
+        if [ "$head" = "$theirs" ]; then matches=yes; else matches=no; fi
+        printf '{"head": "%s", "remote_head": "%s", "matches": "%s"}\n' "$head" "$theirs" "$matches"
+        [ "$matches" = yes ]
+      - remote_head_matches
+    description: Compare HEAD with the remote main branch after a fetch; exits non-zero when they differ, so a release never tags a commit the remote has moved past.
+    precondition: git_repo
+    category: boundary
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-remote-head-matches-types.RemoteHeadMatchesOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: JSON with head, remote_head, and matches; the word fails when they differ.
+      mode: raw
+    side_effects:
+      - kind: child_process
+        target: git
+        state: read_only
+        description: Executes read-only Git subprocesses.
+      - kind: filesystem_read
+        target: git_repository
+        state: read_only
+        description: Reads repository metadata and refs.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: Read-only Git inspection has no repository effects to reverse.
+    errors:
+      - signal: CommandError
+        condition: the shell process cannot be started
+        message_shape: 'remote_head_matches: <error>'
+        state_after_failure: repository state is unchanged
+      - signal: ToolFailed
+        condition: the workspace is not a Git repository or the inspection exits non-zero
+        message_shape: '<captured output>'
+        state_after_failure: repository state is unchanged

@@ -1,0 +1,599 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# plan push as declarations (st015 R1.3; srd031 R4.2, R4.3, R4.6, R4.7;
+# srd038 R1.1; srd001 R7; tpm ARCHITECTURE decisions 8 and 9): the release's
+# push plan read with jq from plan_corpus's reading of the road map and the
+# initiatives, Markdown ones through the corpus unit's view (st007), and
+# read_control's of the subsystem SRDs; each word's facts read from GitHub
+# with gh, and its writes computed as data, which the machine applies through
+# st008's GitHub rest unit and, for a new issue, the ported issue-file
+# profile, so admission lints it.
+# They replace internal/plan's Push, PushMilestone, PushSprintIssue,
+# PushSprintEnds, and PushEvents.
+#
+# A machine labels the steps push (push_plan), milestones (push_milestones),
+# sprint (push_sprint), ends (push_ends), and events (push_events), and each
+# write it applies op; push_report reads them and the joins milestoned,
+# sprinted, ended, and evented. Every write is an op the facts name, so a
+# second run finds each issue by its marker and each event posted, and
+# writes nothing.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-plan-push
+imports:
+  - plan-types.yaml
+tools:
+  - name: push_plan
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        # agent-kernel reads the tool's stderr with its stdout: the log holds
+        # stderr, and only a failure prints it. No brace parameter expansion:
+        # agent-kernel expands each dollar-brace reference first.
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        printf '%s' "$1" > "$work/request.json"
+        printf '%s' "$2" > "$work/control.json"
+        cat > "$work/corpus.json"
+        control=$(jq -r '.control' "$work/control.json")
+        origin=
+        if [ -n "$control" ]; then origin=$(git -C "$control" config --get remote.origin.url 2> /dev/null || true); fi
+        own=$(git config --get remote.origin.url 2> /dev/null || true)
+        jq -n -c --slurpfile q "$work/request.json" --slurpfile c "$work/control.json" --slurpfile corpus "$work/corpus.json" \
+          --arg origin "$origin" --arg own "$own" '
+          def text: if . == null then "" else tostring end;
+          def trim: gsub("^\\s+|\\s+$"; "");
+          def list: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
+          def uniq: reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
+          def project_path:
+            sub("/$"; "") | sub("\\.git$"; "")
+            | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+              elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+              else . end
+            | gsub("^/+|/+$"; "");
+          def owner_name: test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+          # The web root an origin is browsed at (checkout.WebBase).
+          def web_root:
+            if startswith("https://") then ltrimstr("https://") | split("/")[0] | split("@") | last | "https://" + .
+            elif startswith("ssh://") then ltrimstr("ssh://") | split("/")[0] | split("@") | last | split(":")[0] | "https://" + .
+            elif test("^[^/@]+@[^/:]+:.+") then sub("^[^@]+@"; "") | split(":")[0] | "https://" + .
+            else "" end;
+          def day: strptime("%Y-%m-%d") | mktime;
+          def wday: gmtime | .[6];
+          $q[0] as $q | $c[0] as $c | $corpus[0] as $corpus
+          | (if $q.system != "" then $q.system else ($c.system // "") end) as $system
+          | (first($corpus.road_map.releases[]? | select((.version | text) == $q.version)) // null) as $r
+          | (if $q.web_base != "" then $q.web_base | sub("/+$"; "") else ($own | web_root) end) as $web
+          | if $q.version == "" or $q.end == "" then {refused: "plan push needs version and end"}
+            elif ($system | owner_name | not) then
+              {refused: "plan push needs the system repository as owner/name, not \($system | @json): name it as system, or run in a checkout whose origin names it"}
+            elif $r == null then {refused: "docs/road-map.yaml names no release \($q.version); write it with plan write first"}
+            elif ($r.release.publication.milestone | text) == "" or ($r.release.publication.tag | text) == "" then
+              {refused: "release \($q.version) has no milestone or tag in release.publication"}
+            elif $web == "" then
+              {refused: "no web base for citations: set web_base to the web root repositories are cited under, or run from a checkout whose origin is an https or ssh URL"}
+            else
+              ($r.deliverables | list) as $items
+              | ($q.end | day) as $end
+              | ($end - (((($end | wday) + 6) % 7) + 14) * 86400) as $start
+              | ([$corpus.hierarchy[] | select(.kind == "initiative")] | map({key: (.data.id | text), value: .}) | from_entries) as $by
+              # One group per outcome the release serves, with the items it places
+              # and the environment its first criterion names, else dev.
+              | (reduce $items[] as $id ([];
+                  ($id | split("#")[0]) as $doc | ($id | split("#")[1:] | join("#")) as $item | ($item | split(".")[0]) as $gid
+                  | ($doc + "#" + $gid) as $key
+                  | (map(.key) | index([$key])) as $j
+                  | if $j != null then .[$j].items += [$item]
+                    else ($by[$doc]) as $d
+                      | ([$d.data.acceptance_criteria[]? | select(any((.traces | list)[]; startswith($gid + ".")))] | first // null) as $first
+                      | . + [{key: $key, title: (if $d == null then "" else ($d.data.requirements[$gid].title | text) end),
+                              doc_path: ($d.path // ""),
+                              environment: (($first.applicability | text | trim) as $e | if $e == "" then "dev" else $e end),
+                              items: [$item]}] end)) as $groups
+              | ($c.subsystems // []) as $subs
+              | [$subs[] | ((if (.scrum // "") != "" then [.scrum | project_path] else [] end) + [.components[] | .repository | project_path])[]
+                  | select(. != "")] as $repos
+              | def sub_for($repo):
+                  (first($subs[] | select(any(.components[]; (.repository | project_path) == $repo))) // null)
+                  // (first($subs[] | select((.scrum // "") != "" and (.scrum | project_path) == $repo and (.components | length) > 0)) // null);
+                [($repos | unique)[] | . as $repo | sub_for($repo) as $s
+                  | if $s != null and ($s.initiative // "") != "" then {skip: "\($repo): an initiative'"'"'s repository; it releases nothing (GH-2811)"}
+                    else {end: $repo} end] as $classified
+              | (if $q.group != "" then $q.group elif ($c.group // "") != "" then $c.group else ($system | split("/")[:-1] | join("/")) end) as $group
+              | ([$system, ($origin | project_path)] + $repos | map(select(. != "")) | unique) as $paths
+              # The repositories a group'"'"'s milestone is written into: GitHub has no
+              # group milestones, so the program'"'"'s repositories under it (GH-2903).
+              | def under($g):
+                  if ($g | split("/") | length) == 2 then [$g]
+                  else [$paths[] | select((split("/") | length) == 2 and startswith($g + "/"))]
+                    | if length > 0 then . else (($own | project_path) as $o | if $o != "" and ($o | startswith($g + "/")) then [$o] else [] end) end end;
+                ([$repos | uniq | .[] | split("/")[:-1] | join("/") | select(. != "" and . != $group and (startswith($group + "/") | not))] | uniq) as $others
+              | ([{group: $group, repos: under($group)}] + [$others[] | {group: ., repos: under(.)}]) as $targets
+              | ($targets | map(select((.repos | length) == 0)) | first // null) as $none
+              | if $none != null then
+                  {refused: "no repository of \($none.group) is known to this program: run from its system repository'"'"'s checkout, name one as \($none.group)/REPO, or route them in control/trackers.yaml"}
+                else
+                  {version: $q.version, items: $items, milestone: ($r.release.publication.milestone | text), tag: ($r.release.publication.tag | text),
+                   end: $q.end, start: ($start | strftime("%Y-%m-%d")), system: $system, group: $group, groups: $groups,
+                   repos: ($repos | uniq), ends: [$classified[] | .end // empty],
+                   skipped: ([$classified[] | .skip // empty]
+                     + (if ($repos | index([$system])) then [] else ["\($system): no subsystem SRD declares it as a component, so it has no sprint-end issue"] end)),
+                   milestone_spec: {title: ($r.release.publication.milestone | text), start: ($start | strftime("%Y-%m-%d")), due: $q.end,
+                     description: "Release \($q.version), \($start | strftime("%G-W%V")) to \($end | strftime("%G-W%V"))."},
+                   milestone_targets: $targets, web_base: $web, control: ($c.control // ""), ref: ($c.ref // ""),
+                   summary: "docs/sprint-ends/\($q.version).\(if ($corpus.form // "yaml") == "md" then "md" else "yaml" end)"}
+                end
+            end' > "$work/plan.json"
+        if jq -e 'has("refused")' "$work/plan.json" > /dev/null; then
+          refuse "$(jq -r '.refused' "$work/plan.json")"
+        fi
+        cat "$work/plan.json"
+      - push-plan
+    stdin_source: $from(corpus).$
+    argv:
+      - {field: request, positional: true, position: 1, source: $from(request).$}
+      - {field: control, positional: true, position: 2, source: $from(control).$}
+    visibility: internal
+    category: word
+    description: Read the push's plan from the road map's release, its initiatives, and the subsystem SRDs (srd031 R4.2, R4.7), refusing a release the road map does not hold or holds without a milestone or tag.
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.PushPlanInput>
+      emits:
+        - {signal: Planned, message: builtin.Message<sdlc-manager-plan-types.PushPlan>}
+        - {signal: PlanRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Planned, parse: json}
+      - {exit: 1, signal: PlanRefused}
+      - {default: CommandError}
+    output:
+      description: The release, its outcomes, the releasing repositories, the milestone and the repositories it is written into, and what is skipped.
+    side_effects:
+      - {kind: none, target: corpus, description: Reads the corpus and the control files; nothing is written.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: PlanRefused, condition: 'the request names no version or end, the system is no owner/name, the road map holds no such release or none with a milestone and tag, or no web base or repository of the group is known', message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, git, or jq cannot run', message_shape: 'push_plan: <error>', state_after_failure: nothing was written}
+
+  - name: push_milestones
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        cat > "$work/push.json"
+        jq -r '.milestone_targets[] | .group as $g | .repos[] | [$g, .] | @tsv' "$work/push.json" > "$work/targets"
+        : > "$work/found.ndjson"
+        while IFS="$(printf '\t')" read -r group repo; do
+          gh api --paginate "repos/$repo/milestones?state=all&per_page=100" \
+            --jq '.[] | {number, title, description: (.description // ""), due_on: (.due_on // "")} | tojson' > "$work/milestones" 2> "$work/err" \
+            || refuse "the milestones of $repo could not be read: $(cat "$work/err")"
+          jq -c -s --arg group "$group" --arg repo "$repo" '{group: $group, repo: $repo, milestones: .}' "$work/milestones" >> "$work/found.ndjson"
+        done < "$work/targets"
+        # The milestone is created in each repository that lacks it and
+        # updated where its dates or description differ (GitHub's
+        # EnsureMilestone): its start date a line of its description, its due
+        # date at noon, which GitHub's create and update calls both read as
+        # that day (GH-2908).
+        jq -n -c --slurpfile p "$work/push.json" --slurpfile found "$work/found.ndjson" '
+          def trim: gsub("^\\s+|\\s+$"; "");
+          $p[0] as $p | $p.milestone_spec as $m
+          | ($m.description + "\n\nStart: " + $m.start + "\n") as $description
+          | ($m.due + "T12:00:00Z") as $due_on
+          | [$found[] | . as $f | ($f.repo | split("/")) as $or
+              | (first($f.milestones[] | select(.title == $m.title)) // null) as $have
+              | if $have == null then
+                  {group: $f.group, action: "created",
+                   op: {op: "milestone_create", owner: $or[0], repo: $or[1], milestone_title: $m.title, milestone_description: $description, due_on: $due_on}}
+                else
+                  ($have.description | gsub("(?m)^Start: [0-9]{4}-[0-9]{2}-[0-9]{2}\n?"; "") | trim) as $d
+                  | (($have.description | capture("(?m)^Start: (?<s>[0-9]{4}-[0-9]{2}-[0-9]{2})") | .s) // "") as $s
+                  | if $d == $m.description and $s == $m.start and ($have.due_on | .[0:10]) == $m.due then {group: $f.group, action: "unchanged"}
+                    else {group: $f.group, action: "updated",
+                          op: {op: "milestone_update", owner: $or[0], repo: $or[1], milestone: ($have.number | tostring),
+                               milestone_title: $m.title, milestone_description: $description, due_on: $due_on}} end
+                end] as $each
+          | [$each[] | select(.group == $p.group)] as $program
+          | {status: (if any($program[]; .action == "created") then "created" elif any($program[]; .action == "updated") then "updated" else "unchanged" end),
+             groups: [$p.milestone_targets[].group],
+             ops: [$each[] | .op // empty]}'
+      - push-milestones
+    stdin_source: $from(push).$
+    visibility: internal
+    category: word
+    description: The milestone word's facts (srd031 R4.2, R4.7; GH-206), read from GitHub with gh — the release's milestone in each repository of the program group and of each releasing repository's group outside it — and the writes that date it, created or updated.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: MilestonesRead, message: builtin.Message<sdlc-manager-plan-types.PushWrites>}
+        - {signal: MilestonesRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: MilestonesRead, parse: json}
+      - {exit: 1, signal: MilestonesRefused}
+      - {default: CommandError}
+    output:
+      description: status, created, updated, or unchanged in the program group; groups; and ops, each a milestone write.
+    side_effects:
+      - {kind: external_api, target: github.milestones, state: read_only, description: Reads the milestones with gh.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: MilestonesRefused, condition: a repository's milestones cannot be read, message_shape: 'the milestones of <repo> could not be read: <gh error>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot run', message_shape: 'push_milestones: <error>', state_after_failure: nothing was written}
+
+  - name: push_sprint
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        cat > "$work/push.json"
+        system=$(jq -r '.system' "$work/push.json")
+        gh api --paginate "repos/$system/issues?state=open&labels=type::sprint&per_page=100" \
+          --jq '.[] | select(.pull_request | not) | {number, body: (.body // "")} | tojson' > "$work/issues" 2> "$work/err" \
+          || refuse "the sprint issues of $system could not be read: $(cat "$work/err")"
+        # The release's one sprint issue, found by its marker, with one
+        # checklist item per outcome; an item a person ticked stays ticked
+        # (srd001 R7.2, R7.4).
+        jq -n -c --slurpfile p "$work/push.json" --slurpfile issues "$work/issues" '
+          def trim: gsub("^\\s+|\\s+$"; "");
+          $p[0] as $p
+          | "<!-- sdlc-manager plan sprint release=\($p.version) -->" as $marker
+          | (first($issues[] | select(.body | contains($marker))) // null) as $have
+          | [($have.body // "") | split("\n")[] | (capture("^- \\[x\\] (?<k>\\S+?):") | .k) // empty] as $ticked
+          | ("The sprint for release \($p.version), ending \($p.end). The program lead ticks each objective at the period'"'"'s end; no script ticks or closes this issue (srd001 R7.4).\n\n## Exit checklist\n\n"
+             + ([$p.groups[] | .key as $k | "- [\(if ($ticked | index([$k])) then "x" else " " end)] \($k): \(.title)\n"] | join(""))
+             + "\n" + $marker + "\n") as $body
+          | ($body | sub("\n+$"; "") + "\n\nDue: " + $p.end + "\n") as $full
+          | ($p.system | split("/")) as $or
+          | if $have == null then
+              {actions: [{project: $p.system, action: "filed", op: 0}],
+               ops: [{op: "file", project: $p.system, title: "Sprint \($p.version)", text: $body,
+                      labels: ["plane::management", "type::sprint", "op::plan"], milestone: $p.milestone, due: $p.end,
+                      control: $p.control, ref: $p.ref, system: $p.system}]}
+            elif ($have.body | trim) == ($full | trim) then
+              {actions: [{project: $p.system, iid: $have.number, action: "unchanged", admitted: true}], ops: []}
+            else
+              {actions: [{project: $p.system, iid: $have.number, action: "updated", admitted: true}],
+               ops: [{op: "update", owner: $or[0], repo: $or[1], issue: ($have.number | tostring), issue_body: $full}]}
+            end'
+      - push-sprint
+    stdin_source: $from(push).$
+    visibility: internal
+    category: word
+    description: The sprint word's facts (srd031 R4.7; srd001 R7; GH-206), read from GitHub with gh — the release's one sprint issue, found by its marker — and the write that files or updates it with its exit checklist, keeping what a person ticked.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: SprintRead, message: builtin.Message<sdlc-manager-plan-types.PushWrites>}
+        - {signal: SprintRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: SprintRead, parse: json}
+      - {exit: 1, signal: SprintRefused}
+      - {default: CommandError}
+    output:
+      description: actions, the sprint issue filed, updated, or unchanged; and ops, the write.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: Reads the system repository's open sprint issues with gh.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: SprintRefused, condition: the system repository's issues cannot be read, message_shape: 'the sprint issues of <system> could not be read: <gh error>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot run', message_shape: 'push_sprint: <error>', state_after_failure: nothing was written}
+
+  - name: push_ends
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        printf '%s' "$1" > "$work/control.json"
+        cat > "$work/push.json"
+        : > "$work/found.ndjson"
+        jq -r '.ends[]' "$work/push.json" > "$work/repos"
+        while IFS= read -r repo; do
+          gh api --paginate "repos/$repo/issues?state=open&labels=type::recurring&per_page=100" \
+            --jq '.[] | select(.pull_request | not) | {number, body: (.body // "")} | tojson' > "$work/issues" 2> "$work/err" \
+            || refuse "the recurring issues of $repo could not be read: $(cat "$work/err")"
+          # The paths its default branch holds, for the form its summary takes;
+          # null when they cannot be read, and the system corpus's form stands.
+          paths=null
+          if branch=$(gh api "repos/$repo" --jq '.default_branch' 2> /dev/null) && [ -n "$branch" ] \
+            && gh api "repos/$repo/git/trees/$branch?recursive=1" --jq '[.tree[]? | select(.type == "blob") | .path]' > "$work/paths" 2> /dev/null; then
+            paths=$(jq -c 'if type == "array" then . else null end' "$work/paths" 2> /dev/null) || paths=null
+          fi
+          jq -c -s --arg repo "$repo" --argjson paths "$paths" '{repo: $repo, issues: ., paths: $paths}' "$work/issues" >> "$work/found.ndjson"
+        done < "$work/repos"
+        # One sprint-end issue per releasing repository, found by its marker,
+        # its labels a recurring data issue whose work is a release, with the
+        # repository's component (srd038 R1.1, GH-2824). It names the summary
+        # in the form that repository holds, as sprint-end writes it: the
+        # summary already there, else Markdown once any corpus document is,
+        # else YAML (GH-250).
+        jq -n -c --slurpfile p "$work/push.json" --slurpfile c "$work/control.json" --slurpfile found "$work/found.ndjson" '
+          def trim: gsub("^\\s+|\\s+$"; "");
+          def project_path:
+            sub("/$"; "") | sub("\\.git$"; "")
+            | if test("://") then (sub("^[^:]*://"; "") | if test("/") then sub("^[^/]*/"; "") else "" end)
+              elif test("^[^/:]+:.") then sub("^[^/:]+:"; "")
+              else . end
+            | gsub("^/+|/+$"; "");
+          def component_for($repo; $subs):
+            ([$subs[] | .components[] | select((.repository | project_path) == $repo) | .name] | first)
+            // ([$subs[] | select((.scrum // "") != "" and (.scrum | project_path) == $repo and (.components | length) > 0) | .components[0].name] | first)
+            // "";
+          $p[0] as $p | ($c[0].subsystems // []) as $subs
+          | "<!-- sdlc-manager plan sprint-end release=\($p.version) -->" as $marker
+          | "docs/sprint-ends/\($p.version)" as $stem
+          | def markdown_corpus: any(.[]; test("^docs/(VISION|ARCHITECTURE|SPECIFICATIONS|engineering/eng[0-9][^/]*|specs/software-requirements/srd[0-9][^/]*|specs/use-cases/[^/]*-uc[0-9][^/]*|specs/test-suites/test-[^/]*|specs/(themes/th|initiatives/in|objectives/obj|epics/ep|features/ft|stories/st)[0-9][^/]*|sprint-ends/[0-9][^/]*)\\.md$"));
+            def summary_in($paths):
+              if $paths == null then ($p.summary // "\($stem).yaml")
+              elif ($paths | index(["\($stem).md"])) then "\($stem).md"
+              elif ($paths | index(["\($stem).yaml"])) then "\($stem).yaml"
+              elif ($paths | markdown_corpus) then "\($stem).md"
+              else "\($stem).yaml" end;
+            def body($summary): ("The end of release \($p.version)'"'"'s period, due \($p.end) (srd038 R1).\n\n## Requirements\n\n"
+             + "1. Run the sprint-end skill in this repository'"'"'s checkout; its facts step gives the period'"'"'s aggregate, each objective issue'"'"'s ledger and reported status, and the recommended version.\n"
+             + "2. Model step (combine): draft the period'"'"'s summary from the period'"'"'s reports and that output.\n"
+             + "3. Ask the owner whether anything in the summary, the objectives, or the release should change, and apply what the owner names in the worktree.\n"
+             + "4. Commit the summary at \($summary) and merge it with the merge skill, listing in closes each objective the owner reports complete; the merge closes this issue.\n"
+             + "5. Ask the owner to confirm the release and its version. With no confirmation, or nothing to release, stop: the merge alone closes this issue.\n"
+             + "6. Once the summary merges, run the release skill on main with this issue as the release issue; it gates and tags.\n\n"
+             + "## Acceptance Criteria\n\n- The summary merges, and a confirmed release is tagged on main after a passing gate (test: integration_sprint_end; environment: dev)\n\n"
+             + "## Recurrence\n\nOnce per period. The plan-push skill, publishing the next release, files the next sprint-end issue.\n\n"
+             + "## Previous Runs\n\n- none\n\n" + $marker + "\n");
+            reduce $found[] as $f ({actions: [], ops: []};
+              ($f.repo | split("/")) as $or
+              | body(summary_in($f.paths)) as $body
+              | ($body | sub("\n+$"; "") + "\n\nDue: " + $p.end + "\n") as $full
+              | (first($f.issues[] | select(.body | contains($marker))) // null) as $have
+              | component_for($f.repo; $subs) as $component
+              | if $have == null then
+                  .actions += [{project: $f.repo, action: "filed", op: (.ops | length)}]
+                  | .ops += [{op: "file", project: $f.repo, title: "Recurring: sprint end \($p.version)", text: $body,
+                              labels: (["type::recurring", "plane::data", "kind::release"] + (if $component != "" then ["component::" + $component] else [] end) + ["op::plan"]),
+                              milestone: $p.milestone, due: $p.end, control: $p.control, ref: $p.ref, system: $p.system}]
+                elif ($have.body | trim) == ($full | trim) then
+                  .actions += [{project: $f.repo, iid: $have.number, action: "unchanged", admitted: true}]
+                else
+                  .actions += [{project: $f.repo, iid: $have.number, action: "updated", admitted: true}]
+                  | .ops += [{op: "update", owner: $or[0], repo: $or[1], issue: ($have.number | tostring), issue_body: $full}]
+                end)'
+      - push-ends
+    stdin_source: $from(push).$
+    argv:
+      - {field: control, positional: true, position: 1, source: $from(control).$}
+    visibility: internal
+    category: word
+    description: The sprint-ends word's facts (srd031 R4.7; srd038 R1.1; GH-206, GH-2824), read from GitHub with gh — each releasing repository's sprint-end issue for the release, found by its marker, and the paths its default branch holds, for the form its summary takes (GH-250) — and the writes that file or update each.
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.EndsInput>
+      emits:
+        - {signal: EndsRead, message: builtin.Message<sdlc-manager-plan-types.PushWrites>}
+        - {signal: EndsRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: EndsRead, parse: json}
+      - {exit: 1, signal: EndsRefused}
+      - {default: CommandError}
+    output:
+      description: actions, each sprint-end issue filed, updated, or unchanged; and ops, the writes.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: Reads each releasing repository's open recurring issues with gh.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: EndsRefused, condition: a releasing repository's issues cannot be read, message_shape: 'the recurring issues of <repo> could not be read: <gh error>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot run', message_shape: 'push_ends: <error>', state_after_failure: nothing was written}
+
+  - name: push_events
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        work=$(mktemp -d)
+        trap 'status=$?; if [ "$status" -ne 0 ] && [ -s "$work/log" ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        trap 'exit 2' HUP INT TERM
+        exec 2> "$work/log"
+        refuse() { echo "$*"; : > "$work/log"; exit 1; }
+        cat > "$work/push.json"
+        : > "$work/goals.ndjson"
+        jq -r '.repos[]' "$work/push.json" > "$work/repos"
+        while IFS= read -r repo; do
+          gh api --paginate "repos/$repo/issues?state=open&labels=plane::management&per_page=100" \
+            --jq '.[] | select(.pull_request | not) | select((.body // "") | contains("<!-- sdlc-manager goals ")) | {number, body: (.body // "")} | tojson' > "$work/issues" 2> "$work/err" \
+            || refuse "the management issues of $repo could not be read: $(cat "$work/err")"
+          while IFS= read -r issue; do
+            n=$(printf '%s' "$issue" | jq -r '.number')
+            gh api --paginate "repos/$repo/issues/$n/comments?per_page=100" --jq '.[] | .body // "" | tojson' > "$work/comments" 2> "$work/err" \
+              || refuse "the comments of $repo#$n could not be read: $(cat "$work/err")"
+            printf '%s' "$issue" | jq -c --arg repo "$repo" --slurpfile comments "$work/comments" '. + {repo: $repo, comments: $comments}' >> "$work/goals.ndjson"
+          done < "$work/issues"
+        done < "$work/repos"
+        # A planned event on each open Sprint Goal of another release that
+        # serves an outcome of this one, naming the items it promised, each
+        # by the goal's own pin or the plan's tag, posted unless an equal one
+        # is already there (srd031 R4.3, srd006 R7.2, R8; GH-92, GH-101).
+        jq -n -c --slurpfile p "$work/push.json" --slurpfile goals "$work/goals.ndjson" '
+          def trim: gsub("^\\s+|\\s+$"; "");
+          def rest($m): split($m) | .[1:] | join($m);
+          def fields: split("-->")[0] | [splits("\\s+") | select(contains("=")) | {key: split("=")[0], value: (split("=")[1:] | join("="))}] | from_entries;
+          def goal_ref:
+            if contains("<!-- sdlc-manager goals sprint-goal ") then
+              (rest("<!-- sdlc-manager goals sprint-goal ") | fields) as $f
+              | {release: ($f.release // ""), serves: (($f.serves // "") | if . == "" then [] else split(",") end)}
+            elif contains("<!-- sdlc-manager goals objective=") then
+              rest("<!-- sdlc-manager goals objective=") as $rest
+              | {release: (($rest | split(" ")[1:] | join(" ") | fields).release // ""), serves: [$rest | split(" ")[0]]}
+            else null end;
+          def cites: [split("\n")[] | trim | select(startswith("Cites:")) | ltrimstr("Cites:") | split("|")[0] | trim | select(contains("#"))
+            | {key: ((split("#")[0] | sub("/+$"; "") | split("/") | last | sub("\\.md$"; "") | sub("\\.yaml$"; "")) + "#" + (split("#")[1:] | join("#"))), value: .}];
+          def event: [match("<!--\\s*sdlc-manager program (event=\\S+(?:\\s+[a-z_]+=\\S+)*)\\s*-->"; "g")]
+            | if length != 1 then null
+              else .[0].captures[0].string | [splits("\\s+")]
+                | {name: (.[0] | split("=")[1:] | join("=")), keys: [.[1:][] | {k: split("=")[0], v: (split("=")[1:] | join("="))}]} end;
+          def values($k): [.keys[] | select(.k == $k) | .v] | sort;
+          def same($e; $required): . as $a | $a.name == $e.name and all($required[]; . as $k | ($a | values($k)) == ($e | values($k)));
+          $p[0] as $p
+          | reduce ($goals[] | . as $g | ($g.body | goal_ref) as $m | select($m != null and $m.release != $p.version) | {g: $g, m: $m}) as $x ({planned: [], ops: []};
+              ($x.g.body | cites) as $cited
+              | ($cited | map(.key)) as $promised
+              | ($cited | from_entries) as $pinned
+              | (reduce $x.m.serves[] as $key ({urls: [], environment: ""};
+                  (first($p.groups[] | select(.key == $key)) // null) as $grp
+                  | if $grp == null then .
+                    else ($key | split("#")[0]) as $doc
+                      | .urls += [$grp.items[] | . as $it | select(($promised | length) == 0 or ($promised | index([$doc + "#" + $it])))
+                          | ($pinned[$doc + "#" + $it] // ($p.web_base + "/" + $p.system + "/blob/" + $p.tag + "/" + $grp.doc_path + "#" + $it))]
+                      | if .environment == "" then .environment = $grp.environment else . end end)) as $s
+              | if ($s.urls | length) == 0 then .
+                else {name: "planned", keys: ([{k: "release", v: $p.version}] + [$s.urls[] | {k: "requirement", v: .}] + [{k: "environment", v: $s.environment}])} as $e
+                  | ("<!-- sdlc-manager program " + ((["event=" + $e.name] + [$e.keys[] | .k + "=" + .v]) | join(" ")) + " -->") as $marker
+                  | (any($x.g.comments[]; event as $got | $got != null and ($got | same($e; ["release", "requirement", "environment"])))) as $posted
+                  | ($x.g.repo | split("/")) as $or
+                  | .planned += [{issue: "\($x.g.repo)#\($x.g.number)", posted: ($posted | not)}]
+                  | if $posted then .
+                    else .ops += [{op: "comment", owner: $or[0], repo: $or[1], issue: ($x.g.number | tostring),
+                                   comment_body: ("Planned for release \($p.version); evidence counts in \($s.environment) for \($s.urls | length) requirement(s).\n\n" + $marker)}] end
+                end)'
+      - push-events
+    stdin_source: $from(push).$
+    visibility: internal
+    category: word
+    description: The events word's facts (srd031 R4.3, R4.7; srd006 R8; GH-206), read from GitHub with gh — each releasing repository's open Sprint Goals of another release and their comments — and a planned event for each that serves an outcome of this release, unless an equal one is already posted.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: EventsRead, message: builtin.Message<sdlc-manager-plan-types.PushWrites>}
+        - {signal: EventsRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: EventsRead, parse: json}
+      - {exit: 1, signal: EventsRefused}
+      - {default: CommandError}
+    output:
+      description: planned, each Sprint Goal as project#number and whether its event is to be posted; and ops, the comments.
+    side_effects:
+      - {kind: external_api, target: github.issues, state: read_only, description: Reads each releasing repository's open management issues and their comments with gh.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: EventsRefused, condition: a repository's issues or an issue's comments cannot be read, message_shape: 'the <what> of <repo> could not be read: <gh error>', state_after_failure: nothing was written}
+      - {signal: CommandError, condition: 'sh, gh, or jq cannot run', message_shape: 'push_events: <error>', state_after_failure: nothing was written}
+
+  - name: plan_file
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: File one issue the push names with the issue-file profile, which lints it and labels it needs-triage with its reasons when admission refuses it (srd013 R3.1).
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.PushOp>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Object>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: issue-file's report for the issue.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the issue-file machine, which files and lints the issue.'}
+    reversibility: {classification: irreversible, requires_confirmation: true}
+    undo: {strategy: noop, description: A person closes the issue on GitHub.}
+    errors:
+      - {signal: ToolFailed, condition: the issue-file machine refuses or fails the issue, message_shape: '<tool> failed: <status/output>', state_after_failure: the writes before it are made}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the writes before it are made}
+    config:
+      profile: ../agents/issue-file/profile.yaml
+      seed:
+        parameters:
+          project: $from(op).project
+          title: $from(op).title
+          body: $from(op).text
+          labels: $from(op).labels
+          milestone: $from(op).milestone
+          due: $from(op).due
+          control: $from(op).control
+          ref: $from(op).ref
+          system: $from(op).system
+
+  - name: push_report
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - |-
+        # The push's report, as the Go word's --json printed it: each issue
+        # filed numbered and linted as issue-file reported it.
+        def filed($join):
+          . as $a
+          | if $a.op == null then $a
+            else (($join.items // [])[$a.op].result.output // "{}" | fromjson? // {}) as $r
+              | {project: $a.project} + (if ($r.iid // 0) != 0 then {iid: $r.iid} else {} end)
+                + {action: "filed", admitted: ($r.lint.admitted // false)}
+                + (if (($r.lint.reasons // []) | length) > 0 then {reasons: $r.lint.reasons} else {} end) end;
+        $ARGS.positional as [$p, $ms, $sp, $en, $ev, $sj, $ej]
+        | {release: {version: $p.version, items: $p.items, milestone: $p.milestone, tag: $p.tag},
+           milestone: $ms.status}
+          + (if ($ms.groups | length) > 0 then {milestone_groups: $ms.groups} else {} end)
+          + {sprint_issue: ($sp.actions[0] | filed($sj)),
+             sprint_end_issues: [$en.actions[] | filed($ej)],
+             planned_events: $ev.planned}
+          + (if ($p.skipped | length) > 0 then {skipped: $p.skipped} else {} end)
+      - --jsonargs
+    argv:
+      - {field: push, positional: true, position: 1, source: $from(push).$}
+      - {field: milestones, positional: true, position: 2, source: $from(milestones).$}
+      - {field: sprint, positional: true, position: 3, source: $from(sprint).$}
+      - {field: ends, positional: true, position: 4, source: $from(ends).$}
+      - {field: events, positional: true, position: 5, source: $from(events).$}
+      - {field: sprinted, positional: true, position: 6, source: $from(sprinted).$}
+      - {field: ended, positional: true, position: 7, source: $from(ended).$}
+    visibility: internal
+    category: word
+    description: Report the push as the Go word did — the release, the milestone, the sprint issue, the sprint-end issues, the planned events, and what was skipped.
+    signature:
+      input: builtin.Message<sdlc-manager-plan-types.PushReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<builtin.Object>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: release, milestone, milestone_groups, sprint_issue, sprint_end_issues, planned_events, and skipped.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the push's steps.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'push_report: <error>', state_after_failure: nothing was written}

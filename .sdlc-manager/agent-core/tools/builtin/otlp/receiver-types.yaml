@@ -1,0 +1,108 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of receiver.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-otlp-receiver-types
+types:
+  - name: AwaitMetricsOutput
+    schema:
+      properties:
+        batch:
+          type: object
+        batch_id:
+          type: string
+        data_point_count:
+          type: integer
+        metric_names:
+          type: array
+        received_at:
+          type: string
+        resource_attributes:
+          type: object
+        service_names:
+          type: array
+      required:
+        - batch
+        - batch_id
+        - data_point_count
+        - service_names
+        - metric_names
+        - resource_attributes
+      type: object
+  - name: AwaitSpansOutput
+    schema:
+      properties:
+        batch:
+          type: object
+        batch_id:
+          type: string
+        received_at:
+          type: string
+        resource_attributes:
+          type: object
+        service_names:
+          type: array
+        span_count:
+          type: integer
+        trace_ids:
+          type: array
+      required:
+        - batch
+        - batch_id
+        - span_count
+        - service_names
+        - trace_ids
+        - resource_attributes
+      type: object
+  - name: OtlpReceiverLaunchOutput
+    schema:
+      properties:
+        address:
+          type: string
+        overflow_policy:
+          type: string
+        queue_capacity:
+          type: integer
+        receiver:
+          type: string
+      required:
+        - receiver
+        - address
+        - queue_capacity
+        - overflow_policy
+      type: object
+  - name: OtlpReceiverStopOutput
+    schema:
+      properties:
+        address:
+          type: string
+        drain_policy:
+          type: string
+        dropped_batches:
+          type: integer
+        dropped_data_points:
+          type: integer
+        dropped_metric_batches:
+          type: integer
+        dropped_metrics_on_stop:
+          type: integer
+        dropped_on_stop:
+          type: integer
+        dropped_spans:
+          type: integer
+        queued_batches:
+          type: integer
+        queued_metrics:
+          type: integer
+        receiver:
+          type: string
+        status:
+          type: string
+      required:
+        - receiver
+        - address
+        - status
+        - queued_batches
+        - drain_policy
+      type: object

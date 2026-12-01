@@ -1,0 +1,102 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# The road map as YAML (st006): the fields docs/constitutions/design.md lists
+# for it, in its order, and a release's fields in design.md's
+# release_fields: a program release's deliverables and publication
+# (program_release_fields), and the SRDs, semantic models, config formats,
+# use cases, and test suites it assigns, with its proof (GH-38). A
+# document's keys follow the order of properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Road map
+description: The releases, the SRDs and use cases each assigns, and their status; in a system repository, the initiative items each proves and its tag and milestone.
+type: object
+required: [id, title, releases]
+properties:
+  id: {$ref: common.schema.yaml#/$defs/name}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  authors: {$ref: common.schema.yaml#/$defs/authors}
+  reviewer: {$ref: common.schema.yaml#/$defs/name}
+  overview: {$ref: common.schema.yaml#/$defs/text}
+  releases:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      required: [version, name, status]
+      properties:
+        version: {$ref: common.schema.yaml#/$defs/name}
+        name: {$ref: common.schema.yaml#/$defs/name}
+        description: {$ref: common.schema.yaml#/$defs/text}
+        status: {$ref: '#/$defs/release_status'}
+        deliverables:
+          description: The initiative items the release proves, inNNN-short-name#Rn.m, listed before release.
+          type: array
+          items:
+            type: string
+            pattern: '^(in|obj)[0-9]{3}-[a-z0-9-]+#R[0-9]+\.[0-9]+$'
+        srds:
+          description: The SRDs the release assigns, by id.
+          type: array
+          items: {$ref: common.schema.yaml#/$defs/reference}
+        semantic_models:
+          description: The semantic models the release assigns, by id.
+          type: array
+          items: {$ref: common.schema.yaml#/$defs/reference}
+        config_formats:
+          description: The config formats the release assigns, by id.
+          type: array
+          items: {$ref: common.schema.yaml#/$defs/reference}
+        use_cases:
+          description: The use cases the release assigns, each by id, or a record of its id, summary, status, and priority.
+          type: array
+          items:
+            oneOf:
+            - $ref: common.schema.yaml#/$defs/reference
+            - type: object
+              required: [id]
+              properties:
+                id: {$ref: common.schema.yaml#/$defs/reference}
+                summary: {$ref: common.schema.yaml#/$defs/text}
+                status: {$ref: common.schema.yaml#/$defs/name}
+                priority:
+                  description: P1 must ship for the release, P2 should, P3 could (design.md use_case).
+                  enum: [P1, P2, P3]
+              additionalProperties: false
+        release:
+          type: object
+          required: [publication]
+          properties:
+            publication:
+              description: The release tag Cites lines pin, and its milestone.
+              type: object
+              required: [tag, milestone]
+              properties:
+                tag: {$ref: common.schema.yaml#/$defs/name}
+                milestone: {$ref: common.schema.yaml#/$defs/name}
+              additionalProperties: false
+          additionalProperties: false
+        test_suites:
+          description: The test suites that prove the release, each by id, or a record of its id, summary, and status.
+          type: array
+          items:
+            oneOf:
+            - $ref: common.schema.yaml#/$defs/reference
+            - type: object
+              required: [id]
+              properties:
+                id: {$ref: common.schema.yaml#/$defs/reference}
+                summary: {$ref: common.schema.yaml#/$defs/text}
+                status: {$ref: common.schema.yaml#/$defs/name}
+              additionalProperties: false
+        proof:
+          description: The commands that prove the release, its gate and its test suites' targets.
+          type: array
+          minItems: 1
+          items: {$ref: common.schema.yaml#/$defs/name}
+      additionalProperties: false
+additionalProperties: false
+$defs:
+  release_status:
+    description: specified (planned), implemented (built and proven by its test suite), or released (tagged and handed off) (srd045 R8.2).
+    enum: [specified, implemented, released]

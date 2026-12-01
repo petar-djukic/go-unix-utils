@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Git exec declarations.
+kind: tool-declaration
+schema_version: 1
+unit: exec-git-all
+imports:
+  - ../git-init.yaml
+  - ../stage-all.yaml
+  - ../workspace-status.yaml
+  - ../commit.yaml
+  - ../rev-parse.yaml
+  - ../diff-stat.yaml
+  - ../log-oneline.yaml
+  - ../current-branch.yaml
+  - ../tree-status.yaml
+  - ../fetch-remote.yaml
+  - ../remote-head-matches.yaml
+  - ../remote-tags.yaml
+  - ../previous-tag.yaml
+  - ../log-range.yaml
+  - ../next-release-tag.yaml
+  - ../create-tag.yaml
+  - ../delete-tag.yaml
+  - ../push-tag.yaml
+  - ../clone.yaml
+  - ../create-branch.yaml
+  - ../push-branch.yaml
+  - ../merge.yaml
+
+tools: []

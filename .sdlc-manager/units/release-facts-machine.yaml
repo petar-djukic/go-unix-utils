@@ -1,0 +1,70 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# What every release word reads first, as a machine template (st013;
+# srd064): the request, the release's artifact and version, the control
+# checkout, and its policy's releases and the artifact's gate. A host enters
+# Request with the action read_request and the label request, and maps its
+# final states; Read is reached on the transition that runs next_action, the
+# first word of what follows. It publishes the labels request, release,
+# control, and policy. Its tools are request.yaml's, release.yaml's, and
+# control.yaml's.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-release-facts-machine
+purpose: |-
+  The release facts: the request names the release issue and the artifact,
+  and the policy in the program's control checkout names how its tags are
+  written and classified and which checks gate it.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Read; empty runs none.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Request
+states:
+- {name: Request, meaning: read_request reads the release issue's repository and number.}
+- {name: Release, meaning: release_request reads the artifact and the version.}
+- {name: Control, meaning: read_control finds the program's control checkout.}
+- {name: Policy, meaning: release_policy reads its releases and the artifact's gate.}
+- name: Read
+  run_status: succeeded
+  meaning: Final. The release's facts are read; the host maps it to what follows.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. The request names no repository, issue, or artifact, or a
+    version that is not major.minor.patch; or the control checkout or its
+    policy is not one the release can read; the signal that ended it names
+    why, and nothing was written.
+- {name: Failed, run_status: failed, meaning: Final. A tool could not run.}
+terminal_states:
+- Read
+- Refused
+- Failed
+signals:
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: 'The request names no repository, or no issue number.'}
+- {name: ReleaseRead, trigger: The request names the artifact.}
+- {name: ReleaseRefused, trigger: 'The request names no artifact, or a version that is not major.minor.patch.'}
+- {name: ControlRead, trigger: 'The control checkout is found, or none is and the defaults apply.'}
+- {name: ControlRefused, trigger: 'The control checkout is no directory, is ambiguous, or holds Markdown control files.'}
+- {name: PolicyRead, trigger: The policy is read.}
+- {name: PolicyRefused, trigger: 'control/policy.yaml does not parse, or holds a value its schema does not admit.'}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Request, signal: RequestRead, next: Release, action: release_request, label: release}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Release, signal: ReleaseRead, next: Control, action: read_control, label: control}
+- {state: Release, signal: ReleaseRefused, next: Refused}
+- {state: Release, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Policy, action: release_policy, label: policy}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Policy, signal: PolicyRead, next: Read, action: $param(next_action), label: $param(next_label)}
+- {state: Policy, signal: PolicyRefused, next: Refused}
+- {state: Policy, signal: CommandError, next: Failed}

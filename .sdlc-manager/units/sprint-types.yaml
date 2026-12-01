@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of sprint.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-sprint-types
+types:
+  - name: FactsInput
+    schema:
+      type: object
+      required: [project]
+      properties:
+        project:
+          description: The repository the issue is filed in, owner/name.
+          type: string
+        system:
+          description: The system repository, owner/name, whose closed release issues end sprints too.
+          type: string
+  - name: SprintFacts
+    schema:
+      description: What GitHub says that choosing a sprint reads.
+      type: object
+      required: [caller, today, milestones, released]
+      properties:
+        caller:
+          description: The login the token belongs to, who files the issue.
+          type: string
+        today:
+          description: Today's date, YYYY-MM-DD, on this machine's clock.
+          type: string
+        milestones:
+          description: The repository's milestones, open and closed, as {number, title, state, description, due_on}.
+          type: array
+          items: {type: object}
+        released:
+          description: The milestones of the closed kind::release issues in the repository and the system repository, the sprints that ended.
+          type: array
+          items: {type: string}

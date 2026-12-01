@@ -1,0 +1,123 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: status-issues
+purpose: |-
+  Leave the coming week's status and rollup issues (srd018 R7, R9; GH-2725):
+  one status issue per person on the roster in the repository they report
+  in, one team rollup issue per subsystem in its scrum repository for its
+  owner, and the program rollup issue in the system repository, each due
+  after the last; an existing one is kept, the latest earlier one
+  recurred, and none filed twice. Use when the technical program manager
+  opens the week, or a schedule does.
+
+  This machine has no model state and no sdlc-manager binary (st016,
+  sdlc-manager#44): the roster from the system checkout's
+  control/reports.yaml, the teams from its subsystem SRDs, and one
+  declaration over sh, gh, and jq that files and recurs the issues. The
+  request names the system checkout (control) and its ref, and the day the
+  run is as of (date; today when empty).
+configuration:
+  machine: plugin/agents/status-issues/machine.yaml
+  tools: plugin/agents/status-issues/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+lifecycle: |-
+  1. Idle → Fields (Seed): reports_fields
+  2. Fields → Request (FieldsRead): reports_request
+  3. Request → Control (RequestRead): read_control
+  4. Control → Program (ControlRead): reports_program
+  5. Program → Issues (ProgramRead): reports_status_issues
+  6. Issues → Done (StatusIssuesLeft)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 13
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Fields, meaning: 'reports_fields reads the parameters this profile takes.'}
+- {name: Request, meaning: 'reports_request reads the run''s request.'}
+- {name: Control, meaning: 'read_control reads the system checkout''s control files and subsystem SRDs.'}
+- {name: Program, meaning: 'reports_program reads the roster and the teams.'}
+- {name: Issues, meaning: 'reports_status_issues leaves the week''s issues.'}
+- {name: LintTargets, meaning: 'status_lint_targets names each issue the run filed, to lint (GH-39).'}
+- {name: Lint, meaning: 'lint_filed runs issue-lint as a child on each issue the run filed, as issue-file does (GH-39).'}
+- {name: LintReport, meaning: 'lint_report adds admission''s verdict on each filed issue to the report.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The week's issues are left; each one's result is the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. No roster, no system checkout, or the caller is unknown; nothing was filed.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. GitHub or the run failed outside the word's refusals; the issues left before it stay.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: TargetsRead, trigger: The issues the run filed are named.}
+- {name: ToolDone, trigger: issue-lint linted the issue.}
+- {name: LintsDone, trigger: Every filed issue is linted.}
+- {name: LintsFailed, trigger: 'A lint did not finish; the others ran.'}
+- {name: Reported, trigger: The report is composed.}
+- {name: Seed, trigger: 'Loop initialization.'}
+- {name: FieldsRead, trigger: 'The parameters are read.'}
+- {name: RequestRead, trigger: 'The request is read.'}
+- {name: RequestRefused, trigger: 'A week or day in the request does not read.'}
+- {name: CommandError, trigger: 'Infrastructure-level error (not a tool failure).'}
+- {name: ControlRead, trigger: 'The control files are read.'}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or Markdown.'}
+- {name: ProgramRead, trigger: 'The roster and teams are read.'}
+- {name: ProgramRefused, trigger: 'No system checkout, or its roster is Markdown or unreadable.'}
+- {name: StatusIssuesLeft, trigger: 'The week''s issues are left.'}
+- {name: StatusIssuesRefused, trigger: 'No roster, or the caller is unknown.'}
+- {name: ToolFailed, trigger: 'GitHub refused a read or a write.'}
+transitions:
+- {state: Idle, signal: Seed, next: Fields, action: reports_fields, label: fields}
+- {state: Fields, signal: FieldsRead, next: Request, action: reports_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Control, signal: ControlRead, next: Program, action: reports_program, label: program}
+- {state: Program, signal: ProgramRead, next: Issues, action: reports_status_issues, label: filing, summary: true}
+- {state: Fields, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Program, signal: ProgramRefused, next: Refused}
+- {state: Program, signal: CommandError, next: Failed}
+- {state: Issues, signal: StatusIssuesLeft, next: LintTargets, action: status_lint_targets, label: lint_targets}
+- {state: Issues, signal: StatusIssuesRefused, next: Refused}
+- {state: Issues, signal: ToolFailed, next: Failed}
+- {state: Issues, signal: CommandError, next: Failed}
+- {state: Idle, signal: CommandError, next: Failed}
+- state: LintTargets
+  signal: TargetsRead
+  next: Lint
+  action: lint_filed
+  for_each:
+    items: $from(lint_targets).filed
+    as: filed
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone]
+    fail_on: [ToolFailed]
+    abort_on: [CommandError]
+    join:
+      next: Lint
+      label: linted
+      signals: {all_success: LintsDone, partial: LintsFailed, failed: LintsFailed, empty: LintsDone}
+- {state: LintTargets, signal: CommandError, next: Failed}
+- {state: Lint, signal: LintsDone, next: LintReport, action: lint_report, summary: true}
+- {state: Lint, signal: LintsFailed, next: LintReport, action: lint_report, summary: true}
+- {state: Lint, signal: CommandError, next: Failed}
+- {state: LintReport, signal: Reported, next: Done}
+- {state: LintReport, signal: CommandError, next: Failed}

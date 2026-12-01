@@ -1,0 +1,46 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: builtin-counter
+imports:
+  - ../units/types-collections.yaml
+  - ../units/types-core.yaml
+tools:
+  - name: counter
+    type: builtin
+    init: counter
+    category: word
+    visibility: internal
+    description: Count each dispatch in command state, or resume from a declared start such as the depth an arriving item carries, and emit one of two declared signals against a declared limit, so a machine bounds a loop from its back edge or a loop between peers from the item (srd061).
+    signature:
+      input: builtin.Message<builtin-types-core.NoParameters>
+      emits:
+        - {signal: Under, message: builtin.Message<builtin-types-collections.Count>}
+        - {signal: Reached, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The count after this dispatch and the resolved limit as selectable fields.
+    errors:
+      - signal: CommandError
+        condition: the limit or start selector does not resolve against command state, or the resolved value does not coerce to a number
+        message_shape: '<tool>: limit|start <selector> did not resolve'
+        state_after_failure: the count is unchanged and no signal outcome is reported; the machine routes the fault apart from the reached branch
+    relationships:
+      before:
+        - the loop's next round, or the give-up terminal
+      after:
+        - the word whose rejection sends the machine back around the loop
+    config:
+      # limit is an operand-like field (srd061 R3): a positive integer literal,
+      # a fragment parameter substituted at load (srd052), or a $from(label).body.path
+      # selector resolved against command state at dispatch, so a run's seed can
+      # carry the bound. under and reached name the signals the machine branches on.
+      # The count is the word's own last output, looked up by command name, so
+      # a machine with two bounded loops declares two counter words. An optional
+      # start, operand-like as limit is, replaces that last output as the
+      # previous count (srd061 R1.7): a loop between peers declares
+      # start: $from(<arrival>).<depth field>, so the count travels with the item.
+      limit: 3
+      under: Under
+      reached: Reached

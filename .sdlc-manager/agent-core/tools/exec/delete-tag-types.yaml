@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of delete-tag.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-delete-tag-types
+types:
+  - name: DeleteTagInput
+    schema:
+      properties:
+        name:
+          description: The tag name.
+          type: string
+      required:
+        - name
+      type: object
+  - name: DeleteTagOutput
+    schema:
+      type: string

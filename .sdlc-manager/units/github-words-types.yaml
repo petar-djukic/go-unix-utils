@@ -1,0 +1,27 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of github-words.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-github-words-types
+types:
+  - name: GitHubResponse
+    schema:
+      description: The envelope the rest words publish around GitHub's answer.
+      type: object
+      properties:
+        operation:
+          description: The github operation that ran.
+          type: string
+        status:
+          description: GitHub's HTTP status.
+          type: integer
+        body:
+          description: GitHub's response; a list's JSON text is body.raw.
+          type: object
+        mapped:
+          description: The fields the operation's response mapping publishes.
+          type: object
+        carried:
+          description: The request fields the operation carries forward.
+          type: object

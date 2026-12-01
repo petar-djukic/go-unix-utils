@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Embed the query text at the bound provider and normalize the embedding to one flat vector (srd058 R4, srd064 template). A host enters it with enter: {action: embed_query}
+# and maps Done to the state that uses the result and Failed to its failed state. The words it
+# runs come from the matching provider words fragment the host expands beside it.
+kind: machine
+schema_version: 1
+unit: builtin-embed-query
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the importer runs on leaving to next; empty runs none.
+initial_state: EmbeddingQuery
+states:
+  - {name: EmbeddingQuery, meaning: The query text is being embedded at the bound provider.}
+  - {name: NormalizingQueryEmbedding, meaning: The provider's embedding is being normalized to one flat vector.}
+  - {name: Done, meaning: 'The result is ready; the host maps it to the state that uses it.'}
+  - {name: Failed, meaning: 'A provider or word failure.', run_status: failed}
+terminal_states: [Done, Failed]
+transitions:
+  - {state: EmbeddingQuery, signal: QueryEmbedded, next: NormalizingQueryEmbedding, action: normalize_query_embedding}
+  - {state: EmbeddingQuery, signal: ProviderUnauthorized, next: Failed}
+  - {state: EmbeddingQuery, signal: ProviderThrottled, next: Failed}
+  - {state: EmbeddingQuery, signal: ProviderUnavailable, next: Failed}
+  - {state: EmbeddingQuery, signal: ProviderRefused, next: Failed}
+  - {state: EmbeddingQuery, signal: CommandError, next: Failed}
+  - {state: NormalizingQueryEmbedding, signal: QueryEmbeddingNormalized, next: Done, action: $param(next_action)}
+  - {state: NormalizingQueryEmbedding, signal: CommandError, next: Failed}

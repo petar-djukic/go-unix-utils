@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the check machine: no model anywhere (GH-35; st017).
+kind: tool-selection
+schema_version: 1
+tools:
+  - backlog_check
+  # The specification critic, the corpus-audit profile as a child (st013).
+  - corpus_audit
+  - install_vendored_check
+  - doctor_request_check
+  # The doctor's plan (doctor-machine.yaml), dry.
+  - doctor_facts
+  - doctor_found
+  - doctor_site_level
+  - doctor_site
+  - scaffold_request_doctor
+  - install_skills_render
+  - install_skills_plan
+  - scaffold_plan
+  - doctor_skills_file
+  - doctor_skills_file_tracked
+  - doctor_plan
+  - doctor_clean
+  - doctor_apply

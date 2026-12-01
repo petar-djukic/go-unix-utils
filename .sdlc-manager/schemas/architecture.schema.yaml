@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# ARCHITECTURE as YAML (st006): the fields tpm's docs/constitutions/design.md
+# lists for it, in its order. A document's keys follow the order of
+# properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Architecture
+description: The planes, components, interfaces, decisions, and repository layout of a system or subsystem.
+type: object
+required: [id, title, overview, interfaces, components, design_decisions, technology_choices, project_structure, implementation_status, related_documents]
+properties:
+  id: {$ref: common.schema.yaml#/$defs/name}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  authors: {$ref: common.schema.yaml#/$defs/authors}
+  reviewer: {$ref: common.schema.yaml#/$defs/name}
+  overview: {$ref: common.schema.yaml#/$defs/text}
+  interfaces:
+    type: array
+    items:
+      type: object
+      required: [name, summary]
+      properties:
+        name: {$ref: common.schema.yaml#/$defs/name}
+        summary: {$ref: common.schema.yaml#/$defs/text}
+      additionalProperties: false
+  components:
+    description: The components, each the id that hierarchy documents' architecture items and component SRDs name (GH-55, GH-2828).
+    type: array
+    items:
+      type: object
+      required: [name, responsibility]
+      properties:
+        name:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_-]*$'
+        responsibility: {$ref: common.schema.yaml#/$defs/text}
+        capabilities:
+          type: array
+          items: {$ref: common.schema.yaml#/$defs/name}
+        ownership:
+          type: array
+          items: {$ref: common.schema.yaml#/$defs/name}
+      additionalProperties: false
+  design_decisions:
+    type: array
+    items:
+      type: object
+      required: [id, title, decision]
+      properties:
+        id: {$ref: common.schema.yaml#/$defs/name}
+        title: {$ref: common.schema.yaml#/$defs/name}
+        decision: {$ref: common.schema.yaml#/$defs/text}
+        benefits:
+          type: array
+          items: {$ref: common.schema.yaml#/$defs/text}
+        alternatives_rejected:
+          type: array
+          items: {$ref: common.schema.yaml#/$defs/text}
+      additionalProperties: false
+  technology_choices:
+    type: array
+    items:
+      type: object
+      required: [component, technology, purpose]
+      properties:
+        component: {$ref: common.schema.yaml#/$defs/name}
+        technology: {$ref: common.schema.yaml#/$defs/name}
+        purpose: {$ref: common.schema.yaml#/$defs/name}
+      additionalProperties: false
+  project_structure: {$ref: common.schema.yaml#/$defs/text}
+  implementation_status: {$ref: common.schema.yaml#/$defs/text}
+  related_documents:
+    type: array
+    items: {$ref: common.schema.yaml#/$defs/reference}
+additionalProperties: false

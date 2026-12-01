@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# control/states as YAML (st007): a config document's id and title
+# (design.md config_document), then the settings config format states names,
+# in its order, as design.md D11 reads them from the Markdown.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Issue states
+description: The srd041 issue state machine as data, one row per transition, fired by its one actor, with its assignee effect.
+type: object
+required: [id, title, version, rows]
+properties:
+  id: {const: states}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  version: {$ref: common.schema.yaml#/$defs/config_version}
+  rows:
+    description: One row per transition; a cell the table leaves empty is absent.
+    type: array
+    minItems: 1
+    items:
+      type: object
+      required: [from, to, actor]
+      properties:
+        from:
+          description: The states the row leaves, comma-separated, or any-open for every state but closed.
+          type: string
+          pattern: '^(open|needs-triage|ready|taken|in-progress|closed|any-open)(, *(open|needs-triage|ready|taken|in-progress|closed|any-open))*$'
+        to:
+          description: The state the row enters, or +overlay or -overlay to set or clear an overlay label.
+          type: string
+          pattern: '^(open|needs-triage|ready|taken|in-progress|closed|[+-][a-z][a-z0-9:-]*)$'
+        actor: {enum: [person, pop, assign, merge, track-goals, handoff, lint]}
+        assignee:
+          description: The row's effect on the assignee; absent reads as none.
+          enum: [none, set, clear]
+        requires:
+          description: A label the issue must carry for the row to apply.
+          $ref: common.schema.yaml#/$defs/name
+        kind:
+          description: sprint-goal restricts the row to Sprint Goal issues.
+          enum: [sprint-goal]
+      additionalProperties: false
+additionalProperties: false

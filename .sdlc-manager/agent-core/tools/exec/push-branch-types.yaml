@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of push-branch.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-push-branch-types
+types:
+  - name: PushBranchInput
+    schema:
+      properties:
+        remote:
+          description: The remote name.
+          type: string
+        branch:
+          description: The branch name on the remote.
+          type: string
+      required:
+        - branch
+      type: object
+  - name: PushBranchOutput
+    schema:
+      type: string

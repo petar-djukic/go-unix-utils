@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The peer-read machine's GitHub client: the unit, its one comment the
+# approval's text.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-peer-read-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      comment_body: $from(approval).text
+rest: {}

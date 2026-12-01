@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of create-branch.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-create-branch-types
+types:
+  - name: CreateBranchInput
+    schema:
+      properties:
+        name:
+          description: The new branch name.
+          type: string
+        start_point:
+          description: The commit or branch to start from; HEAD when omitted.
+          type: string
+      required:
+        - name
+      type: object
+  - name: CreateBranchOutput
+    schema:
+      type: string

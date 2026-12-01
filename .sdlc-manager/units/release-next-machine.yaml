@@ -1,0 +1,83 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# release next as a machine template (st013 R1.1; srd015 R3.1; srd064): it
+# starts in Local, awaiting local_tags, which the word before it runs on
+# leaving, as the facts' next_action with the label local. It reads origin's
+# tags with agent-core's remote_tags, the artifact's latest version and
+# candidates, and the commits since the latest tag, and recommends the next
+# version or takes the one the request chose. Recommended is reached on the
+# transition that runs next_action; its candidate, labelled candidate, names
+# recommended_version and its tag, which the gate and the tag read. It reads
+# the labels release and policy the facts publish.
+#
+# agent-core's previous_tag and next_release_tag name the v0.YYYYMMDD.N tags
+# of the date scheme, the newest v0.* ancestor of HEAD and the next N today;
+# a release's tags are the artifact's tag_format, its own in the policy or
+# the program's, {artifact}/v{version} by default (GH-163), chosen by semantic
+# version among the checkout's and origin's tags of that form, so
+# release_latest reads them in their place.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-release-next-machine
+purpose: |-
+  release next: the artifact's latest version among the checkout's and
+  origin's tags, the next patch, minor, and major with their class, and
+  the one the commits since the latest tag call for, or the candidate the
+  request chose.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Recommended; empty runs none.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Local
+states:
+- {name: Local, meaning: local_tags reads the checkout's tags.}
+- {name: Remote, meaning: remote_tags reads origin's.}
+- {name: Latest, meaning: release_latest names the latest version and the candidates.}
+- {name: Commits, meaning: release_commits reads the commits since the latest tag.}
+- {name: Recommend, meaning: 'release_recommend recommends the version, or takes the chosen one.'}
+- name: Recommended
+  run_status: succeeded
+  meaning: Final. The candidate is named; the host maps it to what follows.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. Nothing is to be released: no commit since the latest tag changes
+    the artifact and the request chose nothing, or the chosen version is no
+    candidate; or the run is in no checkout, or the history since the tag is
+    not in it. The reason is the run's last output; nothing was written.
+- {name: Failed, run_status: failed, meaning: 'Final. A tool could not run, or origin could not be read.'}
+terminal_states:
+- Recommended
+- Refused
+- Failed
+signals:
+- {name: TagsRead, trigger: The checkout's tags are read.}
+- {name: ToolDone, trigger: origin's tags are read.}
+- {name: ToolFailed, trigger: 'git could not read the checkout, or origin.'}
+- {name: LatestRead, trigger: The latest version and the candidates are named.}
+- {name: CommitsRead, trigger: The commits since the latest tag are read.}
+- {name: CommitsUnread, trigger: The history since the latest tag is not in the checkout.}
+- {name: Recommended, trigger: The candidate is named.}
+- {name: NothingToRelease, trigger: 'Nothing is to be released, or the chosen version is no candidate.'}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Local, signal: TagsRead, next: Remote, action: remote_tags, label: remote}
+- {state: Local, signal: ToolFailed, next: Refused}
+- {state: Local, signal: CommandError, next: Failed}
+- {state: Remote, signal: ToolDone, next: Latest, action: release_latest, label: latest}
+- {state: Remote, signal: ToolFailed, next: Failed}
+- {state: Remote, signal: CommandError, next: Failed}
+- {state: Latest, signal: LatestRead, next: Commits, action: release_commits, label: commits}
+- {state: Latest, signal: CommandError, next: Failed}
+- {state: Commits, signal: CommitsRead, next: Recommend, action: release_recommend, label: candidate, report_output: $.recommended_version, summary: true}
+- {state: Commits, signal: CommitsUnread, next: Refused}
+- {state: Commits, signal: ToolFailed, next: Refused}
+- {state: Commits, signal: CommandError, next: Failed}
+- {state: Recommend, signal: Recommended, next: Recommended, action: $param(next_action), label: $param(next_label)}
+- {state: Recommend, signal: NothingToRelease, next: Refused}
+- {state: Recommend, signal: CommandError, next: Failed}

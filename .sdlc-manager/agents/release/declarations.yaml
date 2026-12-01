@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The release machine's words (st013): the release facts, release next,
+# release gate, and release tag, each from plugin/units.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-release-declarations
+imports:
+  - ../../units/request.yaml
+  - ../../units/control.yaml
+  - ../../units/release.yaml
+  - ../../units/release-gate.yaml
+  - ../../units/release-tag.yaml
+  - ../../units/github-words.yaml
+tools: []

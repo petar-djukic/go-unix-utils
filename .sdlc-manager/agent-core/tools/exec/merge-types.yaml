@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of merge.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: exec-merge-types
+types:
+  - name: MergeInput
+    schema:
+      properties:
+        branch:
+          description: The branch or commit to merge into the current branch.
+          type: string
+        mode:
+          description: ff-only or commit.
+          enum:
+            - ff-only
+            - commit
+          type: string
+      required:
+        - branch
+      type: object
+  - name: MergeOutput
+    schema:
+      type: string

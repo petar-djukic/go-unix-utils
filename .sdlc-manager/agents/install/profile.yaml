@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The install as a profile (st017 R1.3, R1.5): vendor the release's
+# declarations into .sdlc-manager and install its skills, a model-free
+# machine of two templates on the stock agent-kernel, with no sdlc-manager
+# binary. init, onboard, upgrade, and setup compose the same templates.
+kind: agent-profile
+schema_version: 1
+name: install
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml

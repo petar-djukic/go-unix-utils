@@ -1,0 +1,63 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The install's writes as a machine template (st017 R1.3, R1.5; srd064): it
+# starts in Vendor, awaiting install_vendor_apply, which the word before it
+# runs on leaving with the label vendored. It vendors the release into
+# .sdlc-manager, then installs the skills (label skills), as
+# install-plan-machine.yaml planned them, and reaches Installed on the
+# transition that runs next_action, whose output is the run's report.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-install-apply-machine
+purpose: |-
+  The install: it vendors the release's agents, units, schemas, and
+  agent-core tools into .sdlc-manager with a manifest naming the release,
+  and writes the skills of the repository's agents, keeping every file a
+  person edited.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Installed.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Vendor
+states:
+- {name: Vendor, meaning: 'install_vendor_apply vendors the release into .sdlc-manager.'}
+- {name: Skills, meaning: 'install_skills_apply writes the skills and the exclude block.'}
+- name: Installed
+  run_status: succeeded
+  meaning: |
+    Final. The release is vendored and the skills are installed, or a dry
+    run reported what would be; the host maps it to what follows.
+- name: NotVendored
+  run_status: failed
+  meaning: |
+    Final. A vendored file could not be written; the output says why, and a
+    rerun finishes it.
+- name: SkillsNotInstalled
+  run_status: failed
+  meaning: |
+    Final. The release is vendored, but a skill file could not be written;
+    a rerun finishes it.
+- {name: Failed, run_status: failed, meaning: Final. The run failed outside the word.}
+terminal_states:
+- Installed
+- NotVendored
+- SkillsNotInstalled
+- Failed
+signals:
+- {name: Vendored, trigger: 'The release is vendored.'}
+- {name: NotVendored, trigger: 'It could not be.'}
+- {name: SkillsInstalled, trigger: 'The skills are installed.'}
+- {name: SkillsUninstalled, trigger: 'They could not be.'}
+- {name: CommandError, trigger: 'Infrastructure-level error.'}
+transitions:
+- {state: Vendor, signal: Vendored, next: Skills, action: install_skills_apply, label: skills}
+- {state: Vendor, signal: NotVendored, next: NotVendored}
+- {state: Vendor, signal: CommandError, next: Failed}
+- {state: Skills, signal: SkillsInstalled, next: Installed, action: $param(next_action), label: $param(next_label), summary: true}
+- {state: Skills, signal: SkillsUninstalled, next: SkillsNotInstalled}
+- {state: Skills, signal: CommandError, next: Failed}

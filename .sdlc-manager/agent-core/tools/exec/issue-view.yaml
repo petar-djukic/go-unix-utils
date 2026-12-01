@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-issue-view
+imports:
+  - issue-view-types.yaml
+tools:
+  - name: issue_view
+    type: exec
+    binary: gh
+    args:
+      - issue
+      - view
+      - --json
+      - number,url,title,body,state,labels
+    description: Read one issue as JSON (srd027 R6.1).
+    category: boundary
+    side_effects:
+      - kind: external_api
+        target: github
+        state: read_only
+        description: Reads the issue.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: A read changes nothing.
+    signature:
+      input: builtin.Message<exec-issue-view-types.IssueViewInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-issue-view-types.IssueViewOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: JSON with number, url, title, body, state, and labels.
+      mode: raw
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or gh cannot be started
+        message_shape: 'issue_view: <error>'
+        state_after_failure: GitHub is unchanged
+      - signal: ToolFailed
+        condition: gh is not authenticated or the issue does not exist
+        message_shape: '<captured gh output>'
+        state_after_failure: GitHub is unchanged
+    argv:
+      - field: issue
+        positional: true
+        position: 1
+      - field: repo
+        flag: --repo

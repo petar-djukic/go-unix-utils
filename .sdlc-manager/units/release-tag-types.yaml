@@ -1,0 +1,71 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of release-tag.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-release-tag-types
+types:
+  - name: TagPlanInput
+    schema:
+      type: object
+      properties:
+        candidate:
+          description: The candidate, release_recommend's or release_chosen's output.
+          type: string
+        latest:
+          description: release_latest's output, read after the gate.
+          type: string
+        policy:
+          description: release_policy's output.
+          type: string
+        head:
+          description: head_revision's output.
+          type: string
+        peer:
+          description: peer_read's output.
+          type: string
+        release:
+          description: release_request's output.
+          type: string
+  - name: TagPlan
+    schema:
+      description: The tag the gate's latest run earned, and what release tag writes.
+      type: object
+      required: [name, message, note, tag, class, label, previous, gate_run, revision, short]
+      properties:
+        name:
+          description: The tag, as create_tag names it.
+          type: string
+        message:
+          description: The tag's annotation, its class and the gate run it rests on (srd015 R2.3).
+          type: string
+        note:
+          description: The comment release tag leaves on the release issue.
+          type: string
+        tag:
+          type: string
+        class:
+          enum: [breaking, compatible]
+        label:
+          description: The class as text says it, naming a pre-1.0 minor's break.
+          type: string
+        previous:
+          description: The artifact's latest version before this one, or empty.
+          type: string
+        gate_run:
+          description: The gate run whose evidence passed.
+          type: string
+        revision:
+          type: string
+        short:
+          type: string
+  - name: TagRef
+    schema:
+      description: The tag push_tag pushes, or delete_tag deletes after a push that failed.
+      type: object
+      required: [name, remote]
+      properties:
+        name:
+          type: string
+        remote:
+          type: string

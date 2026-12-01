@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: tool-declaration
+schema_version: 1
+unit: builtin-normalize-vector
+tools:
+  - name: normalize_vector
+    type: builtin
+    init: normalize_vector
+    category: word
+    visibility: internal
+    description: Preserve a flat numeric vector or unwrap exactly one numeric matrix row.
+    signature:
+      # Generic (srd066 R4.1): the message it receives passes on with one
+      # vector normalized in place, so T is bound from the producer.
+      input: builtin.Message<$T>
+      emits:
+        - {signal: VectorNormalized, message: builtin.Message<$T>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The previous JSON object with the selected vector normalized in place.
+    errors:
+      - signal: CommandError
+        condition: The previous output, configured path, vector shape, or vector member type is invalid.
+        message_shape: 'normalize_vector: <error>'
+        state_after_failure: No normalized output is published.
+    relationships:
+      before: [machine-selected successor]
+      after: [vector-producing predecessor]
+    config:
+      path: mapped.embedding
+      signal: VectorNormalized

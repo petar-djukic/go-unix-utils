@@ -1,0 +1,138 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: labels
+purpose: |-
+  Create the program's labels (srd013 R6): every plane, type, kind, op,
+  and state label control/labels.yaml lists, or the defaults, and one
+  component label per component the subsystem SRDs declare, in the
+  group's repositories. Use when a person asks to set up or refresh the
+  program's labels.
+
+  This machine has no model state and no sdlc-manager binary (st012,
+  ARCHITECTURE decision 8): yq reads the label schema, gh reads each
+  repository's labels, jq decides what each wanted label needs as issue
+  labels did, and the GitHub rest unit creates each missing label, and
+  with update rewrites each that differs, one write per repository. A
+  label another tool keeps with another color is reported as differs and
+  left alone; no label is ever deleted. The request names the group, a
+  repository as owner/name or an owner, and optionally update and the
+  control checkout.
+configuration:
+  machine: plugin/agents/labels/machine.yaml
+  tools: plugin/agents/labels/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it, before anything is written
+- A second run over unchanged labels writes nothing
+lifecycle: |-
+  1. Idle → Request (Seed): labels_request reads the group and the control checkout
+  2. Request → Control (RequestRead): read_control reads the control files
+  3. Control → Plan (ControlRead): labels_plan decides each label's action
+  4. Plan → Created (Planned): github_create_label creates each missing label, once per write
+  5. Created → Updated (CreatedAll): github_update_label rewrites each label that needs it
+  6. Updated → Report (UpdatedAll): labels_report reports each label's action
+  7. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 30m
+  # One iteration per label written into one repository: a program of
+  # twenty repositories and fifty labels writes a thousand on its first run.
+  max_iterations: 2000
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: labels_request reads the run's request.}
+- {name: Control, meaning: read_control reads the program's control files.}
+- {name: Plan, meaning: labels_plan decides each wanted label's action.}
+- {name: Created, meaning: The missing labels are created.}
+- {name: Updated, meaning: The labels that need it are rewritten.}
+- {name: Report, meaning: labels_report composes the run's report.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The group carries every wanted label; the run's output is
+    each label's action.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The labels were refused, and the signal that ended the run
+    names why.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request is read.}
+- {name: RequestRefused, trigger: The request is not a JSON object.}
+- {name: ControlRead, trigger: The control files are read.}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or still in Markdown.'}
+- {name: Planned, trigger: Each label's action is decided.}
+- {name: PlanRefused, trigger: 'No group, no repository of it, no label values, or unreadable labels.'}
+- {name: CreatedAll, trigger: Every missing label is created.}
+- {name: CreateFailed, trigger: A label could not be created.}
+- {name: UpdatedAll, trigger: Every label that needed it is rewritten.}
+- {name: UpdateFailed, trigger: A label could not be rewritten.}
+- {name: Reported, trigger: The report is composed.}
+- {name: GitHubCreated, trigger: GitHub created the label.}
+- {name: GitHubWritten, trigger: GitHub rewrote the label.}
+- {name: GitHubMissing, trigger: GitHub has no such repository or label.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: GitHub refused the label.}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: labels_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Plan, action: labels_plan, label: plan}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- state: Plan
+  signal: Planned
+  next: Created
+  action: github_create_label
+  label: created
+  for_each:
+    items: $from(plan).creates
+    as: wanted
+    mode: sequential
+    failure: fail_fast
+    continue_on: [GitHubCreated]
+    abort_on: [GitHubMissing, GitHubUnauthorized, GitHubForbidden, GitHubRejected, GitHubUnavailable, GitHubRefused, CommandError]
+    join:
+      next: Created
+      label: creations
+      signals: {all_success: CreatedAll, failed: CreateFailed, empty: CreatedAll}
+- {state: Plan, signal: PlanRefused, next: Refused}
+- {state: Plan, signal: CommandError, next: Failed}
+- state: Created
+  signal: CreatedAll
+  next: Updated
+  action: github_update_label
+  label: updated
+  for_each:
+    items: $from(plan).updates
+    as: wanted
+    mode: sequential
+    failure: fail_fast
+    continue_on: [GitHubWritten]
+    abort_on: [GitHubMissing, GitHubUnauthorized, GitHubForbidden, GitHubRejected, GitHubUnavailable, GitHubRefused, CommandError]
+    join:
+      next: Updated
+      label: updates
+      signals: {all_success: UpdatedAll, failed: UpdateFailed, empty: UpdatedAll}
+- {state: Created, signal: CreateFailed, next: Refused}
+- {state: Created, signal: CommandError, next: Failed}
+- {state: Updated, signal: UpdatedAll, next: Report, action: labels_report, label: report, summary: true}
+- {state: Updated, signal: UpdateFailed, next: Refused}
+- {state: Updated, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

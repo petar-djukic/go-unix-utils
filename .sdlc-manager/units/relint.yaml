@@ -1,0 +1,74 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Lint an issue again after a word edited it (st012): the issue-lint profile
+# run as a child on the same agent-kernel, over the request's issue and the
+# control checkout read_control read, as the Go words' link and milestone
+# called program.Apply on the issue they had written. A machine labels the
+# child's step lint; it reads the steps labelled request and control, and
+# lint_result reads the child's report from the step labelled lint.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-relint
+imports:
+  - relint-types.yaml
+tools:
+  - name: lint_again
+    type: builtin
+    init: self_invoke
+    visibility: internal
+    category: boundary
+    description: Run issue lint on the request's issue, which labels it admitted or needs-triage with the reasons (srd013 R1.2).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The issue-lint child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the issue-lint machine, which labels the issue and comments on a refusal.'}
+    reversibility: {classification: irreversible, requires_confirmation: true}
+    undo: {strategy: noop, description: The next lint replaces the verdict.}
+    errors:
+      - {signal: ToolFailed, condition: 'the issue-lint machine refuses or fails', message_shape: '<tool> failed: <status/output>', state_after_failure: the issue is as the edit before it left it}
+      - {signal: CommandError, condition: the child cannot start, message_shape: '<tool>: <error>', state_after_failure: the issue is as the edit before it left it}
+    config:
+      profile: ../agents/issue-lint/profile.yaml
+      seed:
+        parameters:
+          project: $from(request).project
+          issue: $from(request).issue
+          control: $from(control).control
+          ref: $from(control).ref
+          system: $from(control).system
+
+  - name: lint_result
+    type: exec
+    binary: jq
+    args:
+      - -n
+      - --compact-output
+      - '$ARGS.positional[0] | split("\n") | map(select(startswith("{\"project\""))) | last | fromjson'
+      - --args
+    argv:
+      - {field: lint, positional: true, position: 1, source: $from(lint).$}
+    visibility: internal
+    category: word
+    description: The issue-lint child's report, the last line of its output.
+    signature:
+      input: builtin.Message<sdlc-manager-relint-types.ResultInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-relint-types.LintResult>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The lint's verdict on the issue.
+    side_effects:
+      - {kind: none, target: command_state, description: "Reads the child's output; nothing is written."}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: "jq cannot start, or the child's output holds no report", message_shape: 'lint_result: <error>', state_after_failure: the issue is linted as the child left it}

@@ -1,0 +1,106 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# plan candidates as a machine template (st015 R1.1; srd031 R2, R3, R6.4;
+# srd064): it starts in Request, awaiting plan_request, which the host runs
+# on entering it with the label request. read_control finds the control
+# checkout (st012); release_policy, local_tags, agent-core's remote_tags, and
+# release_latest name the corpus artifact's tags as the release words do
+# (st013); plan_corpus reads the checkout's documents, Markdown ones
+# through the corpus unit's view (st007) and YAML ones with yq;
+# plan_forge reads the slipped Sprint Goals and the latest milestone with
+# gh; and plan_rank ranks the candidates with jq. Ranked is reached on the
+# transition that runs next_action; plan_rank's output, labelled ranked,
+# holds the candidates the Go word printed, which plan_report reports, and
+# the agreed items plan write may place. next_action's output is the run's
+# summary unless a later step's summary replaces it.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-plan-candidates-machine
+purpose: |-
+  plan candidates: the agreed initiative items the next release could
+  prove, slipped first, those whose criteria lack a test or an environment
+  held back, with the recommended version, end date, and tag, and in a
+  team's repository its Product Backlog with the velocity.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Ranked; empty runs none.
+  - name: next_label
+    type: string
+    default: next
+    description: The label of next_action's output.
+initial_state: Request
+states:
+- {name: Request, meaning: plan_request reads the planning request.}
+- {name: Control, meaning: read_control finds the program's control checkout.}
+- {name: Release, meaning: plan_release names the artifact the plan is released as.}
+- {name: Policy, meaning: release_policy reads the policy's releases.}
+- {name: Local, meaning: local_tags reads the checkout's tags.}
+- {name: Remote, meaning: remote_tags reads origin's.}
+- {name: Latest, meaning: release_latest names the artifact's latest version and the candidates.}
+- {name: Corpus, meaning: plan_corpus reads the checkout's documents.}
+- {name: Forge, meaning: plan_forge reads the slipped Sprint Goals and the latest milestone.}
+- {name: Rank, meaning: plan_rank ranks the candidates.}
+- name: Ranked
+  run_status: succeeded
+  meaning: Final. The candidates are ranked; the host maps it to what follows.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. The request, the control checkout, the policy, or the corpus is
+    not one plan can read, or a slipped Sprint Goal could not be read; the
+    signal that ended it names why, and nothing was written.
+- {name: Failed, run_status: failed, meaning: 'Final. A tool could not run, or origin could not be read.'}
+terminal_states:
+- Ranked
+- Refused
+- Failed
+signals:
+- {name: RequestRead, trigger: The request is read.}
+- {name: RequestRefused, trigger: 'The request names a malformed velocity, day, end date, or artifact.'}
+- {name: ControlRead, trigger: 'The control checkout is found, or none is and the defaults apply.'}
+- {name: ControlRefused, trigger: 'The control checkout is no directory, is ambiguous, or holds Markdown control files.'}
+- {name: ReleaseRead, trigger: The artifact is named.}
+- {name: PolicyRead, trigger: The policy is read.}
+- {name: PolicyRefused, trigger: 'control/policy.yaml does not parse, or holds a value its schema does not admit.'}
+- {name: TagsRead, trigger: The checkout's tags are read.}
+- {name: ToolDone, trigger: origin's tags are read.}
+- {name: ToolFailed, trigger: 'git could not read the checkout, or origin.'}
+- {name: LatestRead, trigger: The latest version and the candidates are named.}
+- {name: CorpusRead, trigger: The checkout's documents are read.}
+- {name: CorpusRefused, trigger: 'The road map is Markdown, a document is held in both forms or does not parse, or the named rollup or aggregate is not there.'}
+- {name: ForgeRead, trigger: The slipped Sprint Goals and the latest milestone are read.}
+- {name: ForgeRefused, trigger: A slipped Sprint Goal could not be read.}
+- {name: Ranked, trigger: The candidates are ranked.}
+- {name: RankRefused, trigger: The checkout has no road map.}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: Release, action: plan_release, label: release}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Release, signal: ReleaseRead, next: Policy, action: release_policy, label: policy}
+- {state: Release, signal: CommandError, next: Failed}
+- {state: Policy, signal: PolicyRead, next: Local, action: local_tags, label: local}
+- {state: Policy, signal: PolicyRefused, next: Refused}
+- {state: Policy, signal: CommandError, next: Failed}
+- {state: Local, signal: TagsRead, next: Remote, action: remote_tags, label: remote}
+- {state: Local, signal: ToolFailed, next: Refused}
+- {state: Local, signal: CommandError, next: Failed}
+- {state: Remote, signal: ToolDone, next: Latest, action: release_latest, label: latest}
+- {state: Remote, signal: ToolFailed, next: Failed}
+- {state: Remote, signal: CommandError, next: Failed}
+- {state: Latest, signal: LatestRead, next: Corpus, action: plan_corpus, label: corpus}
+- {state: Latest, signal: CommandError, next: Failed}
+- {state: Corpus, signal: CorpusRead, next: Forge, action: plan_forge, label: forge}
+- {state: Corpus, signal: CorpusRefused, next: Refused}
+- {state: Corpus, signal: CommandError, next: Failed}
+- {state: Forge, signal: ForgeRead, next: Rank, action: plan_rank, label: ranked}
+- {state: Forge, signal: ForgeRefused, next: Refused}
+- {state: Forge, signal: CommandError, next: Failed}
+- {state: Rank, signal: Ranked, next: Ranked, action: $param(next_action), label: $param(next_label), summary: true}
+- {state: Rank, signal: RankRefused, next: Refused}
+- {state: Rank, signal: CommandError, next: Failed}

@@ -1,0 +1,34 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-milestone-declarations-types
+types:
+  - name: Request
+    schema:
+      type: object
+      required: [project, owner, name, milestone_title, milestone_description]
+      properties:
+        project: {description: 'The repository that takes the milestone, owner/name.', type: string}
+        owner: {type: string}
+        name: {type: string}
+        milestone_title: {description: 'The milestone''s title, trimmed.', type: string}
+        milestone_description: {description: 'The milestone''s description, empty for none.', type: string}
+        due_on: {description: 'The milestone''s due date at noon UTC, or null for none.'}
+  - name: ReportInput
+    schema:
+      type: object
+      properties:
+        request: {description: 'milestone_request''s output, as JSON.', type: string}
+        created: {description: 'github_create_milestone''s answer, as JSON.', type: string}
+  - name: Report
+    schema:
+      type: object
+      required: [project, milestone, number, changed]
+      properties:
+        project: {type: string}
+        milestone: {type: string}
+        number: {type: integer}
+        due_on: {description: 'The milestone''s due date, or null for none.'}
+        changed: {description: 'Whether this run created it; false when the repository had it.', type: boolean}

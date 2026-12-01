@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The release-milestone workflow as a declarative-agents profile (st017,
+# GH-156): a model-free machine of jq and the GitHub rest unit, which a skill
+# or onboard runs with agent-kernel, GH_TOKEN holding gh's credential.
+kind: agent-profile
+schema_version: 1
+name: release-milestone
+machine: machine.yaml
+tools:
+  - tools.yaml
+tool_declarations:
+  - declarations.yaml
+rest_definitions:
+  - rest.yaml

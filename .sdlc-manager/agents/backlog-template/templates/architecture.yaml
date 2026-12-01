@@ -1,0 +1,36 @@
+id: program-architecture
+title: Program Architecture
+authors: your-tracker-username
+overview: |-
+  The platform records agent runs, grades them, and publishes scorecards. An interface, a component, and a decision are each a node under their section; the headings below show the form each takes.
+interfaces:
+  - name: run_records
+    summary: |-
+      Each agent run, written by the agents' runtime as one record per run. An interface's heading is its id alone: the id is its name.
+components:
+  - name: grader
+    responsibility: |-
+      Scores each run record against the agent's rubric. A component's heading is its id alone, like an interface's.
+    capabilities:
+      - 'score: one score per run record, against the rubric the agent names'
+    ownership:
+      - the rubrics and the scores
+design_decisions:
+  - id: "1"
+    title: Grade after the run, never during it
+    decision: |-
+      A decision's id is a number, so its heading is the number, " - ", and a title. Grading reads finished run records, so an agent's latency never depends on the grader.
+    alternatives_rejected:
+      - 'Grading inline: it would put the grader on every agent''s critical path.'
+technology_choices:
+  - component: grader
+    technology: a batch job
+    purpose: scores the day's run records
+project_structure: |-
+  The grader lives in the evaluation repository; the run records' schema lives in the platform repository.
+implementation_status: |-
+  The run records are written; the grader is next.
+related_documents:
+  - docs/VISION.md
+  - docs/SPECIFICATIONS.md
+  - docs/road-map.md

@@ -1,0 +1,173 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: close-released
+purpose: |-
+  Close a release issue as completed on the release that delivered it: a
+  tag on the remote whose GitHub release is published with its assets, the
+  release naming the issue or the issue the release, commenting the
+  release's tag and URL on it. Use when a repository's own tooling cut and
+  published a release, so no merge and no release-tag run closes its
+  release issue.
+
+  This machine has no model state and no sdlc-manager binary (st013,
+  ARCHITECTURE decision 8): gh reads the tag on the release repository's
+  remote and the release GitHub publishes at it, jq holds the release to
+  its assets and asks whether it names the issue, gh reads the issue when
+  it does not, and the GitHub rest unit comments the release on the issue,
+  saying which names the other, and closes it with the reason completed.
+  The request's project names the repository the tag and release are in,
+  its issue the release issue, there unless it is owner/name#number, and
+  its tag the release's tag. The release names the issue when its name or
+  notes cite owner/name#number or the issue's URL, or #number when the
+  issue is in the release's own repository; failing that, the issue names
+  the release when its body or a comment holds the tag or the release's
+  URL as a whole token. A tag missing from the remote, a draft or missing
+  release, one whose assets are not all uploaded, and a release and issue
+  neither of which names the other are refused, the issue left open.
+configuration:
+  machine: plugin/agents/close-released/machine.yaml
+  tools: plugin/agents/close-released/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+- An issue closes as completed only on a pushed tag whose published release carries its assets, the release naming the issue or the issue the release; a second close changes nothing
+lifecycle: |-
+  1. Idle → Request (Seed): read_request reads the project and issue
+  2. Request → Plan (RequestRead): release_plan names the release's repository and tag
+  3. Plan → Tag (Planned): remote_tag reads the tag on the remote, refusing a missing one (TagMissing)
+  4. Tag → Release (TagFound): published_release reads the release at the tag, refusing a draft or none (ReleaseMissing)
+  5. Release → Check (ReleaseRead): release_check holds it to its assets and asks whether it names the issue
+  6. Check → Note (Checked): release_link composes the comment, reading the issue's body and comments for the tag or URL when the release does not name it, refusing when neither names the other (Unlinked)
+  7. Note → Issue (Noted): github_get_issue reads the issue
+  8. Issue → Open (GitHubRead): still_open asks whether the issue is open
+  8a. Open → Already (IssueClosed): already_closed reports an issue already closed, changing nothing, and ends in Done
+  9. Open → Comment (IssueOpen): github_create_comment comments the release's tag and URL on the issue
+  10. Comment → Close (GitHubCreated): github_close_issue closes it as completed
+  11. Close → Report (GitHubWritten): closed_released reports the issue closed as completed
+  12. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 16
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: read_request reads the run's request.}
+- {name: Plan, meaning: 'release_plan names the release''s repository and tag.'}
+- {name: Tag, meaning: remote_tag reads the tag on the remote.}
+- {name: Release, meaning: published_release reads the release at the tag.}
+- {name: Check, meaning: release_check holds the release to its assets and asks whether it names the issue.}
+- {name: Note, meaning: 'release_link finds which names the other, the release or the issue, and composes the comment.'}
+- {name: Issue, meaning: github_get_issue reads the issue.}
+- {name: Open, meaning: still_open asks whether the issue is open.}
+- {name: Already, meaning: already_closed reports an issue already closed.}
+- {name: Comment, meaning: 'github_create_comment comments the release''s tag and URL on the issue.'}
+- {name: Close, meaning: github_close_issue closes the issue as completed.}
+- {name: Report, meaning: closed_released reports the issue closed.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The release issue is closed: now as completed, with the
+    release's tag and URL commented on it, or already, which the report's
+    changed false says.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The close was refused, the issue left as it was, and the
+    signal that ended the run names why: TagUnnamed when the request names
+    no tag, TagMissing when the remote holds no such tag, ReleaseMissing
+    when the release at the tag is a draft or there is none,
+    ReleaseRefused when it carries no assets or one not yet uploaded, and
+    Unlinked when the release does not name the issue and the issue's body
+    and comments name neither its tag nor its URL.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: The request names no repository or no issue.}
+- {name: Planned, trigger: 'The release''s repository and tag are named.'}
+- {name: TagUnnamed, trigger: The request names no tag.}
+- {name: TagFound, trigger: The tag is on the remote.}
+- {name: TagMissing, trigger: The remote holds no such tag.}
+- {name: TagUnread, trigger: gh could not read the tag.}
+- {name: ReleaseRead, trigger: GitHub publishes a release at the tag.}
+- {name: ReleaseMissing, trigger: 'The release at the tag is a draft, or there is none.'}
+- {name: ReleaseUnread, trigger: gh could not read the release.}
+- {name: Checked, trigger: 'The release carries its assets.'}
+- {name: ReleaseRefused, trigger: 'The release carries no assets, or one not yet uploaded.'}
+- {name: Noted, trigger: 'The release names the issue, or the issue the release.'}
+- {name: Unlinked, trigger: 'Neither the release names the issue nor the issue the release.'}
+- {name: LinkUnread, trigger: 'gh could not read the issue or its comments.'}
+- {name: IssueOpen, trigger: The issue is open.}
+- {name: IssueClosed, trigger: The issue is closed.}
+- {name: Reported, trigger: The report is composed.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubCreated, trigger: GitHub posted the comment.}
+- {name: GitHubWritten, trigger: GitHub closed the issue.}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: 'GitHub refused the request''s content.'}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: read_request, label: request}
+- {state: Request, signal: RequestRead, next: Plan, action: release_plan, label: plan}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Plan, signal: Planned, next: Tag, action: remote_tag, label: tag}
+- {state: Plan, signal: TagUnnamed, next: Refused}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Tag, signal: TagFound, next: Release, action: published_release, label: release}
+- {state: Tag, signal: TagMissing, next: Refused}
+- {state: Tag, signal: TagUnread, next: Failed}
+- {state: Tag, signal: CommandError, next: Failed}
+- {state: Release, signal: ReleaseRead, next: Check, action: release_check, label: check}
+- {state: Release, signal: ReleaseMissing, next: Refused}
+- {state: Release, signal: ReleaseUnread, next: Failed}
+- {state: Release, signal: CommandError, next: Failed}
+- {state: Check, signal: Checked, next: Note, action: release_link, label: note}
+- {state: Check, signal: ReleaseRefused, next: Refused}
+- {state: Check, signal: CommandError, next: Failed}
+- {state: Note, signal: Noted, next: Issue, action: github_get_issue, label: issue}
+- {state: Note, signal: Unlinked, next: Refused}
+- {state: Note, signal: LinkUnread, next: Failed}
+- {state: Note, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Open, action: still_open}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Open, signal: IssueClosed, next: Already, action: already_closed, label: report, summary: true}
+- {state: Open, signal: IssueOpen, next: Comment, action: github_create_comment, label: comment}
+- {state: Open, signal: CommandError, next: Failed}
+- {state: Already, signal: Reported, next: Done}
+- {state: Already, signal: CommandError, next: Failed}
+- {state: Comment, signal: GitHubCreated, next: Close, action: github_close_issue, label: closed}
+- {state: Comment, signal: GitHubMissing, next: Refused}
+- {state: Comment, signal: GitHubRejected, next: Refused}
+- {state: Comment, signal: GitHubUnauthorized, next: Refused}
+- {state: Comment, signal: GitHubForbidden, next: Refused}
+- {state: Comment, signal: GitHubUnavailable, next: Failed}
+- {state: Comment, signal: GitHubRefused, next: Failed}
+- {state: Comment, signal: CommandError, next: Failed}
+- {state: Close, signal: GitHubWritten, next: Report, action: closed_released, label: report, summary: true}
+- {state: Close, signal: GitHubMissing, next: Refused}
+- {state: Close, signal: GitHubRejected, next: Refused}
+- {state: Close, signal: GitHubUnauthorized, next: Refused}
+- {state: Close, signal: GitHubForbidden, next: Refused}
+- {state: Close, signal: GitHubUnavailable, next: Failed}
+- {state: Close, signal: GitHubRefused, next: Failed}
+- {state: Close, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

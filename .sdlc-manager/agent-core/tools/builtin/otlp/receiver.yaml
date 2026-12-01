@@ -1,0 +1,143 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Bind and release an OTLP receiver, and await what it delivers.
+kind: tool-declaration
+schema_version: 1
+unit: builtin-otlp-receiver
+imports:
+  - receiver-types.yaml
+tools:
+  - name: otlp_receiver_launch
+    type: builtin
+    init: otlp_receiver_launch
+    category: boundary
+    visibility: internal
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ReceiverLaunched, message: builtin.Message<builtin-otlp-receiver-types.OtlpReceiverLaunchOutput>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Bind a declared OTLP/gRPC receiver for trace and metric exports and return without waiting for traffic.
+    output:
+      description: Bound receiver identity and queue policy.
+    side_effects:
+      - kind: network_listen
+        target: configured OTLP/gRPC address
+        state: named receiver remains live until stop or undo
+    reversibility:
+      classification: compensatable
+    undo:
+      strategy: receiver_stop
+      description: Decode the launch receipt and stop the named listener when it is still running.
+      captures: [receiver, address]
+      requires: [receipt]
+    errors:
+      - signal: CommandError
+        condition: config is invalid, the receiver is live, or the address cannot bind
+        message_shape: 'tool <name>: bind OTLP receiver <receiver>: <cause>'
+        state_after_failure: no newly bound receiver remains
+    config:
+      receiver: ingress
+      address: ${COLLECTOR_RECEIVER_ADDRESS:-0.0.0.0:4317}
+      queue_capacity: 16
+      overflow_policy: reject
+      shutdown_timeout: 5s
+      drain_policy: preserve
+  - name: otlp_receiver_stop
+    type: builtin
+    init: otlp_receiver_stop
+    category: boundary
+    visibility: internal
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ReceiverStopped, message: builtin.Message<builtin-otlp-receiver-types.OtlpReceiverStopOutput>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Stop a named OTLP receiver, reject new exports, and unblock waiting commands.
+    output:
+      description: Final receiver queue and drop state.
+    side_effects:
+      - kind: network_listen
+        target: configured OTLP/gRPC address
+        state: releases the listener and marks receiver stopped
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: irreversible
+      description: A stopped listener is relaunched by a later explicit launch word.
+    errors:
+      - signal: CommandError
+        condition: the named receiver was never launched or graceful shutdown exceeds its bound
+        message_shape: 'tool <name>: shutdown OTLP receiver <receiver>: <cause>'
+        state_after_failure: forced stop still releases the listener when graceful shutdown times out
+    config:
+      receiver: ingress
+      shutdown_timeout: 5s
+      drain_policy: preserve
+  - name: await_spans
+    type: builtin
+    init: await_spans
+    category: boundary
+    visibility: internal
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: SpansReceived, message: builtin.Message<builtin-otlp-receiver-types.AwaitSpansOutput>}
+        - {signal: AwaitTimedOut, message: builtin.Message<builtin.Text>}
+        - {signal: ReceiverStopped, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Wait for and consume one complete FIFO trace batch from a named OTLP receiver.
+    output:
+      description: Complete OTLP batch plus bounded metadata used by declared decisions.
+    side_effects:
+      - kind: state_mutation
+        target: configured receiver
+        state: consumes one FIFO batch
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: irreversible
+      description: A consumed concurrent queue item cannot be restored in original order.
+    errors:
+      - signal: CommandError
+        condition: receiver is absent or context cancellation is not the declared timeout
+        message_shape: 'tool <name>: OTLP receiver <receiver>: <cause>'
+        state_after_failure: no batch is returned
+    config:
+      receiver: ingress
+      timeout: 30s
+  - name: await_metrics
+    type: builtin
+    init: await_metrics
+    category: boundary
+    visibility: internal
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: MetricsReceived, message: builtin.Message<builtin-otlp-receiver-types.AwaitMetricsOutput>}
+        - {signal: AwaitTimedOut, message: builtin.Message<builtin.Text>}
+        - {signal: ReceiverStopped, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    description: Wait for and consume one complete FIFO metric batch from a named OTLP receiver.
+    output:
+      description: Complete OTLP metric batch plus bounded metadata used by declared decisions.
+    side_effects:
+      - kind: state_mutation
+        target: configured receiver
+        state: consumes one FIFO metric batch
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: irreversible
+      description: A consumed concurrent queue item cannot be restored in original order.
+    errors:
+      - signal: CommandError
+        condition: receiver is absent or context cancellation is not the declared timeout
+        message_shape: 'tool <name>: OTLP receiver <receiver>: <cause>'
+        state_after_failure: no batch is returned
+    config:
+      receiver: ingress
+      timeout: 30s

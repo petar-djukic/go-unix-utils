@@ -1,0 +1,150 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The close-unplanned machine's words: the request and its reason, the
+# issue from the GitHub rest unit, close's words finding whether a merge on
+# the default branch delivered it, and the unit's create_comment and
+# close_issue_not_planned. No word is an sdlc-manager binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-close-unplanned-declarations
+imports:
+  - declarations-types.yaml
+  - ../close/declarations.yaml
+  - ../../units/request.yaml
+  - ../../units/github-words.yaml
+tools:
+  - name: unplanned_note
+    type: exec
+    binary: jq
+    args:
+      - --exit-status
+      - --compact-output
+      - |-
+        def refuse($why): ($why + "\n") | halt_error(1);
+        (.reason // "" | tostring | gsub("^\\s+|\\s+$"; "")) as $reason
+        | if $reason == "" then
+            refuse("the request names no reason; give one, such as \"superseded by #90\"")
+          else
+            {reason: $reason, text: "Closed as not planned: \($reason)"}
+          end
+    stdin_source: $from(request).$
+    visibility: internal
+    category: word
+    description: The comment that closes the issue as not planned, naming the request's reason, refusing a request that gives none.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: Reasoned, message: builtin.Message<sdlc-manager-close-unplanned-declarations-types.Note>}
+        - {signal: ReasonRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reasoned, parse: json}
+      - {exit: 1, signal: ReasonRefused}
+      - {default: CommandError}
+    output:
+      description: The reason and the comment's text.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ReasonRefused, condition: the request gives no reason, message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'unplanned_note: <error>', state_after_failure: nothing was written}
+
+  - name: delivered_refusal
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        "the merge \(.commit) on the default branch delivers \($ARGS.positional[0]); close closes it as completed, not close-unplanned\n" | halt_error(1)
+      - --args
+    stdin_source: $from(delivery).$
+    argv:
+      - {field: cite, positional: true, source: $from(plan).cite}
+    visibility: internal
+    category: word
+    description: The refusal of an issue a merge on the default branch delivers, naming close, which closes it as completed.
+    signature:
+      input: builtin.Message<sdlc-manager-close-unplanned-declarations-types.CiteInput>
+      emits:
+        - {signal: DeliveredRefused, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 1, signal: DeliveredRefused}
+      - {default: CommandError}
+    output:
+      description: The reason, naming the merge and close.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the delivering merge.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: DeliveredRefused, condition: a merge commit on the default branch cites the issue, message_shape: <the reason>, state_after_failure: nothing was written}
+      - {signal: CommandError, condition: jq cannot start, message_shape: 'delivered_refusal: <error>', state_after_failure: nothing was written}
+
+  - name: already_closed
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $request
+        | {project: $request.project, iid: ($request.issue | tonumber), state: .mapped.state,
+           state_reason: (.mapped.state_reason // "" | tostring), changed: false}
+      - --jsonargs
+    stdin_source: $from(issue).$
+    argv:
+      - {field: request, positional: true, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: The report on an issue already closed, which the run leaves as it is.
+    signature:
+      input: builtin.Message<sdlc-manager-close-unplanned-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-close-unplanned-declarations-types.Report>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The issue, its state and state_reason, and changed false.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads the issue and the request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'already_closed: <error>', state_after_failure: nothing was written}
+
+  - name: closed_unplanned
+    type: exec
+    binary: jq
+    args:
+      - --compact-output
+      - |-
+        $ARGS.positional[0] as $request
+        | {project: $request.project, iid: ($request.issue | tonumber), state: .mapped.state,
+           state_reason: (.mapped.state_reason // "" | tostring), changed: true}
+      - --jsonargs
+    stdin_source: $from(closed).$
+    argv:
+      - {field: request, positional: true, source: $from(request).$}
+    visibility: internal
+    category: word
+    description: The report on the issue this run closed as not planned.
+    signature:
+      input: builtin.Message<sdlc-manager-close-unplanned-declarations-types.ReportInput>
+      emits:
+        - {signal: Reported, message: builtin.Message<sdlc-manager-close-unplanned-declarations-types.Report>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: Reported, parse: json}
+      - {default: CommandError}
+    output:
+      description: The issue, its state and state_reason, and changed true.
+    side_effects:
+      - {kind: none, target: command_state, description: Reads GitHub's answer and the request.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: CommandError, condition: 'jq cannot start, or a step''s output is not JSON', message_shape: 'closed_unplanned: <error>', state_after_failure: nothing was written}

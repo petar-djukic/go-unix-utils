@@ -1,0 +1,57 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-log-range
+imports:
+  - log-range-types.yaml
+tools:
+  - name: log_range
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        since=${1:-}
+        if [ -n "$since" ]; then range="$since..HEAD"; else range=HEAD; fi
+        git log --oneline "$range" | jq -R . | jq -s '{"lines": ., "count": length, "summary": (if length == 0 then "No changes." else join("\n") end)}'
+      - log_range
+    description: "Summarize the commits since the last release as JSON: one line per commit and the joined summary an annotation carries; with no previous tag the range is the full history."
+    precondition: git_repo
+    category: boundary
+    signature:
+      input: builtin.Message<exec-log-range-types.LogRangeInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-log-range-types.LogRangeOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: JSON with lines, count, and summary (the lines joined).
+      mode: raw
+    side_effects:
+      - kind: child_process
+        target: git
+        state: read_only
+        description: Executes read-only Git subprocesses.
+      - kind: filesystem_read
+        target: git_repository
+        state: read_only
+        description: Reads repository metadata and refs.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: Read-only Git inspection has no repository effects to reverse.
+    errors:
+      - signal: CommandError
+        condition: the shell process cannot be started
+        message_shape: 'log_range: <error>'
+        state_after_failure: repository state is unchanged
+      - signal: ToolFailed
+        condition: the workspace is not a Git repository or the inspection exits non-zero
+        message_shape: '<captured output>'
+        state_after_failure: repository state is unchanged
+    argv:
+      - field: since
+        positional: true

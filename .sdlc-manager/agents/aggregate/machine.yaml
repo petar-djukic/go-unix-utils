@@ -1,0 +1,154 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: aggregate
+purpose: |-
+  Aggregate a week or a range of reports into signals by component
+  (srd018 R3; GH-2725): shared and aging blockers, slipped commitments,
+  tracker contradictions, missing reports, and merged work no report
+  accounts for, and each Sprint Goal's progress from its latest report and
+  its ledger, naming components, never a person; with push, each
+  actionable signal filed once as an issue in the system repository. Use
+  when a status-rollup or sprint-end skill reads the period, or the
+  technical program manager aggregates the week.
+
+  This machine has no model state and no sdlc-manager binary (st016,
+  sdlc-manager#43): the level's reports collected where they were
+  written, the facts the signals need read with gh and git, and the
+  aggregate computed by one jq declaration. The request names the level
+  (program when empty), the team (subsystem or project), the weeks (from,
+  to), the day the run is as of (date), push, and the system checkout
+  (control) and its ref.
+configuration:
+  machine: plugin/agents/aggregate/machine.yaml
+  tools: plugin/agents/aggregate/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+lifecycle: |-
+  1. Idle → Fields (Seed): reports_fields
+  2. Fields → Request (FieldsRead): reports_request
+  3. Request → Control (RequestRead): read_control
+  4. Control → Program (ControlRead): reports_program
+  5. Program → Collect (ProgramRead): reports_collect
+  6. Collect → Facts (Collected): reports_facts
+  7. Facts → Ask (FactsRead): reports_push_asked
+  8. Ask → AggregateToPush (PushAsked): reports_aggregate
+  9. Ask → Aggregate (NoPush): reports_aggregate
+  10. AggregateToPush → Push (Aggregated): reports_push
+  11. Aggregate → Done (Aggregated)
+  12. Push → Done (Pushed)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 16m
+  max_iterations: 18
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Fields, meaning: 'reports_fields reads the parameters this profile takes.'}
+- {name: Request, meaning: 'reports_request reads the run''s request.'}
+- {name: Control, meaning: 'read_control reads the system checkout''s control files and subsystem SRDs.'}
+- {name: Program, meaning: 'reports_program reads the roster and the teams.'}
+- {name: Collect, meaning: 'reports_collect reads the level''s reports, rollups, and open issues.'}
+- {name: Facts, meaning: 'reports_facts reads the ledgers, issues, and merges the signals need.'}
+- {name: Ask, meaning: 'reports_push_asked asks whether the request pushes the signals.'}
+- {name: Aggregate, meaning: 'reports_aggregate computes the aggregate.'}
+- {name: AggregateToPush, meaning: 'reports_aggregate computes the aggregate the push files.'}
+- {name: Push, meaning: 'reports_push files each actionable signal once.'}
+- {name: LintTargets, meaning: 'push_lint_targets names each issue the run filed, to lint (GH-39).'}
+- {name: Lint, meaning: 'lint_filed runs issue-lint as a child on each issue the run filed, as issue-file does (GH-39).'}
+- {name: LintReport, meaning: 'lint_report adds admission''s verdict on each filed issue to the report.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The aggregate, with what was pushed when the request pushes, is the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The request, the control checkout, the roster, or the level was refused, with its reason.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. GitHub, git, or the run failed outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: TargetsRead, trigger: The issues the run filed are named.}
+- {name: ToolDone, trigger: issue-lint linted the issue.}
+- {name: LintsDone, trigger: Every filed issue is linted.}
+- {name: LintsFailed, trigger: 'A lint did not finish; the others ran.'}
+- {name: Reported, trigger: The report is composed.}
+- {name: Seed, trigger: 'Loop initialization.'}
+- {name: FieldsRead, trigger: 'The parameters are read.'}
+- {name: RequestRead, trigger: 'The request is read.'}
+- {name: RequestRefused, trigger: 'A week or day in the request does not read.'}
+- {name: ControlRead, trigger: 'The control files are read.'}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or Markdown.'}
+- {name: ProgramRead, trigger: 'The roster and teams are read.'}
+- {name: ProgramRefused, trigger: 'No system checkout, or its roster is Markdown or unreadable.'}
+- {name: Collected, trigger: 'The collection is composed.'}
+- {name: CollectRefused, trigger: 'The level or team is refused.'}
+- {name: FactsRead, trigger: 'The facts are read.'}
+- {name: PushAsked, trigger: 'The request pushes the signals.'}
+- {name: NoPush, trigger: 'The request does not push.'}
+- {name: Aggregated, trigger: 'The aggregate is computed.'}
+- {name: Pushed, trigger: 'Each actionable signal has its issue.'}
+- {name: ToolFailed, trigger: 'A read or a filing failed, with its reason.'}
+- {name: CommandError, trigger: 'Infrastructure-level error (not a tool failure).'}
+transitions:
+- {state: Idle, signal: Seed, next: Fields, action: reports_fields, label: fields}
+- {state: Fields, signal: FieldsRead, next: Request, action: reports_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Control, signal: ControlRead, next: Program, action: reports_program, label: program}
+- {state: Program, signal: ProgramRead, next: Collect, action: reports_collect, label: collection}
+- {state: Collect, signal: Collected, next: Facts, action: reports_facts, label: facts}
+- {state: Facts, signal: FactsRead, next: Ask, action: reports_push_asked}
+- {state: Ask, signal: PushAsked, next: AggregateToPush, action: reports_aggregate, label: aggregation, summary: true}
+- {state: Ask, signal: NoPush, next: Aggregate, action: reports_aggregate, label: aggregation, summary: true}
+- {state: AggregateToPush, signal: Aggregated, next: Push, action: reports_push, label: filing, summary: true}
+- {state: Fields, signal: CommandError, next: Failed}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: Program, signal: ProgramRefused, next: Refused}
+- {state: Program, signal: CommandError, next: Failed}
+- {state: Collect, signal: CollectRefused, next: Refused}
+- {state: Collect, signal: ToolFailed, next: Failed}
+- {state: Collect, signal: CommandError, next: Failed}
+- {state: Facts, signal: ToolFailed, next: Failed}
+- {state: Facts, signal: CommandError, next: Failed}
+- {state: Ask, signal: CommandError, next: Failed}
+- {state: Aggregate, signal: Aggregated, next: Done}
+- {state: Aggregate, signal: CommandError, next: Failed}
+- {state: AggregateToPush, signal: CommandError, next: Failed}
+- {state: Push, signal: Pushed, next: LintTargets, action: push_lint_targets, label: lint_targets}
+- {state: Push, signal: ToolFailed, next: Failed}
+- {state: Push, signal: CommandError, next: Failed}
+- {state: Idle, signal: CommandError, next: Failed}
+- state: LintTargets
+  signal: TargetsRead
+  next: Lint
+  action: lint_filed
+  for_each:
+    items: $from(lint_targets).filed
+    as: filed
+    mode: sequential
+    failure: collect_all
+    continue_on: [ToolDone]
+    fail_on: [ToolFailed]
+    abort_on: [CommandError]
+    join:
+      next: Lint
+      label: linted
+      signals: {all_success: LintsDone, partial: LintsFailed, failed: LintsFailed, empty: LintsDone}
+- {state: LintTargets, signal: CommandError, next: Failed}
+- {state: Lint, signal: LintsDone, next: LintReport, action: lint_report, summary: true}
+- {state: Lint, signal: LintsFailed, next: LintReport, action: lint_report, summary: true}
+- {state: Lint, signal: CommandError, next: Failed}
+- {state: LintReport, signal: Reported, next: Done}
+- {state: LintReport, signal: CommandError, next: Failed}

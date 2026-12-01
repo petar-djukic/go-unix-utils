@@ -1,0 +1,95 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-issue-link-declarations-types
+types:
+  - name: IssueLinkInput
+    schema:
+      description: The request issue link reads, its fields at the top level or under parameters.
+      properties:
+        control:
+          description: The checkout of the program's system repository holding control/; empty finds it in or beside the run's checkout.
+          type: string
+        epic:
+          description: The epic, by same-repository id or pinned URL; give this or story.
+          type: string
+        force:
+          description: Replace the story or epic the issue already names.
+          type: boolean
+        issue:
+          description: 'The issue: its number, or project#number.'
+        project:
+          description: The issue's repository, owner/name.
+          type: string
+        story:
+          description: The story, by same-repository id or pinned URL; give this or epic.
+          type: string
+        tag:
+          description: The tag to pin a document of the team's scrum repository at, when the issue is in another repository; empty is the newest tag holding it.
+          type: string
+        parameters:
+          description: The same fields, when a runner wraps them.
+          type: object
+      type: object
+  - name: TargetInput
+    schema:
+      type: object
+      required: [request]
+      properties:
+        request: {description: "The request as read_request read it.", type: string}
+  - name: Target
+    schema:
+      description: What the Implements line names.
+      type: object
+      required: [kind, target]
+      properties:
+        kind: {description: "story or epic.", type: string}
+        target: {description: "The document's id or pinned URL, as the request names it.", type: string}
+  - name: ResolveInput
+    schema:
+      type: object
+      required: [project, kind, target, control]
+      properties:
+        project: {type: string}
+        kind: {type: string}
+        target: {type: string}
+        tag: {type: string}
+        control: {description: "The control files as read_control read them.", type: string}
+  - name: BodyInput
+    schema:
+      type: object
+      required: [request, resolved, issue]
+      properties:
+        request: {description: "The request as read_request read it.", type: string}
+        resolved: {description: "The target as link_resolve resolved it.", type: string}
+        issue: {description: "GitHub's answer to the issue's read.", type: string}
+  - name: LinkBody
+    schema:
+      description: The issue's body with its one Implements line naming the target.
+      type: object
+      required: [text, action, change_count]
+      properties:
+        text: {type: string}
+        action: {description: "linked when the body changes, else unchanged.", type: string}
+        change_count: {type: integer}
+  - name: ReportInput
+    schema:
+      type: object
+      required: [request, resolved, body, verdict]
+      properties:
+        request: {type: string}
+        resolved: {type: string}
+        body: {type: string}
+        verdict: {type: string}
+  - name: LinkReport
+    schema:
+      description: What issue link reports, as the Go word's --json did.
+      type: object
+      required: [ref, implements, action, lint]
+      properties:
+        ref: {type: string}
+        implements: {type: string}
+        action: {type: string}
+        lint: {type: object}

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The unassign machine's GitHub client: the unit as it is.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-unassign-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args: {}
+rest: {}

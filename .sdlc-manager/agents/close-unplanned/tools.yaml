@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the close-unplanned machine: no model anywhere (st008).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - unplanned_note
+  - github_get_issue
+  - close_plan
+  - still_open
+  - default_branch
+  - pop_branch_here
+  - merges_of_branch
+  - merges_since_opened
+  - brought_citing
+  - delivered_by
+  - delivered_refusal
+  - already_closed
+  - github_create_comment
+  - github_close_issue_not_planned
+  - closed_unplanned

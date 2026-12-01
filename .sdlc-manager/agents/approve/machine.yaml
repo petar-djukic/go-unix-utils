@@ -1,0 +1,142 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: approve
+purpose: |-
+  Approve an issue's branch for merge as a reviewer other than its assignee
+  (srd041): the approval is a review of the branch's pull request at its
+  head, the commit the reviewer read. Use when a person asks to approve or
+  review-approve an issue's branch.
+
+  This machine has no model state and no sdlc-manager binary (st008,
+  ARCHITECTURE decision 8): the GitHub rest unit reads the caller and the
+  issue, gh reads the branch's pull request and its reviews and posts the
+  approval, and value predicates are the word's refusals and its no-op.
+  The request names the project and issue, and the branch when it is not
+  the issue's pop branch.
+configuration:
+  machine: plugin/agents/approve/machine.yaml
+  tools: plugin/agents/approve/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+- An approval names the commit the reviewer read, and comes from someone other than the assignee
+lifecycle: |-
+  1. Idle → Request (Seed): read_request reads the project and issue
+  2. Request → Caller (RequestRead): github_get_user reads who the token is
+  3. Caller → Issue (GitHubRead): github_get_issue reads the issue
+  4. Issue → Open (GitHubRead): issue_open refuses a closed issue (IssueClosed)
+  5. Open → Mine (IssueOpen): approve_assigned reads whether the caller is an assignee
+  6. Mine → Theirs (MineRead): approve_not_assignee refuses the assignee's own approval (AssignedToYou)
+  7. Theirs → Branch (NotYourIssue): pop_branch names the branch, the request's or the pop branch
+  8. Branch → Pull (BranchNamed): pull_head reads its pull request's head, refusing a branch with none (NoPullRequest)
+  9. Pull → Plan (PullRead): approve_plan names the reviews to read and the commit to approve
+  10. Plan → Reviews (Planned): approved_already reads whether the caller approved that head
+  11. Reviews → Fresh (ReviewsRead): approve_not_yet ends in Done when they did (AlreadyApproved)
+  12. Fresh → Approve (NotApprovedYet): post_approval approves the head; GitHub refuses an author's own (ApprovalRefused)
+  13. Approve → Done (Approved)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 18
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: read_request reads the run's request.}
+- {name: Caller, meaning: 'github_get_user reads the caller''s login.'}
+- {name: Issue, meaning: github_get_issue reads the issue.}
+- {name: Open, meaning: 'issue_open compares the issue''s state with open.'}
+- {name: Mine, meaning: approve_assigned reads whether the caller is an assignee.}
+- {name: Theirs, meaning: approve_not_assignee compares that with false.}
+- {name: Branch, meaning: pop_branch names the branch.}
+- {name: Pull, meaning: 'pull_head reads the branch''s pull request.'}
+- {name: Plan, meaning: approve_plan names the reviews and the commit.}
+- {name: Reviews, meaning: 'approved_already reads the pull request''s reviews.'}
+- {name: Fresh, meaning: approve_not_yet compares that with false.}
+- {name: Approve, meaning: post_approval approves the head.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The caller's approval of the branch's head stands: posted
+    now, or already.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The approval was refused, and the signal that ended the run
+    names why: IssueClosed, AssignedToYou, NoPullRequest, or
+    ApprovalRefused when GitHub refuses it.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: The request names no repository or no issue.}
+- {name: IssueOpen, trigger: The issue is open.}
+- {name: IssueClosed, trigger: The issue is closed.}
+- {name: MineRead, trigger: Whether the caller is an assignee is read.}
+- {name: NotYourIssue, trigger: The caller is no assignee.}
+- {name: AssignedToYou, trigger: The caller is an assignee.}
+- {name: BranchNamed, trigger: The branch is named.}
+- {name: PullRead, trigger: The pull request is read.}
+- {name: NoPullRequest, trigger: The branch has no pull request.}
+- {name: Planned, trigger: The reviews and the commit are named.}
+- {name: ReviewsRead, trigger: The reviews are read.}
+- {name: ReviewsUnread, trigger: gh could not read the reviews.}
+- {name: NotApprovedYet, trigger: The caller has not approved this head.}
+- {name: AlreadyApproved, trigger: The caller approved this head already.}
+- {name: Approved, trigger: GitHub took the approval.}
+- {name: ApprovalRefused, trigger: GitHub refused the approval.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: read_request, label: request}
+- {state: Request, signal: RequestRead, next: Caller, action: github_get_user, label: me}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Caller, signal: GitHubRead, next: Issue, action: github_get_issue, label: issue}
+- {state: Caller, signal: GitHubUnauthorized, next: Refused}
+- {state: Caller, signal: GitHubForbidden, next: Refused}
+- {state: Caller, signal: GitHubUnavailable, next: Failed}
+- {state: Caller, signal: GitHubRefused, next: Failed}
+- {state: Caller, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Open, action: issue_open}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Open, signal: IssueOpen, next: Mine, action: approve_assigned, label: mine}
+- {state: Open, signal: IssueClosed, next: Refused}
+- {state: Open, signal: CommandError, next: Failed}
+- {state: Mine, signal: MineRead, next: Theirs, action: approve_not_assignee}
+- {state: Mine, signal: CommandError, next: Failed}
+- {state: Theirs, signal: NotYourIssue, next: Branch, action: pop_branch, label: branch}
+- {state: Theirs, signal: AssignedToYou, next: Refused}
+- {state: Theirs, signal: CommandError, next: Failed}
+- {state: Branch, signal: BranchNamed, next: Pull, action: pull_head, label: pull}
+- {state: Branch, signal: CommandError, next: Failed}
+- {state: Pull, signal: PullRead, next: Plan, action: approve_plan, label: plan}
+- {state: Pull, signal: NoPullRequest, next: Refused}
+- {state: Pull, signal: CommandError, next: Failed}
+- {state: Plan, signal: Planned, next: Reviews, action: approved_already, label: reviewed}
+- {state: Plan, signal: CommandError, next: Failed}
+- {state: Reviews, signal: ReviewsRead, next: Fresh, action: approve_not_yet}
+- {state: Reviews, signal: ReviewsUnread, next: Failed}
+- {state: Reviews, signal: CommandError, next: Failed}
+- {state: Fresh, signal: NotApprovedYet, next: Approve, action: post_approval, label: approval, summary: true}
+- {state: Fresh, signal: AlreadyApproved, next: Done}
+- {state: Fresh, signal: CommandError, next: Failed}
+- {state: Approve, signal: Approved, next: Done}
+- {state: Approve, signal: ApprovalRefused, next: Refused}
+- {state: Approve, signal: CommandError, next: Failed}

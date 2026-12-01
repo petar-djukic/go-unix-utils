@@ -1,0 +1,263 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The backlog-reviewer machine's word (st010, sdlc-manager#17): a yq edit of
+# a document's reviewer key, a Markdown document's front matter through the
+# corpus unit's write (st005, ARCHITECTURE decision 17, eng06), committed with
+# git on request, which the stock agent-kernel runs (tpm ARCHITECTURE
+# decisions 8 and 9). The run starts in a checkout of the repository holding
+# the document; its parameters come from the run's request.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-reviewer-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_reviewer
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # backlog reviewer: name who signs off on a document (srd013 R11.1), a
+        # tracker username, in its reviewer key, or drop it, with yq; --force
+        # replaces a reviewer the document already names, and --commit commits it on
+        # the current branch. Agents never run it: only a person names who signs off.
+        dir=. document= person= clear=no force=no commit=no
+        while [ $# -gt 0 ]; do
+          case $1 in
+            --dir) dir=$2; shift 2 ;;
+            --document) document=$2; shift 2 ;;
+            --person) person=$2; shift 2 ;;
+            --clear) clear=yes; shift ;;
+            --force) force=yes; shift ;;
+            --commit) commit=yes; shift ;;
+            *) echo "backlog reviewer: no flag $1"; exit 2 ;;
+          esac
+        done
+        if [ -z "$document" ] || { [ -z "$person" ] && [ "$clear" = no ]; } || { [ -n "$person" ] && [ "$clear" = yes ]; }; then
+          echo "backlog reviewer: name the document and one of person or clear"
+          exit 2
+        fi
+        case $person in
+          *[[:space:]/\\]*) echo "backlog reviewer: \"$person\" is not a username"; exit 2 ;;
+        esac
+        work=$(mktemp -d)
+        # What the commands say on stderr goes to a log, printed only when the word
+        # fails: agent-kernel reads stdout and stderr together, and a pass is JSON.
+        trap 'status=$?; if [ "$status" -ne 0 ]; then cat "$work/log"; fi; rm -rf "$work"; exit "$status"' EXIT
+        exec 2> "$work/log"
+        here=$(pwd)
+        root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || { echo "backlog reviewer: $dir is not inside a checkout"; exit 2; }
+        cd "$root"
+        # A corpus document is X.md, Markdown with marker tags read through the
+        # corpus unit's view and written through its front-matter write, else
+        # X.yaml, never both; the road map stays YAML (st005, ARCHITECTURE
+        # decision 17, eng06). The profiles are SDLC_MANAGER_AGENTS', else the
+        # vendored release's, else this repository's own, with the schemas beside
+        # them; agent-kernel is the one on PATH. A YAML corpus needs neither.
+        agents=$(printenv SDLC_MANAGER_AGENTS || true)
+        if [ -z "$agents" ]; then
+          for a in "$here/.sdlc-manager/agents" "$here/plugin/agents" "$root/.sdlc-manager/agents" "$root/plugin/agents"; do
+            if [ -f "$a/corpus-view/profile.yaml" ]; then agents=$a; break; fi
+          done
+        fi
+        corpus() {
+          if [ -z "$agents" ] || [ ! -f "$agents/$1/profile.yaml" ]; then
+            echo "backlog reviewer: $2 is Markdown, and no $1 profile is vendored here to read and write it; take the release that reads Markdown with the upgrade"
+            exit 2
+          fi
+          command -v agent-kernel > /dev/null || { echo "backlog reviewer: $2 is Markdown, and agent-kernel is not on PATH to read and write it"; exit 2; }
+        }
+        # tree <file>: the document as JSON, a Markdown one through the view.
+        tree() {
+          case $1 in
+            *.md)
+              corpus corpus-view "$1"
+              jq -n -c --arg dir "$root" --arg stem "$(printf '%s' "$1" | sed 's/[.]md$//')" --arg out "$work/view" --arg agents "$agents" \
+                '{dir: $dir, paths: [$stem], out: $out, profiles: $agents}' > "$work/view.json"
+              if ! agent-kernel --profile "$agents/corpus-view/profile.yaml" --directory "$root" --request "$work/view.json" > "$work/view.out" 2>> "$work/log"; then
+                echo "backlog reviewer: $1 does not read: $(jq -r '.refused // [] | join("; ")' "$work/view.out" 2> /dev/null || head -c 400 "$work/view.out")"
+                exit 2
+              fi
+              cat "$work/view/$(printf '%s' "$1" | sed 's/[.]md$/.yaml/')" ;;
+            *) yq -o=json -I=0 '.' "$1" ;;
+          esac
+        }
+        # front <file> <expression>: one write of a Markdown document's front
+        # matter through the corpus unit, read back within its schema and
+        # restored when it does not.
+        front() {
+          corpus corpus-write "$1"
+          s=
+          if [ -d "$(dirname "$agents")/schemas" ]; then s=$(dirname "$agents")/schemas; fi
+          jq -n -c --arg dir "$root" --arg path "$1" --arg expr "$2" --arg agents "$agents" --arg schemas "$s" \
+            '{dir: $dir, path: $path, frontmatter: $expr, profiles: $agents} + (if ($schemas | length) > 0 then {schemas: $schemas} else {} end)' > "$work/write.json"
+          if ! agent-kernel --profile "$agents/corpus-write/profile.yaml" --directory "$root" --request "$work/write.json" > "$work/write.out" 2>> "$work/log"; then
+            echo "backlog reviewer: $(grep -v '^[{]' "$work/write.out" | tail -n 1 | sed 's/^corpus write: //')"
+            exit 2
+          fi
+        }
+        # form <stem>: the document a stem names, X.md else X.yaml; why, and
+        # failure, when it is held in both forms; failure when in neither.
+        form() {
+          if [ -f "$1.md" ] && [ -f "$1.yaml" ]; then echo "$1.md and $1.yaml both hold the document; keep one of the two"; return 1; fi
+          if [ -f "$1.md" ]; then printf '%s\n' "$1.md"; return 0; fi
+          if [ -f "$1.yaml" ]; then printf '%s\n' "$1.yaml"; return 0; fi
+          return 1
+        }
+        # find_document <name>: the signed document a name means, by its id or its
+        # path in the checkout (srd045 R2.6): the vision, the architecture, the road
+        # map, an SRD, a use case, or a planning document; empty, with why on
+        # stdout, when the checkout holds none.
+        signed() {
+          case $1 in
+            docs/VISION.yaml | docs/ARCHITECTURE.yaml | docs/road-map.yaml) return 0 ;;
+            docs/specs/software-requirements/*/* | docs/specs/objectives/*/* | docs/specs/use-cases/*/*) return 1 ;;
+            docs/specs/themes/*/* | docs/specs/initiatives/*/* | docs/specs/epics/*/* | docs/specs/features/*/* | docs/specs/stories/*/*) return 1 ;;
+            docs/specs/software-requirements/*.yaml | docs/specs/objectives/*.yaml | docs/specs/use-cases/*.yaml) return 0 ;;
+            docs/specs/themes/*.yaml | docs/specs/initiatives/*.yaml | docs/specs/epics/*.yaml | docs/specs/features/*.yaml | docs/specs/stories/*.yaml) return 0 ;;
+          esac
+          return 1
+        }
+        find_document() {
+          case $1 in
+            */*)
+              stem=$(printf '%s' "$1" | sed -E 's/[.](md|yaml)$//')
+              if ! signed "$stem.yaml" || [ "$1" = docs/road-map.md ]; then
+                echo "$1 carries no authors or reviewer: it is not the vision, the architecture, the road map, an SRD, a use case, or a planning document"
+                return 1
+              fi
+              if [ "$stem" = docs/road-map ]; then
+                if [ -f docs/road-map.yaml ]; then echo docs/road-map.yaml; return 0; fi
+              elif p=$(form "$stem"); then
+                printf '%s\n' "$p"
+                return 0
+              elif [ -n "$p" ]; then
+                echo "$p"
+                return 1
+              fi
+              echo "$(pwd) holds no $1"
+              return 1 ;;
+          esac
+          case $1 in
+            th[0-9]*) set -- "$1" docs/specs/themes ;;
+            in[0-9]*) set -- "$1" docs/specs/initiatives ;;
+            obj[0-9]*) set -- "$1" docs/specs/objectives ;;
+            ep[0-9]*) set -- "$1" docs/specs/epics ;;
+            ft[0-9]*) set -- "$1" docs/specs/features ;;
+            st[0-9]*) set -- "$1" docs/specs/stories ;;
+            *) set -- "$1" docs/specs/hierarchy-none ;;
+          esac
+          for s in "$2/$1" "docs/specs/software-requirements/$1" "docs/specs/use-cases/$1"; do
+            if p=$(form "$s"); then printf '%s\n' "$p"; return 0; fi
+            if [ -n "$p" ]; then echo "$p"; return 1; fi
+          done
+          for s in docs/VISION docs/ARCHITECTURE; do
+            if p=$(form "$s"); then
+              if [ "$(tree "$p" | jq -r '.id // ""' 2>/dev/null)" = "$1" ]; then printf '%s\n' "$p"; return 0; fi
+            elif [ -n "$p" ]; then
+              echo "$p"
+              return 1
+            fi
+          done
+          if [ -f docs/road-map.yaml ] && [ "$(yq -r '.id // ""' docs/road-map.yaml 2>/dev/null)" = "$1" ]; then echo docs/road-map.yaml; return 0; fi
+          echo "$(pwd) holds no document $1"
+          return 1
+        }
+        path=$(find_document "$document") || { echo "backlog reviewer: $path"; exit 2; }
+        case $path in
+          *.md)
+            tree "$path" > "$work/tree.json"
+            previous=$(jq -r '.reviewer // ""' "$work/tree.json") ;;
+          *)
+            previous=$(yq -r '.reviewer // ""' "$path" 2>&1) || { echo "backlog reviewer: $path does not read as YAML: $previous"; exit 2; } ;;
+        esac
+        if [ -n "$previous" ] && [ "$previous" != "$person" ] && [ -n "$person" ] && [ "$force" = no ]; then
+          echo "backlog reviewer: $path names $previous as its reviewer; force replaces them"
+          exit 2
+        fi
+        action=unchanged
+        if [ "$previous" != "$person" ]; then
+          # A Markdown document's reviewer is in its front matter, written
+          # through the corpus unit.
+          write='if has("reviewer") then .reviewer = $r
+              else (pick(["id", "title", "status", "retired_in", "replaced_by", "authors"]) + {"reviewer": $r}) * . end'
+          if [ -z "$person" ]; then
+            action=dropped
+            case $path in
+              *.md) front "$path" 'del(.reviewer)' ;;
+              *) yq -i 'del(.reviewer)' "$path" ;;
+            esac
+          else
+            action=named
+            case $path in
+              *.md) front "$path" "$(jq -rn --arg r "$person" '$r | tojson') as \$r | $write" ;;
+              *) REVIEWER=$person yq -i "strenv(REVIEWER) as \$r | $write" "$path" ;;
+            esac
+          fi
+        fi
+        sha=
+        if [ "$commit" = yes ] && [ "$action" != unchanged ]; then
+          git add -- "$path"
+          git commit -q -m "$path: reviewer $action (the backlog-reviewer profile)"
+          sha=$(git rev-parse HEAD)
+        fi
+        jq -cn --arg path "$path" --arg reviewer "$person" --arg previous "$previous" --arg action "$action" --arg sha "$sha" \
+          '{path: $path, reviewer: $reviewer, previous: $previous, action: $action, commit: $sha} | with_entries(select(.value != ""))'
+      - backlog-reviewer
+    visibility: internal
+    description: 'Name who signs off on a document, in its reviewer key, or drop it (srd013 R11.1).'
+    category: boundary
+    signature:
+      input: builtin.Message<sdlc-manager-backlog-reviewer-declarations-types.BacklogReviewerInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<sdlc-manager-backlog-reviewer-declarations-types.BacklogReviewerResult>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone, parse: json}
+      - {default: ToolFailed}
+    output:
+      description: "The reviewer word's report as JSON: the document, who it names now and named before, what it did, and the commit."
+    side_effects:
+      - kind: filesystem_write
+        target: the document
+        description: "Writes the reviewer into the document's reviewer key, a Markdown document's front matter through the corpus-write profile on agent-kernel, which reads it back within its schema, and, with commit, commits it."
+    reversibility:
+      classification: irreversible
+      requires_confirmation: false
+    undo:
+      strategy: noop
+      description: "The word's write is a person's to reverse, by naming the reviewer again."
+    errors:
+      - signal: CommandError
+        condition: the shell cannot start
+        message_shape: 'backlog_reviewer: <error>'
+        state_after_failure: nothing ran
+      - signal: ToolFailed
+        condition: the request names no document, neither or both of person and clear, a person who is not a username, a document the checkout does not hold or holds both as Markdown and as YAML, one that names another reviewer without force, or a Markdown write that does not read back within its schema
+        message_shape: 'backlog reviewer: <reason>'
+        state_after_failure: the document is as it was
+    argv:
+      - field: dir
+        flag: --dir
+        source: $from(seed).dir
+        optional: true
+      - field: document
+        flag: --document
+        source: $from(seed).document
+        optional: true
+      - field: person
+        flag: --person
+        source: $from(seed).person
+        optional: true
+      - field: clear
+        flag: --clear
+        bool_flag: true
+      - field: force
+        flag: --force
+        bool_flag: true
+      - field: commit
+        flag: --commit
+        bool_flag: true

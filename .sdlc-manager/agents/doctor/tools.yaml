@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Tool selection for the doctor machine: no model anywhere (st017).
+kind: tool-selection
+schema_version: 1
+tools:
+  - doctor_request
+  # The doctor's plan (doctor-machine.yaml).
+  - doctor_facts
+  - doctor_found
+  - doctor_site_level
+  - doctor_site
+  - scaffold_request_doctor
+  - install_skills_render
+  - install_skills_plan
+  - scaffold_plan
+  - doctor_skills_file
+  - doctor_plan
+  # The repair.
+  - doctor_apply

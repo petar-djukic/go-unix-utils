@@ -1,0 +1,138 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# release gate as a machine template (st013 R1.2; srd015 R1, srd008 R2;
+# srd064): it starts in Tree, awaiting agent-core's tree_status, which the
+# word before it runs on leaving with the label tree. It refuses a dirty
+# checkout and a policy that declares no gate for the artifact, reads HEAD,
+# the release issue, its comments and reactions, and the peer read, runs
+# each check the policy declares, and posts each result as an evidence event
+# on the release issue. Gated is reached on the transition that runs
+# next_action when the gate held, every check passing or only a peer read
+# pending (R1.3); GateFailed when a check failed, its evidence posted all the
+# same. It reads the labels request, release, policy, and candidate; the
+# report it publishes is labelled report.
+kind: machine
+schema_version: 1
+unit: sdlc-manager-release-gate-machine
+purpose: |-
+  release gate: run the checks the policy declares for the candidate at
+  HEAD, each in its named environment, and post each result as an evidence
+  event on the release issue.
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the host runs on leaving to Gated, the tag's tree_status or the report a gate run on its own ends with.
+  - name: next_label
+    type: string
+    default: ""
+    description: The label of next_action's output.
+initial_state: Tree
+states:
+- {name: Tree, meaning: tree_status reads whether the checkout is clean.}
+- {name: Clean, meaning: tree_clean refuses a dirty checkout.}
+- {name: Declared, meaning: gate_declared refuses a policy with no gate for the artifact.}
+- {name: Head, meaning: head_revision reads HEAD.}
+- {name: Issue, meaning: github_get_issue reads the release issue.}
+- {name: Comments, meaning: issue_comments reads its comments.}
+- {name: Reactions, meaning: github_list_reactions reads its reactions.}
+- {name: Peer, meaning: peer_read reads whether someone else read it.}
+- {name: Run, meaning: gate_run runs the checks.}
+- {name: Report, meaning: gate_report reports them and writes their evidence.}
+- {name: Post, meaning: gate_post posts the evidence on the release issue.}
+- {name: Held, meaning: gate_held asks whether the gate held.}
+- name: Gated
+  run_status: succeeded
+  meaning: |
+    Final. Every check passed, or all but a pending peer read did, and the
+    evidence is on the release issue; the host maps it to what follows.
+- name: GateFailed
+  run_status: failed
+  meaning: |
+    Final. A check failed, or could not run, and its evidence says why on
+    the release issue; no tag follows the gate.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Final. Nothing ran: the checkout is dirty, the policy declares no gate
+    for the artifact and no default, or the release issue cannot be read.
+    The signal that ended it names why.
+- name: Unposted
+  run_status: failed
+  meaning: |
+    Final. The checks ran but GitHub refused an evidence comment; the ones
+    before it are posted, and a release tag reads the run as incomplete.
+- {name: Failed, run_status: failed, meaning: Final. GitHub or a tool failed outside the gate's refusals.}
+terminal_states:
+- Gated
+- GateFailed
+- Refused
+- Unposted
+- Failed
+signals:
+- {name: ToolDone, trigger: tree_status read the checkout.}
+- {name: ToolFailed, trigger: The run is in no git checkout.}
+- {name: TreeClean, trigger: The checkout is clean.}
+- {name: TreeDirty, trigger: The checkout has changes.}
+- {name: GateDeclared, trigger: The policy declares checks for the artifact.}
+- {name: NoGate, trigger: The policy declares no checks for the artifact and no default.}
+- {name: HeadRead, trigger: HEAD is read.}
+- {name: CommentsRead, trigger: 'The release issue''s comments are read.'}
+- {name: CommentsUnread, trigger: 'gh could not read the release issue''s comments.'}
+- {name: PeerRead, trigger: The peer read is read.}
+- {name: GateRan, trigger: The checks ran.}
+- {name: GateReported, trigger: The report and its evidence are written.}
+- {name: EvidencePosted, trigger: The evidence is on the release issue.}
+- {name: EvidenceUnposted, trigger: GitHub refused an evidence comment.}
+- {name: GateHeld, trigger: 'Every check passed, or only a peer read is pending.'}
+- {name: GateNotHeld, trigger: A check failed.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubMissing, trigger: GitHub has no such issue.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Tree, signal: ToolDone, next: Clean, action: tree_clean}
+- {state: Tree, signal: ToolFailed, next: Refused}
+- {state: Tree, signal: CommandError, next: Failed}
+- {state: Clean, signal: TreeClean, next: Declared, action: gate_declared}
+- {state: Clean, signal: TreeDirty, next: Refused}
+- {state: Clean, signal: CommandError, next: Failed}
+- {state: Declared, signal: GateDeclared, next: Head, action: head_revision, label: head}
+- {state: Declared, signal: NoGate, next: Refused}
+- {state: Declared, signal: CommandError, next: Failed}
+- {state: Head, signal: HeadRead, next: Issue, action: github_get_issue, label: issue}
+- {state: Head, signal: ToolFailed, next: Refused}
+- {state: Head, signal: CommandError, next: Failed}
+- {state: Issue, signal: GitHubRead, next: Comments, action: issue_comments, label: comments}
+- {state: Issue, signal: GitHubMissing, next: Refused}
+- {state: Issue, signal: GitHubUnauthorized, next: Refused}
+- {state: Issue, signal: GitHubForbidden, next: Refused}
+- {state: Issue, signal: GitHubUnavailable, next: Failed}
+- {state: Issue, signal: GitHubRefused, next: Failed}
+- {state: Issue, signal: CommandError, next: Failed}
+- {state: Comments, signal: CommentsRead, next: Reactions, action: github_list_reactions, label: reactions}
+- {state: Comments, signal: CommentsUnread, next: Failed}
+- {state: Comments, signal: CommandError, next: Failed}
+- {state: Reactions, signal: GitHubRead, next: Peer, action: peer_read, label: peer}
+- {state: Reactions, signal: GitHubMissing, next: Refused}
+- {state: Reactions, signal: GitHubUnauthorized, next: Refused}
+- {state: Reactions, signal: GitHubForbidden, next: Refused}
+- {state: Reactions, signal: GitHubUnavailable, next: Failed}
+- {state: Reactions, signal: GitHubRefused, next: Failed}
+- {state: Reactions, signal: CommandError, next: Failed}
+- {state: Peer, signal: PeerRead, next: Run, action: gate_run, label: ran}
+- {state: Peer, signal: CommandError, next: Failed}
+- {state: Run, signal: GateRan, next: Report, action: gate_report, label: report, summary: true}
+- {state: Run, signal: ToolFailed, next: Refused}
+- {state: Run, signal: CommandError, next: Failed}
+- {state: Report, signal: GateReported, next: Post, action: gate_post, label: posted}
+- {state: Report, signal: CommandError, next: Failed}
+- {state: Post, signal: EvidencePosted, next: Held, action: gate_held}
+- {state: Post, signal: EvidenceUnposted, next: Unposted}
+- {state: Post, signal: CommandError, next: Failed}
+- {state: Held, signal: GateHeld, next: Gated, action: $param(next_action), label: $param(next_label)}
+- {state: Held, signal: GateNotHeld, next: GateFailed}
+- {state: Held, signal: CommandError, next: Failed}

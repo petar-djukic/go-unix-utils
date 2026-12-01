@@ -1,0 +1,72 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: issue-list
+purpose: |-
+  List a project's open issues (srd013): the ones implementing a story or
+  under an epic, in the order implement works them, or the ones assigned
+  to the caller. Use when a person asks what is assigned to them, or a
+  model skill's steps list issues without a model.
+
+  This machine has no model state and no sdlc-manager binary (st012,
+  ARCHITECTURE decision 8): yq reads the YAML hierarchy for an epic, gh
+  reads the open issues, and jq orders them by their stories' rank, then
+  by number, an issue an open Blocked-by target holds back listed apart.
+  The request names the project and one of implements, epic, or mine.
+  Listing what the caller signs off on is not served yet: it is refused.
+configuration:
+  machine: plugin/agents/issue-list/machine.yaml
+  tools: plugin/agents/issue-list/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- Nothing is written; a refusal ends the run in Refused with the reason
+lifecycle: |-
+  1. Idle → Request (Seed): list_request reads which list the request asks for
+  2. Request → Control (RequestRead): read_control reads the program's repositories
+  3. Control → List (ControlRead): issue_list lists the issues
+  4. List → Done (Listed)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 5m
+  max_iterations: 10
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: list_request reads the run's request.}
+- {name: Control, meaning: read_control reads the program's control files.}
+- {name: List, meaning: issue_list lists the issues.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The run's output is the list: the stories read, the issues
+    that can be worked now, and those a blocker holds back.
+- name: Refused
+  run_status: failed
+  meaning: Terminal. The list was refused, and the run's last output says why.
+- {name: Failed, run_status: failed, meaning: Terminal. An infrastructure error outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request asks for one list.}
+- {name: RequestRefused, trigger: 'The request asks for none, several, or reviewing.'}
+- {name: ControlRead, trigger: The control files are read.}
+- {name: ControlRefused, trigger: 'The control checkout is missing, ambiguous, or still in Markdown.'}
+- {name: Listed, trigger: The issues are listed.}
+- {name: ListRefused, trigger: 'No such epic, no repository, or unreadable issues.'}
+- {name: CommandError, trigger: Infrastructure-level error.}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: list_request, label: request}
+- {state: Request, signal: RequestRead, next: Control, action: read_control, label: control}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Control, signal: ControlRead, next: List, action: issue_list, label: listed, summary: true}
+- {state: Control, signal: ControlRefused, next: Refused}
+- {state: Control, signal: CommandError, next: Failed}
+- {state: List, signal: Listed, next: Done}
+- {state: List, signal: ListRefused, next: Refused}
+- {state: List, signal: CommandError, next: Failed}

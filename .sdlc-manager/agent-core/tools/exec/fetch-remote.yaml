@@ -1,0 +1,53 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-fetch-remote
+imports:
+  - fetch-remote-types.yaml
+tools:
+  - name: fetch_remote
+    type: exec
+    binary: git
+    args:
+      - fetch
+      - --tags
+      - --quiet
+    description: Fetch the remote's branches and tags into local remote-tracking refs, so a release compares against what the remote holds now.
+    precondition: git_repo
+    category: boundary
+    side_effects:
+      - kind: external_api
+        target: git_remote
+        state: read_only
+        description: Reads from the remote over the network.
+      - kind: filesystem_read
+        target: git_repository
+        state: read_only
+        description: Refreshes the remote-tracking cache under .git, a mirror of the remote; no working-tree or branch ref changes.
+    reversibility:
+      classification: reversible
+    undo:
+      strategy: noop
+      description: Remote-tracking refs mirror the remote and are refreshed by the next fetch.
+    signature:
+      input: builtin.Message<exec-fetch-remote-types.FetchRemoteInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-fetch-remote-types.FetchRemoteOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from `git fetch`.
+    errors:
+      - signal: CommandError
+        condition: the git process cannot be started
+        message_shape: 'fetch_remote: <error>'
+        state_after_failure: refs are unchanged
+      - signal: ToolFailed
+        condition: the remote is unreachable or `git fetch` exits non-zero
+        message_shape: '<captured git output>'
+        state_after_failure: refs are unchanged
+    argv:
+      - default: origin
+        field: remote
+        positional: true

@@ -1,0 +1,177 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# The types of analytics.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: builtin-otlp-analytics-types
+types:
+  - name: SpoolSpanBreakdownInput
+    schema:
+      properties:
+        baseline:
+          type: object
+        selection:
+          type: object
+        top_n:
+          type: integer
+      type: object
+  - name: SpoolSpanBreakdownOutput
+    schema:
+      properties:
+        dropped:
+          type: integer
+        exemplar_trace_ids:
+          items:
+            type: string
+          type: array
+        inside_total:
+          type: integer
+        outside_total:
+          type: integer
+        ranked:
+          items:
+            properties:
+              inside_count:
+                type: integer
+              inside_proportion:
+                type: number
+              key:
+                type: string
+              outside_count:
+                type: integer
+              outside_proportion:
+                type: number
+              score:
+                type: number
+              value:
+                type: string
+            type: object
+          type: array
+        skipped_lines:
+          type: integer
+      required:
+        - inside_total
+        - outside_total
+        - exemplar_trace_ids
+        - ranked
+        - dropped
+        - skipped_lines
+      type: object
+  - name: SpoolSpanGroupByInput
+    schema:
+      properties:
+        attributes:
+          type: object
+        end_ms:
+          type: integer
+        group_by:
+          type: string
+        max_duration_ms:
+          type: integer
+        min_duration_ms:
+          type: integer
+        service:
+          type: string
+        span_name:
+          type: string
+        start_ms:
+          type: integer
+        top_n:
+          type: integer
+      type: object
+  - name: SpoolSpanGroupByOutput
+    schema:
+      properties:
+        dropped_groups:
+          type: integer
+        dropped_span_total:
+          type: integer
+        exemplar_trace_ids:
+          items:
+            type: string
+          type: array
+        group_by:
+          type: string
+        groups:
+          items:
+            properties:
+              count:
+                type: integer
+              value:
+                type: string
+            required:
+              - value
+              - count
+            type: object
+          type: array
+        matched:
+          type: integer
+        skipped_lines:
+          type: integer
+      required:
+        - matched
+        - exemplar_trace_ids
+        - skipped_lines
+        - group_by
+        - groups
+        - dropped_groups
+        - dropped_span_total
+      type: object
+  - name: SpoolSpanHeatmapInput
+    schema:
+      properties:
+        attributes:
+          type: object
+        end_ms:
+          type: integer
+        max_duration_ms:
+          type: integer
+        min_duration_ms:
+          type: integer
+        service:
+          type: string
+        span_name:
+          type: string
+        start_ms:
+          type: integer
+        time_buckets:
+          type: integer
+      type: object
+  - name: SpoolSpanHeatmapOutput
+    schema:
+      properties:
+        exemplar_trace_ids:
+          items:
+            type: string
+          type: array
+        heatmap:
+          properties:
+            cells:
+              items:
+                items:
+                  type: integer
+                type: array
+              type: array
+            duration_bucket_boundaries:
+              items:
+                type: integer
+              type: array
+            time_bucket_boundaries:
+              items:
+                type: integer
+              type: array
+          required:
+            - time_bucket_boundaries
+            - duration_bucket_boundaries
+            - cells
+          type: object
+        matched:
+          type: integer
+        skipped_lines:
+          type: integer
+      required:
+        - heatmap
+        - matched
+        - exemplar_trace_ids
+        - skipped_lines
+      type: object

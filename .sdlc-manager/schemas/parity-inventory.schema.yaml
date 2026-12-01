@@ -1,0 +1,124 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# The Nokia parity inventory (st004): docs/parity/nokia-inventory.yaml,
+# which mage parity writes from Nokia's history. It is sdlc-manager's own
+# record, not a program document design.md declares. Every Nokia commit
+# touching scrum-master from the fork through the release the program runs
+# is one entry with one decision: present in the vendoring, declined with
+# its reason, ported by a commit of this repository, or to port by a story.
+# A document's keys follow the order of properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Nokia parity inventory
+description: Every Nokia scrum-master commit in range, each with its parity decision (st004).
+type: object
+required: [id, title, source, counts, commits]
+properties:
+  id:
+    description: The inventory's id.
+    const: nokia-inventory
+  title:
+    description: What the inventory lists.
+    $ref: common.schema.yaml#/$defs/name
+  source:
+    description: Where the commits come from.
+    type: object
+    required: [repository, paths, fork, vendored, release, release_commit]
+    properties:
+      repository:
+        description: Nokia's repository, owner/name.
+        type: string
+        pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+      paths:
+        description: The paths scrum-master's files lived at in the range, renames followed back from the release.
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {$ref: common.schema.yaml#/$defs/name}
+      fork:
+        description: The commit the range starts after, the line's fork from Nokia.
+        $ref: '#/$defs/hash'
+      vendored:
+        description: The commit the line vendored scrum-master from (GH-781).
+        $ref: '#/$defs/hash'
+      release:
+        description: The Nokia release the range ends at.
+        type: string
+        pattern: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+      release_commit:
+        description: The release's commit.
+        $ref: '#/$defs/hash'
+    additionalProperties: false
+  counts:
+    description: How many entries carry each decision.
+    type: object
+    required: [present, declined, ported, to_port]
+    properties:
+      present: {$ref: '#/$defs/count'}
+      declined: {$ref: '#/$defs/count'}
+      ported: {$ref: '#/$defs/count'}
+      to_port: {$ref: '#/$defs/count'}
+    additionalProperties: false
+  commits:
+    description: Each Nokia commit in range, oldest first.
+    type: array
+    minItems: 1
+    items: {$ref: '#/$defs/commit'}
+additionalProperties: false
+$defs:
+  hash:
+    description: A full git commit hash.
+    type: string
+    pattern: '^[0-9a-f]{40}$'
+  count:
+    type: integer
+    minimum: 0
+  commit:
+    description: One Nokia commit, its decision, and what the decision needs.
+    type: object
+    required: [hash, date, subject, issues, decision]
+    properties:
+      hash: {$ref: '#/$defs/hash'}
+      date:
+        description: The commit's author date.
+        $ref: common.schema.yaml#/$defs/date
+      subject:
+        description: The commit's subject line.
+        $ref: common.schema.yaml#/$defs/name
+      issues:
+        description: The Nokia issues the commit cites, its subject's or else its body's.
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^GH-[0-9]+$'
+      decision:
+        description: present, declined, ported, or to_port.
+        enum: [present, declined, ported, to_port]
+      reason:
+        description: Why a declined commit is left out.
+        $ref: common.schema.yaml#/$defs/name
+      ported_by:
+        description: The commit of this repository that ports it.
+        $ref: '#/$defs/hash'
+      ported_in:
+        description: The issue that ported it.
+        $ref: common.schema.yaml#/$defs/name
+      story:
+        description: The story that ports it, by its id.
+        type: string
+        pattern: '^st[0-9]{3}-[a-z0-9-]+$'
+      note:
+        description: What of the commit its decision leaves out, when anything.
+        $ref: common.schema.yaml#/$defs/name
+    additionalProperties: false
+    allOf:
+    - if: {required: [decision], properties: {decision: {const: declined}}}
+      then: {required: [reason], not: {anyOf: [{required: [ported_by]}, {required: [ported_in]}, {required: [story]}]}}
+    - if: {required: [decision], properties: {decision: {const: ported}}}
+      then: {required: [ported_by, ported_in], not: {anyOf: [{required: [reason]}, {required: [story]}]}}
+    - if: {required: [decision], properties: {decision: {const: to_port}}}
+      then: {required: [story], not: {anyOf: [{required: [reason]}, {required: [ported_by]}, {required: [ported_in]}]}}
+    - if: {required: [decision], properties: {decision: {const: present}}}
+      then: {not: {anyOf: [{required: [reason]}, {required: [ported_by]}, {required: [ported_in]}, {required: [story]}]}}

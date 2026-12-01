@@ -1,0 +1,104 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: milestone
+purpose: |-
+  Create a milestone in a repository by title, with an optional description
+  and due date, or reuse the one of that title it has (sdlc-manager#293).
+  Use when a person asks to make a milestone in a member, such as a later
+  release that issues move to, which release-milestone does not copy from
+  the system repository.
+
+  This machine has no model state and no sdlc-manager binary (st008,
+  ARCHITECTURE decision 8): the GitHub rest unit lists the repository's
+  milestones and creates the one it lacks. It touches no issue, the
+  sprint-end and Sprint issues among them.
+configuration:
+  machine: plugin/agents/milestone/machine.yaml
+  tools: plugin/agents/milestone/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+- A repository that has a milestone of the title is unchanged, so a second run changes nothing
+lifecycle: |-
+  1. Idle → Request (Seed): milestone_request reads the repository and the milestone's title, description, and due date
+  2. Request → Listed (RequestRead): github_list_milestones lists the repository's milestones
+  3. Listed → Existing (GitHubRead): milestone_existing finds one of the title
+  4. Existing → Done (Present): it is reused, its report changed false
+  5. Existing → Create (Absent): github_create_milestone creates it, with its due date
+  5a. Existing → Create (AbsentUndated): github_create_milestone_undated creates it with no due date, its body naming no due_on, which GitHub refuses as null (sdlc-manager#324)
+  6. Create → Report (GitHubCreated): milestone_created reports it, changed true
+  7. Report → Done (Reported)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 2m
+  max_iterations: 10
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: milestone_request reads the run's request.}
+- {name: Listed, meaning: github_list_milestones lists the repository's milestones.}
+- {name: Existing, meaning: milestone_existing asks whether one has the title.}
+- {name: Create, meaning: github_create_milestone or github_create_milestone_undated creates the milestone.}
+- {name: Report, meaning: milestone_created reports the milestone created.}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The repository has the milestone: created now, or already
+    there, which the report's changed false says.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. The run was refused, and the signal that ended it names why:
+    RequestRefused when the request names no repository, no title, or a
+    malformed due date.
+- {name: Failed, run_status: failed, meaning: Terminal. GitHub or the run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names the repository and the milestone.}
+- {name: RequestRefused, trigger: 'The request names no repository, no title, or a malformed due date.'}
+- {name: Present, trigger: The repository has a milestone of the title.}
+- {name: Absent, trigger: 'The repository has none of the title, and the request names a due date.'}
+- {name: AbsentUndated, trigger: 'The repository has none of the title, and the request names no due date.'}
+- {name: Reported, trigger: The report is written.}
+- {name: GitHubRead, trigger: GitHub answered the read.}
+- {name: GitHubCreated, trigger: GitHub created the milestone.}
+- {name: GitHubMissing, trigger: GitHub has no such repository.}
+- {name: GitHubUnauthorized, trigger: GitHub does not accept the token.}
+- {name: GitHubForbidden, trigger: 'The token may not do this, or the rate limit is spent.'}
+- {name: GitHubRejected, trigger: 'GitHub refused the request''s content.'}
+- {name: GitHubUnavailable, trigger: GitHub failed.}
+- {name: GitHubRefused, trigger: 'The request''s target is outside the client''s allowlist.'}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: milestone_request, label: request}
+- {state: Request, signal: RequestRead, next: Listed, action: github_list_milestones, label: milestones}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- {state: Listed, signal: GitHubRead, next: Existing, action: milestone_existing, label: report, summary: true}
+- {state: Listed, signal: GitHubMissing, next: Refused}
+- {state: Listed, signal: GitHubUnauthorized, next: Refused}
+- {state: Listed, signal: GitHubForbidden, next: Refused}
+- {state: Listed, signal: GitHubUnavailable, next: Failed}
+- {state: Listed, signal: GitHubRefused, next: Failed}
+- {state: Listed, signal: CommandError, next: Failed}
+- {state: Existing, signal: Present, next: Done}
+- {state: Existing, signal: Absent, next: Create, action: github_create_milestone, label: created}
+- {state: Existing, signal: AbsentUndated, next: Create, action: github_create_milestone_undated, label: created}
+- {state: Existing, signal: CommandError, next: Failed}
+- {state: Create, signal: GitHubCreated, next: Report, action: milestone_created, label: report, summary: true}
+- {state: Create, signal: GitHubMissing, next: Refused}
+- {state: Create, signal: GitHubRejected, next: Refused}
+- {state: Create, signal: GitHubUnauthorized, next: Refused}
+- {state: Create, signal: GitHubForbidden, next: Refused}
+- {state: Create, signal: GitHubUnavailable, next: Failed}
+- {state: Create, signal: GitHubRefused, next: Failed}
+- {state: Create, signal: CommandError, next: Failed}
+- {state: Report, signal: Reported, next: Done}
+- {state: Report, signal: CommandError, next: Failed}

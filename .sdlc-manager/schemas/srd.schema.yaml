@@ -1,0 +1,63 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# An SRD as YAML (st006): one schema for design.md's srd, subsystem_srd,
+# component_srd, and environment_srd, whose required fields are the srd's and
+# whose context holds the items any of them lists. A document's keys, and its
+# context's, follow the order of properties here, the order the format
+# library prints an SRD in.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Software requirements document
+description: The requirements of a subsystem, a component, an environment, or one skill, with checkable criteria.
+type: object
+required: [id, title, problem, goals, requirements, non_goals, acceptance_criteria]
+properties:
+  id:
+    type: string
+    pattern: '^srd[0-9]{3}-[a-z0-9-]+$'
+  title: {$ref: common.schema.yaml#/$defs/name}
+  status: {$ref: common.schema.yaml#/$defs/name}
+  retired_in: {$ref: common.schema.yaml#/$defs/version}
+  replaced_by: {$ref: common.schema.yaml#/$defs/references}
+  authors: {$ref: common.schema.yaml#/$defs/authors}
+  reviewer: {$ref: common.schema.yaml#/$defs/name}
+  context:
+    type: object
+    properties:
+      owner:
+        description: The subsystem's or environment's owner; a subsystem's is a Product Owner.
+        $ref: common.schema.yaml#/$defs/name
+      scrum_repository:
+        description: The team's planning repository, apart from its code (GH-2738).
+        $ref: common.schema.yaml#/$defs/name
+      initiative:
+        description: The initiative document a repository of the initiative role holds the epics and features of (in001-short-name), which the program registry reads.
+        $ref: common.schema.yaml#/$defs/reference
+      component:
+        description: A component SRD's component, the id its repository's ARCHITECTURE declares (GH-2828).
+        $ref: common.schema.yaml#/$defs/references
+      trigger:
+        description: What promotes a build into an environment.
+        enum: [each_subsystem_release, nightly_latest, both, human_approval]
+    additionalProperties: false
+  problem: {$ref: common.schema.yaml#/$defs/text}
+  goals: {$ref: common.schema.yaml#/$defs/goals}
+  requirements: {$ref: common.schema.yaml#/$defs/requirements}
+  non_goals: {$ref: common.schema.yaml#/$defs/non_goals}
+  acceptance_criteria: {$ref: common.schema.yaml#/$defs/acceptance_criteria}
+  implementation_targets:
+    description: A subsystem's components, one row each; empty while its repositories are not registered.
+    type: array
+    items:
+      type: object
+      required: [name, repository, path]
+      properties:
+        name: {$ref: common.schema.yaml#/$defs/name}
+        repository: {$ref: common.schema.yaml#/$defs/name}
+        path: {$ref: common.schema.yaml#/$defs/name}
+      additionalProperties: false
+  test_suite_traces:
+    description: The test suites that run in an environment.
+    type: array
+  issues: {$ref: common.schema.yaml#/$defs/issues}
+additionalProperties: false

@@ -1,0 +1,50 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: tool-declaration
+schema_version: 1
+unit: exec-pr-merge
+imports:
+  - pr-merge-types.yaml
+tools:
+  - name: pr_merge
+    type: exec
+    binary: gh
+    args:
+      - pr
+      - merge
+      - --merge
+    description: Merge a pull request with the merge-commit method (srd027 R6.2). Importing the word grants nothing; a profile holds merge authority explicitly.
+    category: boundary
+    side_effects:
+      - kind: external_api
+        target: github
+        description: Merges the pull request into its base branch on the remote.
+    reversibility:
+      classification: irreversible
+      requires_confirmation: true
+    undo:
+      strategy: noop
+      description: A merged pull request is public history; reverting it is a new change, never an automatic undo.
+    signature:
+      input: builtin.Message<exec-pr-merge-types.PrMergeInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<exec-pr-merge-types.PrMergeOutput>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: Combined stdout and stderr from `gh pr merge`.
+    errors:
+      - signal: CommandError
+        condition: a parameter cannot be resolved or gh cannot be started
+        message_shape: 'pr_merge: <error>'
+        state_after_failure: GitHub is unchanged
+      - signal: ToolFailed
+        condition: gh is not authenticated, the pull request is not mergeable, or branch protection refuses the merge
+        message_shape: '<captured gh output>'
+        state_after_failure: the base branch is unchanged
+    argv:
+      - field: pr
+        positional: true
+        position: 1
+      - field: repo
+        flag: --repo

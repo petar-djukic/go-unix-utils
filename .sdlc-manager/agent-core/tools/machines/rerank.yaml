@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Reorder candidate documents by relevance at the bound provider (srd058 R4, srd064 template). A host enters it with enter: {action: rerank}
+# and maps Done to the state that uses the result and Failed to its failed state. The words it
+# runs come from the matching provider words fragment the host expands beside it.
+kind: machine
+schema_version: 1
+unit: builtin-rerank
+params:
+  - name: next_action
+    type: string
+    default: ""
+    description: The word the importer runs on leaving to next; empty runs none.
+initial_state: Reranking
+states:
+  - {name: Reranking, meaning: The candidates are being reranked at the bound provider.}
+  - {name: Done, meaning: 'The result is ready; the host maps it to the state that uses it.'}
+  - {name: Failed, meaning: 'A provider or word failure.', run_status: failed}
+terminal_states: [Done, Failed]
+transitions:
+  - {state: Reranking, signal: Reranked, next: Done, action: $param(next_action)}
+  - {state: Reranking, signal: ProviderUnauthorized, next: Failed}
+  - {state: Reranking, signal: ProviderThrottled, next: Failed}
+  - {state: Reranking, signal: ProviderUnavailable, next: Failed}
+  - {state: Reranking, signal: ProviderRefused, next: Failed}
+  - {state: Reranking, signal: CommandError, next: Failed}

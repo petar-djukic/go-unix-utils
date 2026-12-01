@@ -1,0 +1,164 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-close-declarations-types
+types:
+  - name: PlanInput
+    schema:
+      type: object
+      properties:
+        request:
+          description: read_request's output, as JSON.
+          type: string
+  - name: Plan
+    schema:
+      type: object
+      required: [cite, branch, branch_ref, not_branch_ref, grep, own_grep, since, commit, comments, report]
+      properties:
+        cite:
+          description: The issue as a merge commit cites it, project#number.
+          type: string
+        branch:
+          description: The issue's pop branch.
+          type: string
+        branch_ref:
+          description: The pop branch's ref, refs/heads/<branch>.
+          type: string
+        grep:
+          description: The git rev-list option that finds a merge citing the issue, and no other number.
+          type: string
+        own_grep:
+          description: The git rev-list option that finds a commit citing the issue as project#number or GH-number (GH-272).
+          type: string
+        since:
+          description: The git rev-list option that keeps merges made after the issue opened, or none when the request names the merge.
+          type: string
+        not_branch_ref:
+          description: The pop branch's ref excluded, ^refs/heads/<branch>, so a range starts after its tip.
+          type: string
+        commit:
+          description: The merge the request names, or empty.
+          type: string
+        comments:
+          description: The gh api path of the issue's comments.
+          type: string
+        report:
+          description: Whether the request asks for a Sprint Goal's reported_complete, true or false.
+          type: string
+  - name: BaseInput
+    schema:
+      type: object
+      properties:
+        project:
+          description: The issue's repository.
+          type: string
+  - name: Base
+    schema:
+      type: object
+      required: [base, base_ref]
+      properties:
+        base:
+          description: The repository's default branch.
+          type: string
+        base_ref:
+          description: Its ref, refs/heads/<base>.
+          type: string
+  - name: RefInput
+    schema:
+      type: object
+      properties:
+        branch_ref:
+          description: The pop branch's ref.
+          type: string
+  - name: MergesInput
+    schema:
+      type: object
+      properties:
+        grep:
+          description: The grep option.
+          type: string
+        since:
+          description: The since option.
+          type: string
+        not_branch_ref:
+          description: The pop branch's ref excluded.
+          type: string
+        base_ref:
+          description: The default branch's ref.
+          type: string
+  - name: BroughtInput
+    schema:
+      type: object
+      properties:
+        commit:
+          description: The merge the request names, or empty.
+          type: string
+        cite:
+          description: The issue, project#number.
+          type: string
+        grep:
+          description: The grep option for project#number.
+          type: string
+        own_grep:
+          description: The grep option for project#number or GH-number.
+          type: string
+  - name: DeliveryInput
+    schema:
+      type: object
+      properties:
+        merges:
+          description: The merges citing the issue, one commit a line, oldest first.
+          type: string
+        base:
+          description: The default branch.
+          type: string
+        here:
+          description: The pop branch's tip when it is in this checkout, else nothing.
+          type: string
+        brought:
+          description: The commits the merge the request names brings in that cite the issue, one a line, else nothing.
+          type: string
+  - name: Delivery
+    schema:
+      type: object
+      required: [commit, text]
+      properties:
+        commit:
+          description: The merge that delivered the issue.
+          type: string
+        text:
+          description: The comment that closes the issue on it.
+          type: string
+  - name: GoalInput
+    schema:
+      type: object
+      properties:
+        request:
+          description: read_request's output, as JSON.
+          type: string
+        events:
+          description: The issue's event comments, a JSON array a page.
+          type: string
+  - name: Goal
+    schema:
+      type: object
+      required: [post, text]
+      properties:
+        post:
+          description: Whether to post a reported_complete event on the Sprint Goal, true or false.
+          type: string
+        text:
+          description: The event's comment.
+          type: string
+        why:
+          description: Why it posts, or why not.
+          type: string
+  - name: EventsInput
+    schema:
+      type: object
+      properties:
+        comments:
+          description: The gh api path of the issue's comments.
+          type: string

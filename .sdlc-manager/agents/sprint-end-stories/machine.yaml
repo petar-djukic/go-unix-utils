@@ -1,0 +1,70 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+kind: machine
+schema_version: 1
+name: sprint-end-stories
+purpose: |-
+  Record the stories the owner reports done in the release's sprint-end
+  summary (srd038 R2.4): docs/sprint-ends/<release>.md's Stories done
+  section, else docs/sprint-ends/<release>.yaml's stories_done, each
+  project#story, replacing any earlier record. Use when a sprint-end
+  skill has the owner's answer.
+
+  This machine has no model state and no sdlc-manager binary (st016,
+  sdlc-manager#42): one declaration over sh, yq, jq, and awk, reading a
+  Markdown summary back through the corpus unit (st009). The request names
+  the worktree (dir), the release, the done stories (done,
+  comma-separated), and the project a bare story id belongs to; with the
+  summary's prose (summary, and its heading as title), it writes the whole
+  summary, a new one as Markdown when the repository's corpus holds
+  Markdown, else as YAML.
+configuration:
+  machine: plugin/agents/sprint-end-stories/machine.yaml
+  tools: plugin/agents/sprint-end-stories/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+lifecycle: |-
+  1. Idle → Fields (Seed): reports_fields
+  2. Fields → Stories (FieldsRead): sprint_end_stories
+  3. Stories → Done (StoriesRecorded)
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 1m
+  max_iterations: 6
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Fields, meaning: 'reports_fields reads the parameters this profile takes.'}
+- {name: Stories, meaning: 'sprint_end_stories writes the summary''s stories done.'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The summary records the stories; the record is the run's last output.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. No release, a bare story with no project, no summary yet nor given, one held in both forms, or one that does not read back; nothing was written.
+- name: Failed
+  run_status: failed
+  meaning: |
+    Terminal. An infrastructure error outside the word's refusals.
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: 'Loop initialization.'}
+- {name: FieldsRead, trigger: 'The parameters are read.'}
+- {name: StoriesRecorded, trigger: 'The summary records the stories.'}
+- {name: StoriesRefused, trigger: 'The record was refused, with its reason.'}
+- {name: CommandError, trigger: 'Infrastructure-level error (not a tool failure).'}
+transitions:
+- {state: Idle, signal: Seed, next: Fields, action: reports_fields, label: fields}
+- {state: Fields, signal: FieldsRead, next: Stories, action: sprint_end_stories, summary: true}
+- {state: Fields, signal: CommandError, next: Failed}
+- {state: Stories, signal: StoriesRecorded, next: Done}
+- {state: Stories, signal: StoriesRefused, next: Refused}
+- {state: Stories, signal: CommandError, next: Failed}
+- {state: Idle, signal: CommandError, next: Failed}

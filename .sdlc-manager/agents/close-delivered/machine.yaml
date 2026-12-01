@@ -1,0 +1,99 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+kind: machine
+schema_version: 1
+name: close-delivered
+purpose: |-
+  Close the issue and each issue a merge closes on the merge commit, and
+  report complete each closed Sprint Goal (srd013 R5.7, srd038 R2.2): the
+  close word of a delivery. Use when a merge merged but did not close what
+  it delivers.
+
+  This machine has no model state and no sdlc-manager binary (st008,
+  ARCHITECTURE decision 8): jq reads the targets, and agent-kernel runs the
+  close word once a target as its child, on the merge commit the request
+  names, so each closes only on a merge that cites it. The request names the
+  project and issue, the commit, and the closes, project#number, as a list
+  or comma-separated.
+configuration:
+  machine: plugin/agents/close-delivered/machine.yaml
+  tools: plugin/agents/close-delivered/tools.yaml
+invariants:
+- Every step is a word; no model acts anywhere in this machine
+- A refusal ends the run in Refused, on the signal that names it
+- A second run changes nothing; a closed issue stays closed on its commit
+lifecycle: |-
+  1. Idle → Request (Seed): read_request reads the project and issue
+  2. Request → Targets (RequestRead): delivery_targets reads the commit and the closes
+  3. Targets → Closing (TargetsRead): close_on_merge runs the close word on each target in turn
+  4. Closing → Done (AllClosed); Closing → Unclosed (NotAllClosed): merged, but a target did not close
+  5. Unclosed → Refused (Explained): closings_refused prints each target that did not close and the close word's reason in full
+external_labels:
+- seed
+initial_state: Idle
+budget:
+  command_timeout: 15m
+  max_iterations: 40
+states:
+- {name: Idle, meaning: Initial state before the first word.}
+- {name: Request, meaning: read_request reads the run's request.}
+- {name: Targets, meaning: delivery_targets reads the targets.}
+- {name: Closing, meaning: close_on_merge closes each target on the merge.}
+- {name: Unclosed, meaning: 'closings_refused names each target that did not close and the close word''s reason (GH-272).'}
+- name: Done
+  run_status: succeeded
+  meaning: |
+    Terminal. The issue and each it closes are closed on the merge commit,
+    and each Sprint Goal among them carries its reported_complete event.
+- name: Refused
+  run_status: failed
+  meaning: |
+    Terminal. Closing was refused, and the signal that ended the run names
+    why: NotAllClosed when a target did not close; the targets before it are
+    closed, and a re-run with the same commit closes the rest.
+- {name: Failed, run_status: failed, meaning: Terminal. The run failed outside the word's refusals.}
+terminal_states:
+- Done
+- Refused
+- Failed
+signals:
+- {name: Seed, trigger: Loop initialization.}
+- {name: RequestRead, trigger: The request names a repository and an issue.}
+- {name: RequestRefused, trigger: The request names no repository or no issue.}
+- {name: TargetsRead, trigger: The commit and the targets are read.}
+- {name: TargetsRefused, trigger: 'The commit or a closes entry is malformed.'}
+- {name: ToolDone, trigger: The close word closed a target.}
+- {name: ToolFailed, trigger: The close word refused or failed a target.}
+- {name: AllClosed, trigger: Every target is closed.}
+- {name: NotAllClosed, trigger: A target did not close.}
+- {name: Explained, trigger: closings_refused named each target that did not close and why.}
+- {name: CommandError, trigger: 'Infrastructure-level error, a missing GH_TOKEN among them.'}
+transitions:
+- {state: Idle, signal: Seed, next: Request, action: read_request, label: request, summary: true}
+- {state: Request, signal: RequestRead, next: Targets, action: delivery_targets, label: targets, summary: true}
+- {state: Request, signal: RequestRefused, next: Refused}
+- {state: Request, signal: CommandError, next: Failed}
+- state: Targets
+  signal: TargetsRead
+  next: Closing
+  action: close_on_merge
+  label: closed
+  summary: true
+  for_each:
+    items: $from(targets).targets
+    as: target
+    mode: sequential
+    failure: fail_fast
+    continue_on: [ToolDone]
+    abort_on: [ToolFailed, CommandError]
+    join:
+      next: Closing
+      label: closings
+      signals: {all_success: AllClosed, failed: NotAllClosed, empty: AllClosed}
+- {state: Targets, signal: TargetsRefused, next: Refused}
+- {state: Targets, signal: CommandError, next: Failed}
+- {state: Closing, signal: AllClosed, next: Done}
+- {state: Closing, signal: NotAllClosed, next: Unclosed, action: closings_refused, summary: true}
+- {state: Unclosed, signal: Explained, next: Refused}
+- {state: Unclosed, signal: CommandError, next: Failed}
+- {state: Closing, signal: CommandError, next: Failed}

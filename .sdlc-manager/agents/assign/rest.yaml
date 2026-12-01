@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The assign machine's GitHub client: the unit, its assignee the person the
+# request names.
+kind: rest-definition
+schema_version: 1
+unit: sdlc-manager-assign-rest
+expand:
+  - fragment: ../../units/github.yaml
+    args:
+      assignee: $from(who).person
+rest: {}

@@ -1,0 +1,68 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of merge-branch.yaml's tools (srd065; st011 R1.2).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-merge-branch-types
+types:
+  - name: CheckoutInput
+    schema:
+      type: object
+      properties:
+        main: {type: string, description: The main checkout.}
+        base: {type: string, description: The default branch.}
+        upstream: {type: string, description: The ref origin's default branch is read at.}
+  - name: MergeInput
+    schema:
+      type: object
+      properties:
+        main: {type: string, description: The main checkout.}
+        ref: {type: string, description: The ref the branch is read at.}
+        message: {type: string, description: The merge commit's message.}
+        base: {type: string, description: The default branch.}
+        branch: {type: string, description: "The issue's branch, pushed to origin first when ref is its local head."}
+        require_approval: {type: string, description: 'The policy''s require_approval; true pushes nothing of the branch.'}
+  - name: PushInput
+    schema:
+      type: object
+      properties:
+        main: {type: string, description: The main checkout.}
+        base: {type: string, description: The default branch.}
+  - name: FoundInput
+    schema:
+      type: object
+      properties:
+        commit: {type: string, description: The merge the gates found.}
+  - name: DeliverReportInput
+    schema:
+      type: object
+      properties:
+        gate_json: {type: string, description: "The gates' report."}
+        pushed_text: {type: string, description: 'The merge commit, the push''s or the one the gates found.'}
+  - name: Delivered
+    schema:
+      description: What merge-branch did, and what close-delivered closes next.
+      type: object
+      required: [project, issue_project, issue, branch, base, commit, merged, closes, already_closed, approved_by]
+      properties:
+        project: {type: string, description: The repository the branch merged into.}
+        issue_project: {type: string, description: "The issue's repository."}
+        issue: {type: string, description: "The issue's number."}
+        branch: {type: string, description: The merged branch.}
+        base: {type: string, description: The default branch.}
+        commit: {type: string, description: The merge commit close-delivered closes on.}
+        merged:
+          description: Whether this run made the merge; false when the base already held the branch.
+          type: boolean
+        closes:
+          description: The closes references close-delivered takes next, each project#number.
+          type: array
+          items: {type: string}
+        already_closed:
+          description: The closes another merge closed first, which close-delivered reports complete.
+          type: array
+          items: {type: string}
+        approved_by:
+          description: Whose approval the merge carries.
+          type: array
+          items: {type: string}

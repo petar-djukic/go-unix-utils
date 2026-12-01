@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-check-declarations-types
+types:
+  - name: BacklogCheckInput
+    schema:
+      properties:
+        dir:
+          description: The repository's checkout, by default the run's directory.
+          type: string
+        schemas:
+          description: The planning schemas' directory; by default the vendored .sdlc-manager/schemas, else this repository's plugin/schemas.
+          type: string
+      type: object
+  - name: BacklogCheckReport
+    schema:
+      properties:
+        documents:
+          description: How many planning documents the gate read.
+          type: integer
+        hierarchy:
+          description: How many of them are hierarchy documents, theme to story.
+          type: integer
+        findings:
+          description: Every finding; any fails the gate.
+          type: array
+          items:
+            type: object
+            required: [file, field, message]
+            properties:
+              file: {type: string, description: "The document, by its path in the checkout."}
+              field: {type: string, description: "Where in it: a schema location such as /context/points, or a rule's field such as parent."}
+              message: {type: string, description: "What is wrong, and what to do about it."}
+        warnings:
+          description: What the gate reports without failing on it.
+          type: array
+          items:
+            type: object
+            required: [file, field, message]
+            properties:
+              file: {type: string, description: "The document, by its path in the checkout."}
+              field: {type: string, description: "Where in it: a schema location such as /context/points, or a rule's field such as parent."}
+              message: {type: string, description: "What is wrong, and what to do about it."}
+        unfilled:
+          description: The documents that still hold the placeholder text init or onboard wrote.
+          type: array
+          items: {type: string}
+      required: [documents, hierarchy, findings, warnings, unfilled]
+      type: object

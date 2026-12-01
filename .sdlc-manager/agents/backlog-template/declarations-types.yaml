@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-template-declarations-types
+types:
+  - name: BacklogTemplateInput
+    schema:
+      properties:
+        kind:
+          description: The document — theme, initiative, epic, feature, story, vision, or architecture.
+          type: string
+        dir:
+          description: The repository the document goes in, which names an epic's owner; by default the run's directory.
+          type: string
+      type: object
+  - name: BacklogTemplate
+    schema:
+      properties:
+        kind:
+          description: The kind the request named.
+          type: string
+        form:
+          description: The document's form, md (Markdown with marker tags) in a checkout whose corpus is Markdown, else yaml.
+          type: string
+        document:
+          description: The template, Markdown or YAML as form names, to copy and fill.
+          type: string
+      required: [kind, document]
+      type: object

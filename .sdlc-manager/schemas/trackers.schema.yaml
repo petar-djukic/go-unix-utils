@@ -1,0 +1,39 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# control/trackers as YAML (st007): a config document's id and title
+# (design.md config_document), then the settings config format trackers
+# names, in its order, as design.md D11 reads them from the Markdown. A
+# document's keys, and its default's, follow the order of properties here.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Tracking systems
+description: The tracking system each repository of a program uses, the default and the projects or groups that override it.
+type: object
+required: [id, title, version, default]
+properties:
+  id: {const: trackers}
+  title: {$ref: common.schema.yaml#/$defs/name}
+  version: {$ref: common.schema.yaml#/$defs/config_version}
+  group:
+    description: The program group, where init creates the labels and plan push dates each release's milestone.
+    $ref: common.schema.yaml#/$defs/name
+  default:
+    description: The tracking system of every repository no override names.
+    type: object
+    required: [system]
+    properties:
+      system: {enum: [bd, gh, glab]}
+      tracker_repository:
+        description: The tracker repository's URL when the default is bd.
+        $ref: common.schema.yaml#/$defs/name
+      tracker_branch:
+        description: The tracker repository's branch that holds .beads/ when the default is bd; main when absent.
+        $ref: common.schema.yaml#/$defs/name
+    additionalProperties: false
+  overrides:
+    description: Each project or group path and the system serving it, as the tree form's items read; a path appears once.
+    type: [array, 'null']
+    items:
+      type: string
+      pattern: '^[^\s:]+: (gh|glab)$'
+additionalProperties: false

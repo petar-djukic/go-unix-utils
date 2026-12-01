@@ -1,0 +1,93 @@
+# Copyright (c) 2026 Nokia
+# SPDX-License-Identifier: BSD-3-Clause
+# Ollama document embedding (srd058 R1.3): the operation embed_document on the
+# client document_embedder, emitting DocumentEmbedded with a flat vector under
+# embedding. Ollama embeds queries and documents alike.
+kind: rest-definition
+schema_version: 1
+unit: provider-ollama-embed-document
+params:
+- name: input_selector
+  type: string
+  description: The selector the text to embed is read from, under body_source.
+- name: id_selector
+  type: string
+  default: $.id
+  description: The selector an optional record id is read from; the id is carried forward with the text when present.
+- name: body_source
+  type: string
+  enum: [command_state, previous_result]
+  default: previous_result
+  description: Where input_selector and id_selector read; a command_state caller passes $from(label) selectors for both.
+- name: model
+  type: string
+  default: "qwen3-embedding:8b"
+- name: allow_scheme
+  type: string
+  default: http
+  description: The scheme of the client's endpoint and its allowlist (srd058 R1.6). A literal or load-time parameter, never an environment reference or a $from selector (srd061 R5.2).
+- name: allow_host
+  type: string
+  default: 127.0.0.1
+  description: The host of the client's endpoint and its allowlist; an importer whose provider runs elsewhere passes it as a literal.
+- name: allow_port
+  type: integer
+  default: 11434
+  description: The port of the client's endpoint and its allowlist.
+rest:
+  version: v1
+  auth:
+    document_embedder_auth:
+      type: none
+  limits:
+    document_embedder_limits:
+      timeout: 60s
+      max_request_bytes: 1048576
+      max_response_bytes: 4194304
+      redirect:
+        mode: none
+      network:
+        schemes: [$param(allow_scheme)]
+        hosts: [$param(allow_host)]
+        ports:
+          - $param(allow_port)
+  clients:
+    document_embedder:
+      base_url: $param(allow_scheme)://$param(allow_host):$param(allow_port)
+      auth_ref: document_embedder_auth
+      limits_ref: document_embedder_limits
+      operations:
+        embed_document:
+          method: POST
+          path: /api/embeddings
+          params:
+            body_schema:
+              type: object
+              required: [input]
+              properties:
+                input: {type: string}
+                id: {}
+            body_source: $param(body_source)
+            input_mapping:
+              input: $param(input_selector)
+              id: $param(id_selector)
+            carry_forward: [input, id]
+          body:
+            model: $param(model)
+            prompt: "{{ params.input }}"
+          success: {status: [200], signal: DocumentEmbedded}
+          failures:
+          - {status: [401, 403], signal: ProviderUnauthorized}
+          - {status: [429], signal: ProviderThrottled}
+          - {status: [500, 502, 503, 504], signal: ProviderUnavailable}
+          - {stage: network_policy, signal: ProviderRefused}
+          response:
+            output:
+              embedding: $.embedding
+          side_effects:
+          - kind: external_api
+            target: ollama.embeddings
+            state: read_only
+          reversibility:
+            classification: reversible
+            undo: noop

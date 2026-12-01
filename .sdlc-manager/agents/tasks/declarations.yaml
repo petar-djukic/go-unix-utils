@@ -1,0 +1,230 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The tasks workflow's words, dispatched by the model in the Decompose
+# state (st015 R1.5): each runs a ported profile as its child on the same
+# agent-kernel — goals-plan and goals-push (st015), backlog-list and
+# backlog-components (st010), and issue-list and issue-file (st012) — seeded
+# from the call's parameters; backlog_guide puts the plan-vs-architecture
+# guide before the request as the release ships it. None is an sdlc-manager
+# binary.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-tasks-declarations
+imports:
+  - declarations-types.yaml
+tools:
+  - name: backlog_guide
+    type: exec
+    binary: sh
+    args:
+      - -c
+      - |
+        set -eu
+        # The plan-vs-architecture guide, as the release ships it beside the
+        # backlog-guide profile, then the run's request (GH-59).
+        guides=
+        for d in .sdlc-manager/agents/backlog-guide/guides plugin/agents/backlog-guide/guides; do
+          if [ -d "$d" ]; then guides=$d; break; fi
+        done
+        if [ -z "$guides" ] || [ ! -f "$guides/plan-vs-architecture.md" ]; then
+          echo "backlog guide: this checkout has no release's plan-vs-architecture guide, in .sdlc-manager/agents/backlog-guide/guides or plugin/agents/backlog-guide/guides; vendor the release"
+          exit 1
+        fi
+        request=$(cat | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+        if [ -z "$request" ]; then echo "backlog guide: the run has no request to follow the guide"; exit 1; fi
+        guide=$(sed -e 's/[[:space:]]*$//' "$guides/plan-vs-architecture.md")
+        printf 'Read the plan-vs-architecture guide below before acting: it is how this program works, and your work follows it.\n\n%s\n\n---\n\nThe request:\n\n%s\n' "$guide" "$request"
+      - backlog-guide
+    stdin_source: $from(seed).$
+    visibility: internal
+    category: boundary
+    description: Print the plan-vs-architecture guide followed by the run's request, which the model reads before it acts (GH-59).
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    outcomes:
+      - {exit: 0, signal: ToolDone}
+      - {exit: 1, signal: ToolFailed}
+      - {default: CommandError}
+    output:
+      description: The guide, then the request, as the model's first message.
+    side_effects:
+      - {kind: filesystem_read, target: "the release's guides", state: read_only, description: Reads the guide and the request; writes nothing.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: ToolFailed, condition: "the release's guide is not vendored, or the run has no request", message_shape: 'backlog guide: <reason>', state_after_failure: nothing was read by the model}
+      - {signal: CommandError, condition: sh cannot start, message_shape: 'backlog_guide: <error>', state_after_failure: nothing ran}
+  - name: goals_plan
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'Compute the release''s plan entries, one an item, with each outcome''s recommended team repository and environment (srd022 R2, R3).'
+    signature:
+      input: builtin.Message<sdlc-manager-tasks-declarations-types.GoalsPlanInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The goals-plan child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the goals-plan machine, which reads the system checkout and GitHub and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child's own words govern what follows; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the goals-plan machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../goals-plan/profile.yaml
+      seed:
+        parameters:
+          release: $from(call).parameters.release
+          system: $from(call).parameters.system
+          control: $from(call).parameters.control
+          ref: $from(call).parameters.ref
+          web_base: $from(call).parameters.web_base
+  - name: goals_push
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'File one Sprint Goal per team from the confirmed plan, with its planned event (srd022 R4).'
+    signature:
+      input: builtin.Message<sdlc-manager-tasks-declarations-types.GoalsPushInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The goals-push child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the goals-push machine, which files or updates the Sprint Goals and comments on them.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child's own words govern what follows; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the goals-push machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../goals-push/profile.yaml
+      seed:
+        parameters:
+          release: $from(call).parameters.release
+          system: $from(call).parameters.system
+          control: $from(call).parameters.control
+          ref: $from(call).parameters.ref
+          web_base: $from(call).parameters.web_base
+          plan: $from(call).parameters.plan
+  - name: backlog_list
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'List the hierarchy documents, one kind or all, with points, rank, and each story''s and epic''s issues (srd045 R8.1).'
+    signature:
+      input: builtin.Message<sdlc-manager-tasks-declarations-types.BacklogListInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The backlog-list child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-list machine, which reads the corpus and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child's own words govern what follows; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the backlog-list machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../backlog-list/profile.yaml
+      seed:
+        parameters:
+          kind: $from(call).parameters.kind
+  - name: backlog_components
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'List the component ids docs/ARCHITECTURE declares, in Markdown or YAML, so planning checks a component exists before naming it (srd045 R8.6, GH-58).'
+    signature:
+      input: builtin.Message<sdlc-manager-tasks-declarations-types.BacklogComponentsInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The backlog-components child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the backlog-components machine, which reads ARCHITECTURE and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child's own words govern what follows; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the backlog-components machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../backlog-components/profile.yaml
+      seed:
+        parameters: {}
+  - name: issue_list
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'List the issues implementing a story, or an epic''s stories'' issues (srd013).'
+    signature:
+      input: builtin.Message<sdlc-manager-tasks-declarations-types.IssueListInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The issue-list child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the issue-list machine, which reads GitHub and writes nothing.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child's own words govern what follows; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the issue-list machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../issue-list/profile.yaml
+      seed:
+        parameters:
+          project: $from(call).parameters.project
+          implements: $from(call).parameters.implements
+          epic: $from(call).parameters.epic
+  - name: issue_file
+    type: builtin
+    init: self_invoke
+    visibility: external
+    category: boundary
+    description: 'File one agreed issue, linted, on its milestone (srd013 R1, R3).'
+    signature:
+      input: builtin.Message<sdlc-manager-tasks-declarations-types.IssueFileInput>
+      emits:
+        - {signal: ToolDone, message: builtin.Message<builtin.Text>}
+        - {signal: ToolFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The issue-file child's output, its report the last JSON line.
+    side_effects:
+      - {kind: child_agent_execution, target: agent_cli, description: 'Runs the issue-file machine, which files and lints the issue.'}
+    reversibility: {classification: irreversible, requires_confirmation: false}
+    undo: {strategy: noop, description: The child's own words govern what follows; the run reverses nothing.}
+    errors:
+      - {signal: ToolFailed, condition: the issue-file machine refuses or fails, message_shape: '<tool> failed: <status/output>', state_after_failure: as the child's refusal left it}
+      - {signal: CommandError, condition: 'the call''s parameters do not resolve, or the child cannot start', message_shape: '<tool>: <error>', state_after_failure: nothing ran in a child that did not start}
+    config:
+      profile: ../issue-file/profile.yaml
+      seed:
+        parameters:
+          project: $from(call).parameters.project
+          title: $from(call).parameters.title
+          body_file: $from(call).parameters.body_file
+          milestone: $from(call).parameters.milestone
+          kind: $from(call).parameters.kind

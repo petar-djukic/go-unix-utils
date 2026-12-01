@@ -1,0 +1,45 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The corpus-read machine's one word (st003, ARCHITECTURE decision 17,
+# eng06): agent-kernel's read_resource builtin in mode parsed_yaml, which
+# parses a Markdown document at a location the engine's design constitution
+# declares into the tree its declaration gives it. corpus-view stages the
+# document in the run's directory; the request names its path there.
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-corpus-read-declarations
+tools:
+  - name: read_document
+    type: builtin
+    init: read_resource
+    visibility: internal
+    category: boundary
+    description: Read one staged Markdown corpus document as the tree its declaration gives it.
+    signature:
+      input: builtin.Message
+      emits:
+        - {signal: DocumentReady, message: builtin.Message<builtin.Text>}
+        - {signal: DocumentMissing, message: builtin.Message<builtin.Text>}
+        - {signal: DocumentResourceDenied, message: builtin.Message<builtin.Text>}
+        - {signal: DocumentParseFailed, message: builtin.Message<builtin.Text>}
+        - {signal: CommandError, message: builtin.Message<builtin.Text>}
+    output:
+      description: The document's path, size, and parsed tree, as JSON.
+    side_effects:
+      - {kind: filesystem_read, target: the staged document, state: read_only, description: Reads the document; writes nothing.}
+    reversibility: {classification: reversible}
+    undo: {strategy: noop, description: A read changes nothing.}
+    errors:
+      - {signal: DocumentMissing, condition: no document is at the request's path, message_shape: resource not found, state_after_failure: nothing was read}
+      - {signal: DocumentResourceDenied, condition: the path is outside docs/ or not Markdown, message_shape: 'resource_denied: <reason>', state_after_failure: nothing was read}
+      - {signal: DocumentParseFailed, condition: the document does not parse in its format, message_shape: 'parse_failed: <the first finding>', state_after_failure: nothing was read}
+      - {signal: CommandError, condition: the read fails otherwise, message_shape: 'read_resource: <error>', state_after_failure: nothing was read}
+    config:
+      resource: corpus
+      resources:
+        corpus:
+          root: "."
+          include: ["docs/**"]
+          extensions: [".md"]
+          modes: [parsed_yaml]
+          max_bytes: 4194304

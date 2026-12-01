@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-guide-declarations-types
+types:
+  - name: BacklogGuideInput
+    schema:
+      properties:
+        name:
+          description: The guide, such as plan-vs-architecture; a run that names none is refused with the guides there are.
+          type: string
+      type: object

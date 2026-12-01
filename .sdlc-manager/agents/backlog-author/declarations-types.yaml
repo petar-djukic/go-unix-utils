@@ -1,0 +1,35 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-backlog-author-declarations-types
+types:
+  - name: BacklogAuthorInput
+    schema:
+      properties:
+        commit:
+          description: Commit the changed document on the current branch.
+          type: boolean
+        dir:
+          description: A checkout of the repository holding the document.
+          type: string
+        document:
+          description: The document, by id or path.
+          type: string
+        person:
+          description: The author's tracker username.
+          type: string
+        remove:
+          description: Take them off instead.
+          type: boolean
+      type: object
+  - name: BacklogAuthorResult
+    schema:
+      properties:
+        path: {type: string, description: "The document's path in the checkout."}
+        authors: {type: array, items: {type: string}, description: "Who it names as its authors now."}
+        action: {type: string, enum: [added, removed, unchanged]}
+        commit: {type: string, description: "The commit that holds the change, with commit."}
+      required: [path, action]
+      type: object

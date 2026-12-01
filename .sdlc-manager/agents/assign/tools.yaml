@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Tool selection for the assign machine: no model anywhere (st008).
+kind: tool-selection
+schema_version: 1
+tools:
+  - read_request
+  - assign_person
+  - github_get_issue
+  - issue_open
+  - assignee_logins
+  - assign_unchanged
+  - assign_nobody
+  - pop_branch
+  - branch_exists
+  - assign_not_started
+  - github_check_assignee
+  - github_set_assignee

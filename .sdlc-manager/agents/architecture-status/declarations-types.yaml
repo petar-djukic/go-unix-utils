@@ -1,0 +1,57 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+# The types of declarations.yaml's tools (srd065).
+kind: tool-declaration
+schema_version: 1
+unit: sdlc-manager-architecture-status-declarations-types
+types:
+  - name: ArchitectureStatusInput
+    schema:
+      properties:
+        dir:
+          description: The repository's checkout, by default the run's directory.
+          type: string
+      type: object
+  - name: ArchitectureView
+    schema:
+      properties:
+        tag:
+          description: The latest release's tag, the baseline the actual state is measured from; absent before any release.
+          type: string
+        components:
+          description: Each component ARCHITECTURE declares, in its order.
+          type: array
+          items:
+            type: object
+            required: [id, state]
+            properties:
+              id: {type: string}
+              state: {type: string, enum: [actual, in_transition, intended]}
+              tag: {type: string, description: "The tag an actual component is as of."}
+              added: {type: boolean, description: "No release has shipped it yet."}
+              documents:
+                description: The agreed documents moving a component in transition.
+                type: array
+                items:
+                  type: object
+                  required: [id, kind, title, done, total]
+                  properties:
+                    id: {type: string}
+                    kind: {type: string}
+                    title: {type: string}
+                    release: {type: string}
+                    release_status: {type: string}
+                    done: {type: integer}
+                    total: {type: integer}
+                    not_rolled_up: {type: boolean}
+        undeclared:
+          description: Components hierarchy documents cite that ARCHITECTURE does not declare.
+          type: array
+          items:
+            type: object
+            required: [component, document]
+            properties:
+              component: {type: string}
+              document: {type: string}
+      required: [components]
+      type: object
