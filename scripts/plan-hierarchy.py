@@ -368,7 +368,7 @@ def main():
                  ("points", points(sum(g[2] for g in part))), ("rank", rank[sid]),
                  ("cites", cites(s["id"], part)),
                  ("depends_on", [prev] if prev else [])],
-                "%s (%s) is specified by %s%s and has no code yet. This story builds %s %s%s." % (
+                "%s (%s) is specified by %s%s. It has no code yet, and this story builds %s %s%s." % (
                     where, s["title"].split(":", 1)[-1].strip(), s["id"],
                     ", with the use case and test suite %s" % ", ".join(rels) if rels else "", s["id"], span(part),
                     "" if nparts == 1 else ", part of the package's %d stories" % nparts),

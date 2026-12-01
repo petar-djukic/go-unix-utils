@@ -25,7 +25,7 @@ authors: petar-djukic
 <!-- field: problem -->
 ## Problem
 
-pkg/sizeparse (Size String Parser with Unit Suffixes) is specified by srd087-sizeparse, with the use case and test suite rel00.0-uc006-sizeparse, test-rel00.0 and has no code yet. This story builds srd087-sizeparse R1 to R3.
+pkg/sizeparse (Size String Parser with Unit Suffixes) is specified by srd087-sizeparse, with the use case and test suite rel00.0-uc006-sizeparse, test-rel00.0. It has no code yet, and this story builds srd087-sizeparse R1 to R3.
 
 <!-- field: goals -->
 ## Goals

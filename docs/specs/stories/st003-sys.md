@@ -25,7 +25,7 @@ authors: petar-djukic
 <!-- field: problem -->
 ## Problem
 
-pkg/sys (Syscall Abstractions) is specified by srd002-sys, with the use case and test suite rel00.0-uc003-sys, test-rel00.0 and has no code yet. This story builds srd002-sys R1 to R3.
+pkg/sys (Syscall Abstractions) is specified by srd002-sys, with the use case and test suite rel00.0-uc003-sys, test-rel00.0. It has no code yet, and this story builds srd002-sys R1 to R3.
 
 <!-- field: goals -->
 ## Goals

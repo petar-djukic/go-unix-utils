@@ -24,7 +24,7 @@ authors: petar-djukic
 <!-- field: problem -->
 ## Problem
 
-pkg/format (Output Formatting) is specified by srd003-format, with the use case and test suite rel00.0-uc002-format, test-rel00.0 and has no code yet. This story builds srd003-format R1 to R2, part of the package's 2 stories.
+pkg/format (Output Formatting) is specified by srd003-format, with the use case and test suite rel00.0-uc002-format, test-rel00.0. It has no code yet, and this story builds srd003-format R1 to R2, part of the package's 2 stories.
 
 <!-- field: goals -->
 ## Goals

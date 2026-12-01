@@ -25,7 +25,7 @@ authors: petar-djukic
 <!-- field: problem -->
 ## Problem
 
-pkg/encutil (Shared Encoding and Decoding Library) is specified by srd088-encutil, with the use case and test suite rel00.0-uc007-encutil, test-rel00.0 and has no code yet. This story builds srd088-encutil R1 to R3.
+pkg/encutil (Shared Encoding and Decoding Library) is specified by srd088-encutil, with the use case and test suite rel00.0-uc007-encutil, test-rel00.0. It has no code yet, and this story builds srd088-encutil R1 to R3.
 
 <!-- field: goals -->
 ## Goals

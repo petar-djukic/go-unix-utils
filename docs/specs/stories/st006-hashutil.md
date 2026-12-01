@@ -25,7 +25,7 @@ authors: petar-djukic
 <!-- field: problem -->
 ## Problem
 
-pkg/hashutil (Shared Hash Output and Verification Library) is specified by srd086-hashutil, with the use case and test suite rel00.0-uc005-hashutil, test-rel00.0 and has no code yet. This story builds srd086-hashutil R1 to R3.
+pkg/hashutil (Shared Hash Output and Verification Library) is specified by srd086-hashutil, with the use case and test suite rel00.0-uc005-hashutil, test-rel00.0. It has no code yet, and this story builds srd086-hashutil R1 to R3.
 
 <!-- field: goals -->
 ## Goals

@@ -24,7 +24,7 @@ authors: petar-djukic
 <!-- field: problem -->
 ## Problem
 
-pkg/testutils (Differential Testing Harness) is specified by srd001-testutils, with the use case and test suite rel00.0-uc004-testutils, test-rel00.0 and has no code yet. This story builds srd001-testutils R1 to R2, part of the package's 2 stories.
+pkg/testutils (Differential Testing Harness) is specified by srd001-testutils, with the use case and test suite rel00.0-uc004-testutils, test-rel00.0. It has no code yet, and this story builds srd001-testutils R1 to R2, part of the package's 2 stories.
 
 <!-- field: goals -->
 ## Goals

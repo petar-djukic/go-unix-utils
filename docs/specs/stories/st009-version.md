@@ -23,7 +23,7 @@ authors: petar-djukic
 <!-- field: problem -->
 ## Problem
 
-cmd/version (Version Identity Binary) is specified by srd059-version and has no code yet. This story builds srd059-version R1.
+cmd/version (Version Identity Binary) is specified by srd059-version. It has no code yet, and this story builds srd059-version R1.
 
 <!-- field: goals -->
 ## Goals

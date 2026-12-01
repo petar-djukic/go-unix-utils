@@ -27,7 +27,7 @@ authors: petar-djukic
 <!-- field: problem -->
 ## Problem
 
-magefiles (Build Lifecycle Targets (scaffold-provided)) is specified by srd011-magefiles, with the use case and test suite rel00.0-uc001-magefiles, test-rel00.0 and has no code yet. This story builds srd011-magefiles R1 to R5.
+magefiles (Build Lifecycle Targets (scaffold-provided)) is specified by srd011-magefiles, with the use case and test suite rel00.0-uc001-magefiles, test-rel00.0. It has no code yet, and this story builds srd011-magefiles R1 to R5.
 
 <!-- field: goals -->
 ## Goals
