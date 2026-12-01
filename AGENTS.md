@@ -15,3 +15,14 @@ which skill serves each step of the process.
 - Every figure is Mermaid in a fenced code block inside the Markdown document that shows it. Put no generated image file, and no other diagram source, under docs/.
 - When control/trackers.yaml names a tracker_branch of this repository, it is a program of one repository: the tracker lives on that branch. Never check it out, merge it, or base a branch on it.
 <!-- managed:end -->
+
+## Building the utilities
+
+Coding agents build go-unix-utils from its specifications, through the issue orchestrator, one admitted issue at a time. The merge checks in control/policy.yaml (`go build ./...`, `go vet ./...` and `go test ./...`) judge the work. The cobbler-generated code it replaces stays at the tag `cobbler-baseline`. Build from the specifications, and do not read that tag.
+
+- `cmd/<name>/` holds one utility: main.go and `<name>_test.go`. The shared packages are under `pkg/`: testutils, sys, format, hashutil, sizeparse, encutil and version. `magefiles/` is the build (srd011).
+- Each requirement, use case and test suite is under `docs/specs/`. The issue's story names them.
+- Build and test inside the module. Never write Go outside the repository, because `testutils.BuildBinary(t, ".")` builds only packages in the module. Build binaries with `-o bin/<name>`; bin/ is ignored.
+- Each cmd/ package's test compares the Go binary with the Homebrew GNU reference (`gcat`, `gls` and so on) through `pkg/testutils.RunDiffTests`. The test calls `exec.LookPath("g<name>")` and `t.Skip`s when the binary is missing, so the tests pass on a machine without the GNU binaries.
+- A test that needs a package not yet built skips, so the tree passes its checks as the code arrives.
+- Each cmd/ utility that writes to stdout calls `sys.InstallSIGPIPEHandler()` first, as GNU coreutils does when a consumer closes the pipe early.
