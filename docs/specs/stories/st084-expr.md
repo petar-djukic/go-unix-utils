@@ -1,0 +1,145 @@
+---
+id: st084-expr
+title: "expr meets srd066-expr R1 to R4: Arithmetic and comparison operators; String operations; Special tokens and precedence; Exit codes and differential testing"
+status: to_be_agreed
+authors: petar-djukic
+---
+<!-- Copyright (c) 2026 Petar Djukic. All rights reserved. -->
+<!-- SPDX-License-Identifier: MIT -->
+
+<!-- field: context | form: "tree" -->
+## Context
+
+- owner: technical program manager
+- parent: ep061-expr
+- as_a: user of GNU coreutils' expr
+- i_want: a Go expr that behaves as gexpr does for Arithmetic and comparison operators; String operations; Special tokens and precedence; Exit codes and differential testing
+- so_that: the Go expr replaces GNU's in scripts and pipelines, with the same output, errors, and exit codes
+- points: 5
+- rank: 84
+- cites:
+  1. https://github.com/petar-djukic/go-unix-utils/blob/cobbler-baseline/docs/specs/software-requirements/srd066-expr.md#r1
+  1. https://github.com/petar-djukic/go-unix-utils/blob/cobbler-baseline/docs/specs/software-requirements/srd066-expr.md#r2
+  1. https://github.com/petar-djukic/go-unix-utils/blob/cobbler-baseline/docs/specs/software-requirements/srd066-expr.md#r3
+  1. https://github.com/petar-djukic/go-unix-utils/blob/cobbler-baseline/docs/specs/software-requirements/srd066-expr.md#r4
+
+<!-- field: problem -->
+## Problem
+
+srd066-expr specifies expr R1 to R4, and the use case and test suite (rel08.0-uc007-expr, test-rel08.0) give the flow and the differential cases. This story builds cmd/expr to meet srd066-expr R1 to R4, and its tests compare it with gexpr.
+
+<!-- field: goals -->
+## Goals
+
+- G1: cmd/expr matches gexpr byte for byte on srd066-expr R1 to R4.
+
+<!-- req: R1 -->
+## R1 - srd066-expr R1 to R4
+
+<!-- req: R1.1 -->
+### R1.1
+
+cmd/expr meets srd066-expr R1: Arithmetic and comparison operators (4 items).
+
+<!-- req: R1.2 -->
+### R1.2
+
+cmd/expr meets srd066-expr R2: String operations (4 items).
+
+<!-- req: R1.3 -->
+### R1.3
+
+cmd/expr meets srd066-expr R3: Special tokens and precedence (4 items).
+
+<!-- req: R1.4 -->
+### R1.4
+
+cmd/expr meets srd066-expr R4: Exit codes and differential testing (4 items).
+
+<!-- field: non_goals -->
+## Non-goals
+
+- What srd066-expr leaves out.
+
+<!-- field: acceptance_criteria -->
+## Acceptance criteria
+
+<!-- ac: AC1 -->
+### AC1
+
+cmd/expr's differential tests for srd066-expr R1 pass against gexpr.
+
+<!-- field: traces -->
+#### Traces
+
+- [R1.1](#r11)
+
+<!-- field: tests -->
+#### Tests
+
+- go test ./cmd/expr/...
+
+<!-- field: applicability -->
+#### Applicability
+
+local
+
+<!-- ac: AC2 -->
+### AC2
+
+cmd/expr's differential tests for srd066-expr R2 pass against gexpr.
+
+<!-- field: traces -->
+#### Traces
+
+- [R1.2](#r12)
+
+<!-- field: tests -->
+#### Tests
+
+- go test ./cmd/expr/...
+
+<!-- field: applicability -->
+#### Applicability
+
+local
+
+<!-- ac: AC3 -->
+### AC3
+
+cmd/expr's differential tests for srd066-expr R3 pass against gexpr.
+
+<!-- field: traces -->
+#### Traces
+
+- [R1.3](#r13)
+
+<!-- field: tests -->
+#### Tests
+
+- go test ./cmd/expr/...
+
+<!-- field: applicability -->
+#### Applicability
+
+local
+
+<!-- ac: AC4 -->
+### AC4
+
+cmd/expr's differential tests for srd066-expr R4 pass against gexpr.
+
+<!-- field: traces -->
+#### Traces
+
+- [R1.4](#r14)
+
+<!-- field: tests -->
+#### Tests
+
+- go test ./cmd/expr/...
+
+<!-- field: applicability -->
+#### Applicability
+
+local
