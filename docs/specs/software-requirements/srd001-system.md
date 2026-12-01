@@ -1,6 +1,7 @@
 ---
 id: srd001-system
 title: "System: GNU's Unix utilities in Go, byte for byte"
+authors: petar-djukic
 ---
 
 <!-- field: context | form: "tree" -->
