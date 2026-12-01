@@ -3,8 +3,10 @@
 
 // Package format is the output-formatting layer for go-unix-utils
 // (srd003-format): column layout and padding for tabular output
-// (srd003-format R1), and ANSI file-type colorization with automatic
-// suppression on non-terminal writers (srd003-format R2). It gives the cmd/
+// (srd003-format R1), ANSI file-type colorization with automatic suppression
+// on non-terminal writers (srd003-format R2), and human-readable size
+// conversion matching GNU coreutils human_readable(), the rendering ls -h and
+// du -h ask for (srd003-format R3). It gives the cmd/
 // utilities one shared, tested implementation of ls's multi-column layout and
 // GNU ls's default color assignments, so no utility hand-rolls column widths
 // or escape sequences, and differential test normalization stays consistent.
