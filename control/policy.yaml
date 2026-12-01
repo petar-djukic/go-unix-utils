@@ -25,6 +25,14 @@ admission:
     - data-milestone
     - work-sections
     - management-filers
+  merge_checks:
+    petar-djukic/go-unix-utils:
+      - name: build
+        command: go build ./...
+      - name: vet
+        command: go vet ./...
+      - name: test
+        command: go test ./...
 escalation:
   blocker_age_days: 14
   waiting_chain_length: 3
