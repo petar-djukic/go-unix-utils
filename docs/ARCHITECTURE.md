@@ -166,8 +166,6 @@ phase and the automated synthesis phase. References: magefiles/.
 - mage stats:loc prints LOC and doc word counts
 - mage analyze runs cross-artifact consistency checks
 - mage init initializes the project
-- mage credentials extracts Claude credentials from macOS Keychain
-- mage cobbler:measure and mage cobbler:stitch run the orchestrator generation cycle
 
 <!-- field: design_decisions -->
 ## Design decisions
@@ -273,17 +271,12 @@ does not write SRDs.
 <!-- decision: 7 -->
 ### 7 - Generation scope excludes scaffolded and human-authored paths
 
-The code generation pipeline (measure + stitch) must not propose or execute
-tasks for the following paths. These are either scaffolded by cobbler-scaffold
-or human-authored content that the pipeline reads but does not write.
+The coding agents that build the code must not write the following paths.
+They are the process's or human-authored content that the agents read but
+do not write.
 
-magefiles/ -- provided by cobbler-scaffold's orchestrator library.
-orchestrator.go is auto-generated. The only code generation target in
-srd011-magefiles is cmd/version, which lives in cmd/version/.
-
-configuration.yaml -- consumed by cobbler-scaffold. Not a generation target.
-
-.cobbler/ -- scaffold working directory. Not a generation target.
+.sdlc-manager/, control/, status/ and docs/road-map.yaml -- the process's
+profiles and tracking database. Not a generation target.
 
 .claude/ -- Claude Code configuration. Not a generation target.
 
@@ -350,7 +343,7 @@ tables in-house is out of scope.
 | Syscalls | golang.org/x/sys | The only external Go dependency in the current roadmap. Provides stable Darwin and Linux syscall coverage for Stat_t field access (field names diverge between platforms), ioctl constants (TIOCGWINSZ), and signal mask operations. pkg/sys wraps this into a single internal API; cmd/ packages do not import golang.org/x/sys directly. golang.org/x/text/collate is the planned addition when locale-sensitive utilities are scheduled (see DD6). |
 | Reference binaries | Homebrew (GNU coreutils, moreutils, grep, findutils) | Provides the reference binaries (gls, gts, etc.) used in differential testing. |
 | Source extraction | Git (coreutils, moreutils, grep, findutils mirrors) | Source repositories for C implementations used as spec extraction input. |
-| Code generation | mage-claude-orchestrator (mesh-intelligence) | Drives Claude agents for code generation from the SRD; provides the cobbler measure/stitch generation cycle. |
+| Code generation | issue-orchestrator (mesh-intelligence/examples) | Hands each admitted issue to a CLI coding agent on a chosen model and merges only what passes the merge checks, so agents and models can be compared on the same issues. Cobbler's measure/stitch cycle, used before, is retired; its output is tagged cobbler-baseline. |
 | Specification workflow | make-work / do-work (Claude Code skills) | Human operator uses these skills to break utilities into specification issues and work through them systematically. |
 
 <!-- field: project_structure -->
@@ -382,9 +375,7 @@ pkg/format/ — Shared output formatting (tables, colors, units)
 
 pkg/testutils/ — Differential testing harness
 
-magefiles/ — Mage build targets (build, lint, stats, analyze, credentials)
-
-configuration.yaml — Orchestrator configuration
+magefiles/ — Mage build targets (srd011)
 
 go.mod — Go module definition (module github.com/petar-djukic/go-unix-utils)
 
@@ -436,4 +427,3 @@ remaining 110 utilities: cataloged in docs/utilities.yaml, not yet scheduled
 - docs/utilities.yaml
 - docs/road-map.yaml
 - docs/engineering/eng01-spec-extraction.md
-- configuration.yaml
