@@ -224,7 +224,7 @@ document_types:
       as a sub-section within the suite. The YAML provides quick human/Claude
       consumption of test coverage; Go tests in tests/rel01.0/ use flat top-level
       functions named TestRel{NN}_UC{NNN}_DescriptiveName. See
-      docs/constitutions/testing.yaml for the naming convention.
+      cobbler/constitutions/testing.yaml for the naming convention.
 
   engineering_guideline:
     location: "docs/engineering/eng[NN]-[short-name].yaml"
@@ -276,7 +276,7 @@ document_types:
       what the agent observes (data_sources), how it interprets observations
       (features), how it reasons (algorithm), and what it produces
       (output_format). Mutable layer between the SRD (stable architecture) and
-      generated code (implementation). See docs/constitutions/semantic-model.yaml
+      generated code (implementation). See cobbler/constitutions/semantic-model.yaml
       for the full ten-article schema (SM1-SM10).
 
   specification:

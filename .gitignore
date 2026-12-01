@@ -68,5 +68,7 @@ go.work.sum
 
 bootstrap-prompt.md
 .claude/
-AGENTS.md
 bin/
+
+# mage writes its compiled output here; never commit it
+magefiles/magefiles/

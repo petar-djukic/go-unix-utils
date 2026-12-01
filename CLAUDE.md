@@ -10,7 +10,8 @@ pkg/testutils/       Differential testing framework (DiffTest, RunDiffTests, Bui
 pkg/sys/             System calls: Stat, Lstat, terminal width, SIGPIPE handler.
 pkg/format/          Output formatting: HumanSize, color, column alignment.
 docs/specs/          SRDs, use cases, test suites (YAML). Source of truth for requirements.
-docs/constitutions/  Style guides and schemas for code and documentation.
+cobbler/             cobbler's constitutions and prompts (style guides and schemas for code generation).
+docs/constitutions/  The program's design constitution (sdlc-manager).
 magefiles/           Build automation (mage). Do not modify unless working on srd011.
 configuration.yaml   Orchestrator config. Do not modify during stitch tasks.
 ```
