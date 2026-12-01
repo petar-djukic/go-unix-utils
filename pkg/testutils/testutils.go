@@ -4,7 +4,9 @@
 // Package testutils is the differential testing harness for go-unix-utils: a
 // cmd/ test file defines its test cases as data and calls RunDiffTests, which
 // runs the Go binary under test and the Homebrew GNU reference binary with
-// identical inputs, then compares stdout, stderr and exit code.
+// identical inputs, compares stdout, stderr and exit code after applying the
+// test's normalization hooks, and checks the files an output-writing
+// utility produces.
 package testutils
 
 import (
@@ -14,6 +16,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +47,50 @@ type DiffTest struct {
 // slice means no normalization.
 type NormalizeFunc = func([]byte) []byte
 
+// timestampPlaceholder replaces every timestamp TimestampNormalizer matches,
+// the fixed placeholder the normalization tests compare against.
+const timestampPlaceholder = "<TIMESTAMP>"
+
+// timestampPatterns are the common strftime timestamp shapes
+// TimestampNormalizer removes, most specific first so a full timestamp never
+// splits into several placeholders:
+//
+//	"2026-12-01T09:15:00.5Z"  (%F %T, fractional and zone suffixes optional)
+//	"Feb 19 12:34:56"         (%b %d %H:%M:%S, the ts default output)
+//	"12:34:56"                (%H:%M:%S, fractional seconds optional)
+//	"2026-12-01"              (%F)
+//	"Feb 19"                  (%b %d, %e days space-padded)
+var timestampPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?`),
+	regexp.MustCompile(`[A-Z][a-z]{2} +\d{1,2} +\d{2}:\d{2}:\d{2}(?:\.\d+)?`),
+	regexp.MustCompile(`\d{2}:\d{2}:\d{2}(?:\.\d+)?`),
+	regexp.MustCompile(`\d{4}-\d{2}-\d{2}`),
+	regexp.MustCompile(`[A-Z][a-z]{2} +\d{1,2}\b`),
+}
+
+// TimestampNormalizer replaces common strftime timestamp patterns, such as
+// the ts default "Feb 19 12:34:56", with timestampPlaceholder, so
+// differential tests of time-dependent utilities pass despite wall-clock
+// differences (srd001-testutils R4.2).
+func TimestampNormalizer(b []byte) []byte {
+	for _, pattern := range timestampPatterns {
+		b = pattern.ReplaceAll(b, []byte(timestampPlaceholder))
+	}
+	return b
+}
+
+// ComposeNormalizers returns one NormalizeFunc applying the given functions
+// in order, first to last, a convenience for cmd/ test files combining
+// several normalizers (srd001-testutils R4.4).
+func ComposeNormalizers(fns ...NormalizeFunc) NormalizeFunc {
+	return func(b []byte) []byte {
+		for _, fn := range fns {
+			b = fn(b)
+		}
+		return b
+	}
+}
+
 // runResult is one binary invocation's captured output.
 type runResult struct {
 	stdout   []byte
@@ -65,7 +114,9 @@ func RunDiffTests(t *testing.T, goBinary, refBinary string, tests []DiffTest) {
 }
 
 // runDiff runs one test case by invoking both binaries in the same working
-// directory and environment, then fails on the first divergence.
+// directory and environment, then fails on the first divergence: normalized
+// stdout, normalized stderr, the exit code, and finally each ExpectedFiles
+// entry compared against the file the Go binary produced.
 func runDiff(t *testing.T, goBinary, refBinary string, test DiffTest) {
 	t.Helper()
 	workDir := test.WorkDir
@@ -81,15 +132,25 @@ func runDiff(t *testing.T, goBinary, refBinary string, test DiffTest) {
 	if !executionOK(t, test, goBinary, "go", got) {
 		return
 	}
-	if !bytes.Equal(ref.stdout, got.stdout) {
+	if !bytes.Equal(applyNormalizers(test.Normalize, ref.stdout), applyNormalizers(test.Normalize, got.stdout)) {
 		t.Fatal(reportDivergence(test, ref, got, "stdout"))
 	}
-	if !bytes.Equal(ref.stderr, got.stderr) {
+	if !bytes.Equal(applyNormalizers(test.Normalize, ref.stderr), applyNormalizers(test.Normalize, got.stderr)) {
 		t.Fatal(reportDivergence(test, ref, got, "stderr"))
 	}
 	if ref.exitCode != test.ExitCode || got.exitCode != test.ExitCode {
 		t.Fatal(reportDivergence(test, ref, got, "exit code"))
 	}
+	checkExpectedFiles(t, workDir, test)
+}
+
+// applyNormalizers returns b after each normalizer applied in order; a nil or
+// empty slice leaves b untouched (srd001-testutils R4.3).
+func applyNormalizers(fns []NormalizeFunc, b []byte) []byte {
+	for _, fn := range fns {
+		b = fn(b)
+	}
+	return b
 }
 
 // executionOK fails the test when an invocation never produced output: a
@@ -185,4 +246,27 @@ func reportStdin(stdin []byte) string {
 		return fmt.Sprintf("%q (first %d of %d bytes)", stdin[:stdinReportLimit], stdinReportLimit, len(stdin))
 	}
 	return fmt.Sprintf("%q", stdin)
+}
+
+// checkExpectedFiles compares each ExpectedFiles entry byte-for-byte against
+// the file the Go binary produced in the working directory. Entries are
+// checked in sorted order, so a multi-file failure report is deterministic;
+// missing files fail too (srd001-testutils R5.1, R5.2).
+func checkExpectedFiles(t *testing.T, workDir string, test DiffTest) {
+	t.Helper()
+	paths := make([]string, 0, len(test.ExpectedFiles))
+	for path := range test.ExpectedFiles {
+		paths = append(paths, path)
+	}
+	slices.Sort(paths)
+	for _, path := range paths {
+		expected := test.ExpectedFiles[path]
+		actual, err := os.ReadFile(filepath.Join(workDir, path))
+		if err != nil {
+			t.Fatalf("divergence: file %s\nexpected content: %q\nactual content: missing (%v)", path, expected, err)
+		}
+		if !bytes.Equal(expected, actual) {
+			t.Fatalf("divergence: file %s\nexpected content: %q\nactual content: %q", path, expected, actual)
+		}
+	}
 }
