@@ -6,5 +6,7 @@ issues:
   petar-djukic/go-unix-utils#5707:
     url: https://github.com/petar-djukic/go-unix-utils/issues/5707
     title: 'pkg/sys meets srd002-sys R1 to R3: Terminal width and TTY detection; Extended file metadata; SIGWINCH handling'
+    who: petar-djukic
     opened: "2026-12-01"
-    state: open
+    closed: "2026-12-01"
+    state: closed
