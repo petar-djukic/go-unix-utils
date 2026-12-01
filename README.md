@@ -42,7 +42,7 @@ Extract. We clone the C or Perl source repository (GNU coreutils, moreutils, gre
 
 Specify. We write a product requirements document (PRD) with numbered requirements, acceptance criteria, and design decisions for each utility. We write a use case describing a concrete end-to-end execution path. We write a test suite with explicit inputs and expected structural outputs. Shared components (syscall abstractions, output formatting, the test harness itself) get their own PRDs when their requirements span multiple utilities.
 
-Synthesize. The cobbler pipeline (mage-claude-orchestrator) reads the PRD and generates Go source. The human does not write Go; the orchestrator does not write specs. This separation isolates specification quality from generation quality, making each independently measurable.
+Synthesize. Coding agents read the SRD, use case and test suite and write the Go, each working one admitted issue that mesh-intelligence/examples' issue-orchestrator hands them. The merge checks decide what lands. The human does not write Go, and the agents do not write specs. This separation measures specification quality apart from generation quality, and lets us compare agents and models on the same issues. The cobbler pipeline that generated the earlier code is retired; its output stays at the tag `cobbler-baseline`.
 
 Verify. A differential testing harness executes both the Go binary and the Homebrew GNU reference binary (e.g., `gwc`, `gdu`, `gcat`) with identical arguments, environment, and stdin. It compares stdout, stderr, and exit code. Normalization hooks handle acceptable differences (e.g., mtime fields in `ls -l` output). If the outputs diverge, the harness reports the triggering input, both raw outputs, and both exit codes.
 
@@ -51,22 +51,19 @@ Verify. A differential testing harness executes both the Go binary and the Homeb
 ```text
 go-unix-utils/
 ├── docs/
-│   ├── VISION.yaml                  Project goals, risks, boundaries
-│   ├── ARCHITECTURE.yaml            Components, design decisions, tech choices
-│   ├── SPECIFICATIONS.yaml          PRD, use case, and test suite index
+│   ├── VISION.md                    Project goals, risks, boundaries
+│   ├── ARCHITECTURE.md              Components, design decisions, tech choices
+│   ├── SPECIFICATIONS.md            PRD, use case, and test suite index
 │   ├── utilities.yaml               Full 123-utility catalog
 │   ├── road-map.yaml                Release schedule and use case status
 │   ├── specs/
-│   │   ├── product-requirements/    Per-utility and shared component PRDs
+│   │   ├── software-requirements/   Per-utility and shared component SRDs
 │   │   ├── use-cases/               Concrete end-to-end execution paths
 │   │   └── test-suites/             Explicit inputs and expected outputs
 │   └── engineering/                 Engineering guidelines and generation run reports
-├── magefiles/                       Build targets (build, lint, analyze, cobbler)
-└── configuration.yaml               Orchestrator configuration
-
-At v1 tags only:
-├── cmd/                             One package per utility
-└── pkg/                             Shared libraries (sys, format, testutils)
+├── magefiles/                       Build targets (srd011)
+├── cmd/                             One package per utility, as agents build them
+└── pkg/                             Shared libraries (testutils, sys, format, ...)
 ```
 
 ## Technology Choices
@@ -83,16 +80,15 @@ Differential testing against Homebrew GNU binaries rather than unit tests with e
 mage build          # Compile all utilities to bin/
 go test ./...       # Run all tests (including differential tests)
 mage lint           # Lint
-mage analyze        # Cross-artifact consistency checks (PRDs, use cases, test suites, roadmap)
 ```
 
 Requires Go 1.21+, [Mage](https://magefile.org/), and Homebrew GNU coreutils/moreutils (`brew install coreutils moreutils`).
 
 ## Documentation
 
-- [VISION.yaml](docs/VISION.yaml) -- Project goals, success criteria, risks, and boundaries
-- [ARCHITECTURE.yaml](docs/ARCHITECTURE.yaml) -- Component descriptions, design decisions, technology choices
-- [SPECIFICATIONS.yaml](docs/SPECIFICATIONS.yaml) -- PRD, use case, and test suite index with traceability
+- [VISION.md](docs/VISION.md) -- Project goals, success criteria, risks, and boundaries
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md) -- Component descriptions, design decisions, technology choices
+- [SPECIFICATIONS.md](docs/SPECIFICATIONS.md) -- PRD, use case, and test suite index with traceability
 - [Engineering guidelines](docs/engineering/) -- Conventions, generation run reports, and practices above the code
 
 ## Tagging Scheme
@@ -105,7 +101,7 @@ The repository uses a two-prefix versioning convention to distinguish human-writ
 
 The intended lifecycle: a human writes specifications and tags v0, the pipeline generates code and tags v1, then the generated code is removed from the working branch so that the next specification edit starts from a clean v0 state. This separation makes it possible to re-generate all code from any v0 tag, compare v1 tags across generation runs, and measure specification quality independently of generation quality.
 
-Seven generation runs are documented in [engineering reports](docs/engineering/) (eng04 through eng14). Generated code lives at v1 tags; the working branch carries specifications only.
+Seven generation runs are documented in [engineering reports](docs/engineering/) (eng04 through eng14). These tags are cobbler's and are frozen. `cobbler-baseline` marks the last main commit with cobbler's generated code; from there agents build the code on main, issue by issue, and sdlc-manager's release tags take over.
 
 <!-- managed:begin: the init and onboard profiles write the text down to managed:end and refresh it on a rerun; write your own notes outside it -->
 # Program system repository
