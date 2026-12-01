@@ -1,14 +1,12 @@
 id: test-rel-02.1
 title: "Test Suite: rel02.1 — tee"
 release: rel02.1
-
 traces:
   - rel02.1-uc001-tee
   - srd017-tee R1
   - srd017-tee R2
   - srd017-tee R3
   - srd017-tee R4
-
 preconditions:
   - ./bin/tee exists (built via mage build).
   - Reference binary gtee is installed via Homebrew (coreutils) and on PATH.
@@ -16,31 +14,29 @@ preconditions:
   - All tests use LC_ALL=C to eliminate locale-dependent divergence.
   - "tee tests create temporary files in a test-owned directory for output verification."
   - "tee tests compare both stdout and output file contents between the Go and reference binaries."
-
 test_cases:
-  # --- passthrough (no files) ---
   - name: tee_passthrough
     description: "tee with no file arguments copies stdin to stdout only."
+    family: passthrough (no files)
+    expected_note: 'Normalization: none.'
     inputs:
       args: []
       stdin: "hello\nworld\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: "hello\nworld\n"
       stderr: ""
     traces:
       - srd017-tee R1.2
-
-  # --- single file ---
   - name: tee_single_file
     description: "tee writes stdin to stdout and to one output file."
+    family: single file
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["$TMPDIR/out.txt"]
       stdin: "hello\nworld\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: "hello\nworld\n"
@@ -50,15 +46,14 @@ test_cases:
     traces:
       - srd017-tee R1.1
       - srd017-tee R1.3
-
-  # --- multiple files ---
   - name: tee_multiple_files
     description: "tee writes identical content to two output files and stdout."
+    family: multiple files
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["$TMPDIR/a.txt", "$TMPDIR/b.txt"]
       stdin: "line1\nline2\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: "line1\nline2\n"
@@ -69,16 +64,15 @@ test_cases:
     traces:
       - srd017-tee R1.1
       - srd017-tee R1.5
-
-  # --- append mode ---
   - name: tee_append_mode
     description: "tee -a appends to existing file instead of truncating."
+    family: append mode
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["-a", "$TMPDIR/existing.txt"]
       stdin: "new\n"
       env: ["LC_ALL=C"]
       setup: "printf 'old\\n' > $TMPDIR/existing.txt"
-    normalization: none
     expected:
       exit_code: 0
       stdout: "new\n"
@@ -87,16 +81,15 @@ test_cases:
       stderr: ""
     traces:
       - srd017-tee R2.1
-
-  # --- truncate by default ---
   - name: tee_truncate_default
     description: "tee without -a truncates existing file before writing."
+    family: truncate by default
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["$TMPDIR/existing.txt"]
       stdin: "replacement\n"
       env: ["LC_ALL=C"]
       setup: "printf 'original content\\n' > $TMPDIR/existing.txt"
-    normalization: none
     expected:
       exit_code: 0
       stdout: "replacement\n"
@@ -105,30 +98,28 @@ test_cases:
       stderr: ""
     traces:
       - srd017-tee R1.3
-
-  # --- dash as stdout ---
   - name: tee_dash_stdout
     description: "tee with '-' as a file argument treats it as stdout reference; output is not duplicated."
+    family: dash as stdout
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["-"]
       stdin: "data\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: "data\n"
       stderr: ""
     traces:
       - srd017-tee R1.4
-
-  # --- write error ---
   - name: tee_write_error
     description: "tee exits 1 when an output file cannot be opened; continues writing to other destinations."
+    family: write error
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["/nonexistent-dir/file.txt", "$TMPDIR/good.txt"]
       stdin: "data\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 1
       stdout: "data\n"
@@ -138,15 +129,14 @@ test_cases:
     traces:
       - srd017-tee R3.2
       - srd017-tee R3.3
-
-  # --- empty stdin ---
   - name: tee_empty_stdin
     description: "tee with empty stdin creates an empty output file and produces no stdout."
+    family: empty stdin
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["$TMPDIR/empty.txt"]
       stdin: ""
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -155,15 +145,14 @@ test_cases:
       stderr: ""
     traces:
       - srd017-tee R1.1
-
-  # --- binary data passthrough ---
   - name: tee_binary_passthrough
     description: "tee preserves binary data (NUL bytes, high bytes) in both stdout and output file."
+    family: binary data passthrough
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["$TMPDIR/binary.out"]
       stdin: "\\x00\\x01\\xff\\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: "\\x00\\x01\\xff\\n"

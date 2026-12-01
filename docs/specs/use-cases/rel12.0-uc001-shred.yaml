@@ -1,31 +1,27 @@
 id: rel12.0-uc001-shred
 title: "Securely overwrite files via shred"
-
+test_suite: test-rel-12.0
 summary: |
   The operator runs the Go shred binary. The differential testing harness runs both
   the Go binary and the Homebrew reference binary (gshred from coreutils) with identical
   inputs and confirms behavior parity.
-
 actor: Human Operator
-
 trigger: |
   The operator has completed the PRD (srd099-shred.yaml) and invokes do-work to produce
   a passing differential test for cmd/shred.
-
 flow:
-  - id: F1
-    step: |
-      The operator exercises shred with standard flag combinations and inputs.
-  - id: F2
-    step: |
-      The differential testing harness (pkg/testutils) executes both ./bin/shred and
-      gshred with the same inputs and compares stdout, stderr, and exit codes.
-
+  - F1: The operator exercises shred with standard flag combinations and inputs.
+  - F2: The differential testing harness (pkg/testutils) executes both ./bin/shred and gshred with the same inputs and compares stdout, stderr, and exit codes.
 touchpoints:
-  - T1: "cmd/shred — shred overwrites files with random data (srd099-shred R1, R2, R3)"
-  - T2: "pkg/testutils — RunDiffTests, binary execution and comparison"
-  - T3: "pkg/sys — InstallSIGPIPEHandler for graceful SIGPIPE handling"
-
+  - id: T1
+    target: cmd/shred
+    reason: shred overwrites files with random data (srd099-shred R1, R2, R3)
+  - id: T2
+    target: pkg/testutils
+    reason: RunDiffTests, binary execution and comparison
+  - id: T3
+    target: pkg/sys
+    reason: InstallSIGPIPEHandler for graceful SIGPIPE handling
 success_criteria:
   - id: S1
     criterion: |
@@ -33,8 +29,5 @@ success_criteria:
       full parity with gshred.
     traces:
       - AC1
-
 out_of_scope:
   - Platform-specific features not available on macOS.
-
-test_suite: test-rel-12.0

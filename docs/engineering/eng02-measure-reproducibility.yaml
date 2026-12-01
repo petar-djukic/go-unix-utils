@@ -1,15 +1,14 @@
 id: eng02-measure-reproducibility
 title: "Measure Step Reproducibility Analysis"
-
 introduction: |
   The cobbler measure step proposes implementation tasks by sending project context to a
   Claude agent. We ran two identical measure cycles back-to-back on 2026-02-24 to evaluate
   whether the step produces reproducible output. After implementing the single-turn fix
   (cobbler-scaffold#12), we re-ran the experiment to measure the improvement. This guideline
   records both the original findings and the before/after comparison.
-
 sections:
-  - title: "Experiment design"
+  - id: experiment-design
+    title: "Experiment design"
     content: |
       We executed two generation cycles on the same codebase state with no spec or code
       changes between them. Each cycle ran mage generator:start, mage cobbler:measure, and
@@ -19,8 +18,8 @@ sections:
       Run A timestamp: 2026-02-24-21-51-50. Run B timestamp: 2026-02-24-21-54-24. Both
       ran against the same main branch commit with 10 SRDs, 7 use cases, 4 test suites,
       and 0 lines of Go code.
-
-  - title: "Prompt reproducibility"
+  - id: prompt-reproducibility
+    title: "Prompt reproducibility"
     content: |
       The measure prompts are functionally identical across runs. The orchestrator assembles
       the prompt deterministically from project files resolved by glob patterns (9 patterns
@@ -29,8 +28,8 @@ sections:
       remaining 4,200+ lines are byte-for-byte identical.
 
       The prompt is reproducible. The output filename is the sole source of prompt variance.
-
-  - title: "Issue reproducibility"
+  - id: issue-reproducibility
+    title: "Issue reproducibility"
     content: |
       Both runs proposed exactly 1 issue targeting the same component (pkg/testutils) and
       the same SRD requirements (prd001 R1-R5). The issues are semantically equivalent but
@@ -53,8 +52,8 @@ sections:
 
       The differences are in wording, formatting, granularity, and minor naming choices. Both
       issues would produce equivalent implementations.
-
-  - title: "Token and cost variance"
+  - id: token-and-cost-variance
+    title: "Token and cost variance"
     content: |
       | Metric            | Run A      | Run B      | Delta  |
       |-------------------|------------|------------|--------|
@@ -65,8 +64,8 @@ sections:
       | Thinking chars    | 6,957      | 14,252     | +105%  |
       | Cache read        | 102,929    | 102,785    | ~same  |
       | Cache creation    | 77,845     | 81,665     | +5%    |
-
-  - title: "Turn structure"
+  - id: turn-structure
+    title: "Turn structure"
     content: |
       Both runs have identical turn structure: system init, assistant (thinking + text +
       tool_use Write), rate_limit, user (tool_result), assistant (summary text), result.
@@ -76,8 +75,8 @@ sections:
       The difference is entirely in the thinking block. Run A produced 6,957 characters of
       internal reasoning; Run B produced 14,252 characters. The model reached the same
       conclusion via a longer reasoning path in Run B.
-
-  - title: "Sources of variance"
+  - id: sources-of-variance
+    title: "Sources of variance"
     content: |
       Source 1 — Thinking token non-determinism. At temperature 0 the model uses greedy
       decoding (always pick the highest-probability token), but the probabilities are
@@ -94,8 +93,8 @@ sections:
       Source 3 — Output filename in prompt. The timestamp-based output filename
       (.cobbler/measure-YYYYMMDD-HHMMSS.yaml) differs between runs. This is cosmetic but
       prevents byte-for-byte prompt identity.
-
-  - title: "Recommendations (original)"
+  - id: recommendations-original
+    title: "Recommendations (original)"
     content: |
       Recommendation 1 — Single-turn measure (cobbler-scaffold#12). IMPLEMENTED. Redesign the
       measure step so the model returns issue YAML as text output instead of using the Write
@@ -114,8 +113,8 @@ sections:
       Recommendation 4 — Accept semantic equivalence. CONFIRMED. Six runs across two experiments
       all produce semantically equivalent issues with textual variance. This remains the
       practical standard.
-
-  - title: "Single-turn experiment (GH-8)"
+  - id: single-turn-experiment-gh-8
+    title: "Single-turn experiment (GH-8)"
     content: |
       After implementing cobbler-scaffold#12 (single-turn measure) and the output filename
       normalization, we ran two more back-to-back measure cycles on the same codebase state.
@@ -123,8 +122,8 @@ sections:
       Run E timestamp: 2026-02-24-23-22-31. Run F timestamp: 2026-02-24-23-25-30. Both ran
       against the same main branch with 10 SRDs, 7 use cases, 4 test suites, and 0 lines of
       Go code. The orchestrator now passes --max-turns 1 to the Claude CLI.
-
-  - title: "Single-turn results"
+  - id: single-turn-results
+    title: "Single-turn results"
     content: |
       | Metric            | Run E      | Run F      | Delta   |
       |-------------------|------------|------------|---------|
@@ -140,8 +139,8 @@ sections:
       Input tokens are now identical (87,379 both runs). Cache creation and cache read are
       also identical. The prompt diff is zero lines. Output tokens differ by 1% (8,862 vs
       8,948), which is the residual variance from thinking token non-determinism.
-
-  - title: "Before/after comparison"
+  - id: before-after-comparison
+    title: "Before/after comparison"
     content: |
       | Metric            | Multi-turn (A/B avg) | Single-turn (E/F avg) | Improvement      |
       |-------------------|----------------------|-----------------------|------------------|
@@ -163,8 +162,8 @@ sections:
       The remaining variance is output tokens (1% spread) caused by thinking token non-
       determinism. This is irreducible with current LLM infrastructure at temperature 0 and
       represents the theoretical floor for measure reproducibility.
-
-  - title: "Issue comparison across six runs"
+  - id: issue-comparison-across-six-runs
+    title: "Issue comparison across six runs"
     content: |
       | Dimension       | Run A  | Run B  | Run C  | Run D  | Run E  | Run F  |
       |-----------------|--------|--------|--------|--------|--------|--------|
@@ -181,8 +180,8 @@ sections:
       plural. These patterns are consistent between multi-turn and single-turn modes,
       confirming that the single-turn change does not affect output quality — only cost and
       reproducibility of the input context.
-
-  - title: "Updated recommendations"
+  - id: updated-recommendations
+    title: "Updated recommendations"
     content: |
       Recommendation 1 — DONE. Single-turn measure eliminates multi-turn accumulation.
 
@@ -193,7 +192,6 @@ sections:
       Recommendation 4 — CONFIRMED. Semantic equivalence is the standard. Six runs confirm
       that textual variance (requirement count, naming, formatting) does not affect the
       quality of the proposed implementation task.
-
 references:
   - "history/2026-02-24-21-51-50-measure-*.yaml — Run A outputs (multi-turn)"
   - "history/2026-02-24-21-54-24-measure-*.yaml — Run B outputs (multi-turn)"

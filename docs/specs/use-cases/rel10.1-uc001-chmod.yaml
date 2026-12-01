@@ -1,36 +1,29 @@
 id: rel10.1-uc001-chmod
 title: "Change file permission bits via chmod"
-
+test_suite: test-rel-10.1
 summary: |
   The operator runs the Go chmod binary to change file permission bits using octal or
   symbolic mode specifications. The differential testing harness runs both the Go binary
   and the Homebrew reference binary (gchmod from coreutils) with identical inputs and
   confirms behavior parity.
-
 actor: Human Operator
-
 trigger: |
   The operator has completed the PRD (srd089-chmod.yaml) and invokes do-work to produce
   a passing differential test for cmd/chmod.
-
 flow:
-  - id: F1
-    step: |
-      The operator exercises chmod with octal modes (755, 644), symbolic modes (u+x,
-      go-w, a=rw), recursive mode (-R), and output control (-v, -c).
-  - id: F2
-    step: |
-      The operator tests setuid/setgid/sticky bits, --reference mode, and error cases.
-  - id: F3
-    step: |
-      The differential testing harness (pkg/testutils) executes both ./bin/chmod and
-      gchmod with the same inputs and compares exit codes and stderr.
-
+  - F1: The operator exercises chmod with octal modes (755, 644), symbolic modes (u+x, go-w, a=rw), recursive mode (-R), and output control (-v, -c).
+  - F2: The operator tests setuid/setgid/sticky bits, --reference mode, and error cases.
+  - F3: The differential testing harness (pkg/testutils) executes both ./bin/chmod and gchmod with the same inputs and compares exit codes and stderr.
 touchpoints:
-  - T1: "cmd/chmod — mode parsing, recursive traversal, output control (srd089-chmod R1, R2, R3, R4)"
-  - T2: "pkg/testutils — RunDiffTests, binary execution and comparison"
-  - T3: "pkg/sys — InstallSIGPIPEHandler for graceful SIGPIPE handling"
-
+  - id: T1
+    target: cmd/chmod
+    reason: mode parsing, recursive traversal, output control (srd089-chmod R1, R2, R3, R4)
+  - id: T2
+    target: pkg/testutils
+    reason: RunDiffTests, binary execution and comparison
+  - id: T3
+    target: pkg/sys
+    reason: InstallSIGPIPEHandler for graceful SIGPIPE handling
 success_criteria:
   - id: S1
     criterion: |
@@ -43,8 +36,5 @@ success_criteria:
       - AC3
       - AC4
       - AC5
-
 out_of_scope:
   - SELinux context changes.
-
-test_suite: test-rel-10.1

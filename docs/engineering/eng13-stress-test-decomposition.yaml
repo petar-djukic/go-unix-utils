@@ -1,6 +1,5 @@
 id: eng13-stress-test-decomposition
 title: "Stress Test: SRD Requirement Decomposition Against Stitch Budget"
-
 introduction: |
   We analyze every SRD (rel00.0 through rel02.0 and deferred rel99.0/99.1) to validate
   whether current requirements can be decomposed into tasks that fit within the stitch
@@ -16,9 +15,9 @@ introduction: |
   spent 8-11 minutes rebuilding pkg/testutils and pkg/sys from scratch because they did
   not exist on the generation branch. Three SRD requirements contain unnecessary inline
   instructions that duplicate pkg/format functionality and should be changed.
-
 sections:
-  - title: "Methodology"
+  - id: methodology
+    title: "Methodology"
     content: |
       For each SRD we identify:
 
@@ -41,8 +40,8 @@ sections:
       - Infrastructure rebuild cost > 5 minutes estimated
       - Total estimated LOC > 500 in a single task
       - Dependencies on packages not yet generated in the release sequence
-
-  - title: "rel00.0 — Foundational infrastructure"
+  - id: rel00-0-foundational-infrastructure
+    title: "rel00.0 — Foundational infrastructure"
     content: |
       Table 1: rel00.0 task decomposition
 
@@ -62,8 +61,8 @@ sections:
       Generation strategy: pre-commit all three packages at mage generator:start. This
       eliminates the infrastructure rebuild cost that caused task 21v to fail in eng12.
       The eng12 recommendation #2 already calls for this.
-
-  - title: "rel01.0 — ts"
+  - id: rel01-0-ts
+    title: "rel01.0 — ts"
     content: |
       Table 2: rel01.0 task decomposition
 
@@ -77,8 +76,8 @@ sections:
 
       The only infrastructure dependency is pkg/testutils for differential testing. With
       pre-committed infrastructure, this task has no risk.
-
-  - title: "rel01.1 — wc, cat, sponge"
+  - id: rel01-1-wc-cat-sponge
+    title: "rel01.1 — wc, cat, sponge"
     content: |
       Table 3: rel01.1 task decomposition
 
@@ -92,8 +91,8 @@ sections:
       generation runs. cmd/wc at 629 LOC (eng04) is the highest observed LOC for a
       successful single-subsystem task, confirming that requirement count (6 groups) is
       not the bottleneck — subsystem count is.
-
-  - title: "rel02.0 — du"
+  - id: rel02-0-du
+    title: "rel02.0 — du"
     content: |
       Table 4: rel02.0 task decomposition
 
@@ -110,8 +109,8 @@ sections:
 
       Note on inline instruction: srd009-du R2.1 says "using algorithm inlined in cmd/du
       (not pkg/format.HumanSize)". See "Recommended SRD changes" section for analysis.
-
-  - title: "rel99.0 — ls core"
+  - id: rel99-0-ls-core
+    title: "rel99.0 — ls core"
     content: |
       Table 5: rel99.0 task decomposition
 
@@ -140,8 +139,8 @@ sections:
 
       Tasks ls-core-C (R4) and ls-core-D (R5) are currently specified as inline
       implementations. See "Recommended SRD changes" for analysis.
-
-  - title: "rel99.1 — ls extended"
+  - id: rel99-1-ls-extended
+    title: "rel99.1 — ls extended"
     content: |
       Table 6: rel99.1 task decomposition
 
@@ -170,8 +169,8 @@ sections:
       directory descent with per-directory headers, format inheritance, and filter flag
       propagation. The estimated LOC (120-180) is moderate, but the logic complexity is
       higher than a simple flag addition.
-
-  - title: "Summary decomposition table"
+  - id: summary-decomposition-table
+    title: "Summary decomposition table"
     content: |
       Table 7: All proposed tasks across all releases
 
@@ -201,8 +200,8 @@ sections:
       Separate test tasks (per eng11 Rule 3) add approximately 8-10 more tasks for the
       cmd/ utilities. Test tasks follow a fixed pattern (DiffTest slice + RunDiffTests)
       and are consistently LOW risk.
-
-  - title: "Comparison with eng12 actual measure proposals"
+  - id: comparison-with-eng12-actual-measure-proposals
+    title: "Comparison with eng12 actual measure proposals"
     content: |
       Table 8: eng12 measure proposals vs. stress test decomposition
 
@@ -234,8 +233,8 @@ sections:
       before completing rel01.0 (ts) or rel02.0 (du). This ordering issue does not affect
       task sizing but could cause dependency violations if ls-extended tasks are attempted
       before ls-core exists.
-
-  - title: "Infrastructure dependency analysis"
+  - id: infrastructure-dependency-analysis
+    title: "Infrastructure dependency analysis"
     content: |
       Table 9: Infrastructure dependency chain
 
@@ -260,8 +259,8 @@ sections:
       The generation sequence matters for ls: core tasks must complete before extended tasks
       start. The measure agent should use a releases filter or the pipeline should enforce
       ordering: run rel00.0-rel02.0 first, then rel99.0, then rel99.1.
-
-  - title: "Recommended SRD changes"
+  - id: recommended-srd-changes
+    title: "Recommended SRD changes"
     content: |
       Three SRD requirements contain inline implementation instructions that duplicate
       functionality already provided by pkg/format. These inline instructions were written
@@ -309,8 +308,8 @@ sections:
       These three changes collectively reduce estimated code duplication by 55-100 LOC
       across two utilities and ensure a single source of truth for color tables and
       human-readable size formatting.
-
-  - title: "Risk summary and flagged tasks"
+  - id: risk-summary-and-flagged-tasks
+    title: "Risk summary and flagged tasks"
     content: |
       Table 10: Tasks flagged for review
 
@@ -329,8 +328,8 @@ sections:
       - Rate limits: mitigated by starting with a fresh 5-hour API window and increasing
         max_time_sec if rate limit pauses are observed
       - Release ordering: mitigated by using releases filter or pipeline enforcement
-
-  - title: "Verdict: can GH-36 proceed?"
+  - id: verdict-can-gh-36-proceed
+    title: "Verdict: can GH-36 proceed?"
     content: |
       YES. The next generation run (GH-36) can proceed with the following conditions:
 
@@ -359,7 +358,6 @@ sections:
       No structural barriers to generation exist. All 16 proposed tasks decompose into
       single-subsystem units within the 400-500 LOC budget. The eng11 subsystem boundary
       rule holds across all SRDs.
-
 references:
   - "docs/engineering/eng04-generation-run-results.yaml — Run 1 task outcomes"
   - "docs/engineering/eng10-generation-run-5-results.yaml — Run 5 outcomes including 5el failure"

@@ -1,14 +1,13 @@
 id: eng03-pipeline-validation
 title: "Measure+Stitch Pipeline End-to-End Validation"
-
 introduction: |
   We ran the cobbler measure and stitch steps end-to-end on go-unix-utils on 2026-02-24 to
   validate that the pipeline produces working code from specifications. This guideline records
   the pipeline execution, compares the measure output with the GH-5 reproducibility baseline
   (eng02), and documents the stitch step behavior including code generation metrics.
-
 sections:
-  - title: "Experiment design"
+  - id: experiment-design
+    title: "Experiment design"
     content: |
       We executed a full measure+stitch cycle on the same codebase state used in the GH-5
       reproducibility experiment. The codebase had 10 SRDs, 7 use cases, 4 test suites, and
@@ -20,8 +19,8 @@ sections:
         sub-issue 1 comparison with the GH-5 baseline.
       - Run 2 (measure + stitch): timestamp 2026-02-24-22-35-08 (measure) and
         2026-02-24-22-38-31 (stitch). Produced both the issue and the Go implementation.
-
-  - title: "Measure reproducibility (three-run comparison)"
+  - id: measure-reproducibility-three-run-comparison
+    title: "Measure reproducibility (three-run comparison)"
     content: |
       We now have four measure runs on an identical codebase state. All four are semantically
       equivalent: same target component (pkg/testutils), same SRD (prd001 R1-R5), same DiffTest
@@ -46,8 +45,8 @@ sections:
 
       The eng02 conclusion holds: semantic equivalence is the practical standard. All four runs
       would produce equivalent implementations.
-
-  - title: "Stitch execution"
+  - id: stitch-execution
+    title: "Stitch execution"
     content: |
       The stitch step picked the measure-generated issue, created a worktree, invoked Claude,
       and produced compilable Go code in a single task cycle.
@@ -73,8 +72,8 @@ sections:
       creating the directory, writing difftest.go, running go build and go vet, and verifying
       acceptance criteria. It ran in a worktree isolated from the main branch, then merged
       the result back via fast-forward.
-
-  - title: "Code quality assessment"
+  - id: code-quality-assessment
+    title: "Code quality assessment"
     content: |
       The generated file pkg/testutils/difftest.go is 244 lines and implements:
       - DiffTest struct with all required fields (Name, Args, Stdin, Env, ExitCode, WorkDir,
@@ -95,8 +94,8 @@ sections:
       Missing from this run: no test files were generated. The measure issue for Run D
       explicitly excluded tests (D5: "This task produces implementation only -- no test files").
       Earlier measure runs (A and B) included difftest_test.go in the file list.
-
-  - title: "Pipeline cost model"
+  - id: pipeline-cost-model
+    title: "Pipeline cost model"
     content: |
       The full measure+stitch pipeline for one task costs approximately $2.00:
 
@@ -113,8 +112,8 @@ sections:
 
       Cache effectiveness is high: 93% of stitch input tokens (1,102,620 of 1,180,371) were
       cache reads.
-
-  - title: "Findings and recommendations"
+  - id: findings-and-recommendations
+    title: "Findings and recommendations"
     content: |
       Finding 1: The measure step is reproducible at the semantic level across four runs. The
       eng02 findings hold. Token and cost variance remains within the ranges documented in eng02.
@@ -142,7 +141,6 @@ sections:
       significantly more expensive in input tokens than a 2-4 turn stitch would be. The
       single-turn measure optimization (cobbler-scaffold#12) should be complemented by
       investigating stitch turn reduction.
-
 references:
   - "history/2026-02-24-22-31-22-measure-*.yaml — Run C outputs (GH-2 sub-issue 1)"
   - "history/2026-02-24-22-35-16-measure-*.yaml — Run D outputs (GH-2 sub-issue 2)"

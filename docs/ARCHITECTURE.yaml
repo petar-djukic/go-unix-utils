@@ -1,6 +1,5 @@
-id: go-unix-utils
+id: go-unix-utils-architecture
 title: "go-unix-utils Architecture"
-
 overview:
   summary: |
     go-unix-utils is a pipeline from C-source-derived specifications to verified Go
@@ -27,103 +26,83 @@ overview:
     expose the boundary between them: the operator calls mage targets to hand off to
     the orchestrator after the spec is ready. The differential testing harness in
     pkg/testutils/ is the shared acceptance criterion for both phases.
-
 interfaces:
   - name: Data Structures
-    spec_file: docs/interfaces/ifc-data-structures.yaml
+    summary: Specified in docs/interfaces/ifc-data-structures.yaml.
   - name: Events
-    spec_file: docs/interfaces/ifc-events.yaml
-
+    summary: Specified in docs/interfaces/ifc-events.yaml.
 components:
   - name: Human Operator
-    responsibility: |
+    responsibility: |-
       Guides specification development for each utility. Clones the C source, analyzes
       flags and edge cases, and uses the make-work and do-work Claude Code skills to
       produce a SRD and a use case. Decides when the spec artifacts are complete enough
       to hand off to the orchestrator. Refines SRDs when orchestrator-generated code
       fails differential tests. Also authors SRDs for shared pkg/ components when their
-      requirements warrant it.
+      requirements warrant it. References: .claude/commands/.
     capabilities:
       - make-work skill breaks a utility into specification issues
       - do-work skill works through individual specification issues
       - C source analysis via cloned coreutils/moreutils/grep/findutils repositories
-    references:
-      - .claude/commands/
-
   - name: Specification Repository
-    responsibility: |
+    responsibility: |-
       Holds the formal per-utility SRDs and use cases alongside this documentation suite.
       Serves as the source of truth for synthesis and verification. Shared library
-      components (pkg/) may also have SRDs.
+      components (pkg/) may also have SRDs. References: docs/.
     capabilities:
       - One SRD per utility under docs/specs/software-requirements/ (plus SRDs for shared pkg/ components as needed)
       - One use case per utility under docs/specs/use-cases/
       - VISION.yaml and ARCHITECTURE.yaml project-level docs
       - Test suites under docs/specs/test-suites/
-    references:
-      - docs/
-
   - name: cmd/
-    responsibility: |
+    responsibility: |-
       Holds the Go implementation of each utility. Each sub-package compiles to a
       standalone binary and contains its differential tests alongside the implementation.
       cmd/ grows as utilities are implemented following road-map.yaml. The full catalog
       of 123 target utilities (coreutils, moreutils, grep, findutils) is in
       docs/utilities.yaml; stdbuf is the only utility in those repos that is explicitly
-      excluded (LD_PRELOAD injection not possible in pure Go).
+      excluded (LD_PRELOAD injection not possible in pure Go). References: cmd/.
     capabilities:
       - One package per utility, named cmd/<utility>/
       - Each package contains main.go (implementation) and <utility>_test.go (differential tests)
       - Active roadmap in road-map.yaml for current release and use case status
       - Full catalog in docs/utilities.yaml for difficulty, memory model, and implementation profile of each utility
-    references:
-      - cmd/
-
   - name: pkg/sys/
-    responsibility: |
+    responsibility: |-
       Wraps Darwin and Linux syscalls and signal handling. Provides a stable interface
       that cmd/ packages use to avoid platform-specific code in utility implementations.
       Only syscalls that have platform divergence between Darwin and Linux, or that Go's
-      standard library does not expose cleanly, belong here.
+      standard library does not expose cleanly, belong here. References: pkg/sys/.
     capabilities:
       - Terminal size queries (TIOCGWINSZ ioctl)
       - Signal handling (SIGPIPE, SIGHUP, SIGWINCH)
       - File metadata (stat, lstat; abstracts st_mtimespec/st_mtim and st_blocks divergence)
       - Process group management (setpgid, killpg) for timeout and xargs -P
       - Process priority (setpriority) for nice and renice
-    references:
-      - pkg/sys/
-
   - name: pkg/format/
-    responsibility: |
+    responsibility: |-
       Provides output formatting shared across utilities including table alignment,
-      ANSI color output, and human-readable unit conversion (bytes to K/M/G).
+      ANSI color output, and human-readable unit conversion (bytes to K/M/G). References: pkg/format/.
     capabilities:
       - Column alignment for tabular output (ls -l style)
       - ANSI color codes for file types and permissions
       - Human-readable size formatting
-    references:
-      - pkg/format/
-
   - name: pkg/testutils/
-    responsibility: |
+    responsibility: |-
       The differential testing harness. Executes a Go binary and a reference GNU binary
       with the same inputs and compares stdout, stderr, and exit code byte-for-byte or
-      with configured normalization.
+      with configured normalization. References: pkg/testutils/.
     capabilities:
       - Execute two binaries with identical stdin, arguments, and environment
       - Compare stdout, stderr, and exit code
       - Report divergence with the input, expected output, and actual output
       - Support normalization hooks for known acceptable differences (e.g., timestamps)
-    references:
-      - pkg/testutils/
-
   - name: magefiles/
-    responsibility: |
+    responsibility: |-
       Mage build targets for the project. Wraps build, lint, test, stats, and analyze
       operations. Delegates to the mage-claude-orchestrator library, which drives Claude
       agents for code generation. This is the boundary between the human-guided spec
-      phase and the automated synthesis phase.
+      phase and the automated synthesis phase. References: magefiles/.
     capabilities:
       - mage build compiles all binaries
       - mage lint runs golangci-lint
@@ -132,9 +111,6 @@ components:
       - mage init initializes the project
       - mage credentials extracts Claude credentials from macOS Keychain
       - mage cobbler:measure and mage cobbler:stitch run the orchestrator generation cycle
-    references:
-      - magefiles/
-
 design_decisions:
   - id: 1
     title: C source as the specification source of truth
@@ -148,7 +124,6 @@ design_decisions:
     alternatives_rejected:
       - "Man-page-only specs: insufficient detail for edge cases and exit codes"
       - "Behavioral-only extraction: slower, misses implementation intent for unexposed paths"
-
   - id: 2
     title: Differential testing as the primary verification mechanism
     decision: |
@@ -162,7 +137,6 @@ design_decisions:
     alternatives_rejected:
       - "Unit tests with hardcoded expectations: brittle, based on documentation assumptions"
       - "Integration tests against a fixed corpus: does not verify against live GNU behavior"
-
   - id: 3
     title: Shared pkg/ library for Unix primitives
     decision: |
@@ -175,7 +149,6 @@ design_decisions:
     alternatives_rejected:
       - "Per-utility internal packages: promotes duplication across cmd/"
       - "External formatting libraries: reduces control, increases supply-chain surface"
-
   - id: 4
     title: Homebrew GNU binaries as reference, not macOS built-ins
     decision: |
@@ -188,7 +161,6 @@ design_decisions:
     alternatives_rejected:
       - "macOS built-ins: BSD-derived, significant flag and behavior differences from GNU"
       - "Building from source ourselves: adds complexity without benefit"
-
   - id: 5
     title: Human-guided specification, automated synthesis
     decision: |
@@ -203,7 +175,6 @@ design_decisions:
     alternatives_rejected:
       - Fully automated pipeline (orchestrator writes specs too) conflates two failure modes
       - Fully manual pipeline (human writes Go) does not test the orchestrator at all
-
   - id: 7
     title: Generation scope excludes scaffolded and human-authored paths
     decision: |
@@ -233,7 +204,6 @@ design_decisions:
       - "Per-component provided_by field: rejected by cobbler-scaffold ArchComponent schema (see cobbler-scaffold #430)"
       - "Top-level generation_non_goals field: rejected by cobbler-scaffold ArchitectureDoc schema"
       - "Include all SRDs in measure context to let non_goals speak for themselves: increases prompt size"
-
   - id: 6
     title: Locale handling deferred; LC_ALL=C for the current roadmap
     decision: |
@@ -260,7 +230,6 @@ design_decisions:
       - "Implement strcoll in-house using CLDR tables: out of scope, maintenance burden"
       - "Allow any locale library: increases supply-chain surface beyond what the project accepts"
       - "Silently test only LC_ALL=C without documenting the gap: hides a behavioral difference"
-
 technology_choices:
   - component: Language
     technology: Go
@@ -273,13 +242,8 @@ technology_choices:
     purpose: Comprehensive linting for idiomatic Go; integrated with the mage lint target.
   - component: Syscalls
     technology: golang.org/x/sys
-    purpose: |
-      The only external Go dependency in the current roadmap. Provides stable Darwin and
-      Linux syscall coverage for Stat_t field access (field names diverge between
-      platforms), ioctl constants (TIOCGWINSZ), and signal mask operations. pkg/sys wraps
-      this into a single internal API; cmd/ packages do not import golang.org/x/sys
-      directly. golang.org/x/text/collate is the planned addition when locale-sensitive
-      utilities are scheduled (see DD6).
+    purpose: |-
+      The only external Go dependency in the current roadmap. Provides stable Darwin and Linux syscall coverage for Stat_t field access (field names diverge between platforms), ioctl constants (TIOCGWINSZ), and signal mask operations. pkg/sys wraps this into a single internal API; cmd/ packages do not import golang.org/x/sys directly. golang.org/x/text/collate is the planned addition when locale-sensitive utilities are scheduled (see DD6).
   - component: Reference binaries
     technology: Homebrew (GNU coreutils, moreutils, grep, findutils)
     purpose: Provides the reference binaries (gls, gts, etc.) used in differential testing.
@@ -292,7 +256,6 @@ technology_choices:
   - component: Specification workflow
     technology: make-work / do-work (Claude Code skills)
     purpose: Human operator uses these skills to break utilities into specification issues and work through them systematically.
-
 project_structure:
   - path: docs/
     role: Specification and documentation suite (VISION, ARCHITECTURE, SRDs, use cases, test suites)
@@ -326,55 +289,6 @@ project_structure:
     role: Orchestrator configuration
   - path: go.mod
     role: Go module definition (module github.com/petar-djukic/go-unix-utils)
-
-shared_protocols:
-  - name: Differential testing
-    description: |
-      Every cmd/ package verifies its implementation by running the Go binary and the
-      Homebrew GNU reference binary side by side and comparing stdout, stderr, and exit
-      code via pkg/testutils.RunDiffTests. Test cases are defined as []testutils.DiffTest
-      slices in <utility>_test.go files. The harness sets LC_ALL=C by default.
-    pattern: |
-      func TestDiff(t *testing.T) {
-          goBin := testutils.BuildBinary(t, ".")
-          refBin, err := exec.LookPath("g<utility>")
-          if err != nil { t.Skip("reference binary not found") }
-          tests := []testutils.DiffTest{ ... }
-          testutils.RunDiffTests(t, goBin, refBin, tests)
-      }
-  - name: Graceful skip on missing reference binary
-    description: |
-      All cmd/ test files call exec.LookPath for the Homebrew reference binary at the
-      start of TestDiff and call t.Skip if it is not found. This allows the test suite
-      to run on machines without Homebrew GNU binaries installed without reporting false
-      failures. The binary is never installed by the test itself.
-    pattern: |
-      refBin, err := exec.LookPath("g<utility>")
-      if err != nil { t.Skipf("reference binary g<utility> not in PATH: %v", err) }
-  - name: SIGPIPE handling
-    description: |
-      All cmd/ utilities that write to stdout call pkg/sys.InstallSIGPIPEHandler() at
-      the start of main. This ensures the process exits 0 when piped output is consumed
-      by a downstream consumer that closes its stdin (e.g., head, grep -q), matching GNU
-      coreutils behavior.
-    pattern: |
-      func main() {
-          sys.InstallSIGPIPEHandler()
-          ...
-      }
-
-component_dependencies:
-  - from: srd003-format
-    to: srd002-sys
-  - from: srd008-ls
-    to: srd002-sys
-  - from: srd008-ls
-    to: srd003-format
-  - from: srd009-du
-    to: srd002-sys
-  - from: srd009-du
-    to: srd003-format
-
 implementation_status:
   current_focus: |
     The working branch contains specifications only. Generated Go code (4,586 LOC across
@@ -402,7 +316,6 @@ implementation_status:
     - cmd/find: pending
     - cmd/xargs: pending
     - remaining 110 utilities: "cataloged in docs/utilities.yaml, not yet scheduled"
-
 related_documents:
   - doc: docs/VISION.yaml
     purpose: Project goals, success criteria, risks, and explicit boundaries.

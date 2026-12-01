@@ -1,33 +1,28 @@
 id: rel11.0-uc002-mknod
 title: "Create special files via mknod"
-
+test_suite: test-rel-11.0
 summary: |
   The operator runs the Go mknod binary to create block special, character special, or
   FIFO special files. The differential testing harness runs both the Go binary and the
   Homebrew reference binary (gmknod from coreutils) with identical inputs and confirms
   behavior parity.
-
 actor: Human Operator
-
 trigger: |
   The operator has completed the PRD (srd093-mknod.yaml) and invokes do-work to produce
   a passing differential test for cmd/mknod.
-
 flow:
-  - id: F1
-    step: |
-      The operator exercises mknod with FIFO type (p), block type (b) with device
-      numbers, character type (c) with device numbers, and -m mode specification.
-  - id: F2
-    step: |
-      The differential testing harness (pkg/testutils) executes both ./bin/mknod and
-      gmknod with the same inputs and compares exit codes and stderr.
-
+  - F1: The operator exercises mknod with FIFO type (p), block type (b) with device numbers, character type (c) with device numbers, and -m mode specification.
+  - F2: The differential testing harness (pkg/testutils) executes both ./bin/mknod and gmknod with the same inputs and compares exit codes and stderr.
 touchpoints:
-  - T1: "cmd/mknod — special file creation, device numbers, mode specification (srd093-mknod R1, R2)"
-  - T2: "pkg/testutils — RunDiffTests, binary execution and comparison"
-  - T3: "pkg/sys — InstallSIGPIPEHandler for graceful SIGPIPE handling"
-
+  - id: T1
+    target: cmd/mknod
+    reason: special file creation, device numbers, mode specification (srd093-mknod R1, R2)
+  - id: T2
+    target: pkg/testutils
+    reason: RunDiffTests, binary execution and comparison
+  - id: T3
+    target: pkg/sys
+    reason: InstallSIGPIPEHandler for graceful SIGPIPE handling
 success_criteria:
   - id: S1
     criterion: |
@@ -39,8 +34,5 @@ success_criteria:
       - AC2
       - AC3
       - AC4
-
 out_of_scope:
   - SELinux context setting.
-
-test_suite: test-rel-11.0

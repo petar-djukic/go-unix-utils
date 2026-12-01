@@ -1,51 +1,35 @@
 id: srd098-pinky
 title: "cmd/pinky: Lightweight Finger Information Lookup"
-
 problem: |
   macOS does not ship pinky. GNU pinky is a lightweight alternative to finger that shows
   user information from the utmpx database and passwd entries. The Go implementation must
   match the Homebrew GNU reference binary (gpinky, installed by coreutils) byte-for-byte,
   verified by differential testing via pkg/testutils.
-
 goals:
   - G1: Display logged-in user information in short or long format.
   - G2: Show GECOS field information (real name, office, phone) from passwd entries.
   - G3: Verify functional parity against gpinky via differential testing.
-
 requirements:
   R1:
     title: Short format (default)
     items:
-      - R1.1:
-          text: Must display logged-in users in short format by default, showing login name, terminal, idle time, login time, and remote host, one line per user.
-      - R1.2:
-          text: When given USER arguments, must show information only for those users (from passwd and utmpx).
-      - R1.3:
-          text: "-s must force short format output (default behavior)."
-
+      - R1.1: Must display logged-in users in short format by default, showing login name, terminal, idle time, login time, and remote host, one line per user.
+      - R1.2: When given USER arguments, must show information only for those users (from passwd and utmpx).
+      - R1.3: "-s must force short format output (default behavior)."
   R2:
     title: Long format and field control
     items:
-      - R2.1:
-          text: "-l must display long format output showing login name, real name (from GECOS), terminal, idle time, login time, office location, and office phone from the passwd entry."
-      - R2.2:
-          text: "-f must suppress the header line in short format."
-      - R2.3:
-          text: "-b must suppress the home directory and shell in long format. -h must suppress the project file. -p must suppress the plan file."
-
+      - R2.1: "-l must display long format output showing login name, real name (from GECOS), terminal, idle time, login time, office location, and office phone from the passwd entry."
+      - R2.2: "-f must suppress the header line in short format."
+      - R2.3: "-b must suppress the home directory and shell in long format. -h must suppress the project file. -p must suppress the plan file."
   R3:
     title: Exit codes and SIGPIPE
     items:
-      - R3.1:
-          text: Must exit 0 on success.
-      - R3.2:
-          text: Must exit 1 on any error.
-      - R3.3:
-          text: Must handle SIGPIPE gracefully (exit 0) using pkg/sys.InstallSIGPIPEHandler.
-
+      - R3.1: Must exit 0 on success.
+      - R3.2: Must exit 1 on any error.
+      - R3.3: Must handle SIGPIPE gracefully (exit 0) using pkg/sys.InstallSIGPIPEHandler.
 non_goals:
   - cmd/pinky does not read .plan or .project files from user home directories on macOS (unlike full finger).
-
 acceptance_criteria:
   - id: AC1
     criterion: "pinky prints logged-in users in short format, matching gpinky."
@@ -72,7 +56,6 @@ acceptance_criteria:
       - R3.1
       - R3.2
       - R3.3
-
-package_contract:
+external_contracts:
   imports:
     - github.com/petar-djukic/go-unix-utils/pkg/sys

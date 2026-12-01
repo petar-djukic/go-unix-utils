@@ -1,6 +1,5 @@
 id: eng24-interface-first-decomposition
 title: "Interface-First Task Decomposition for Stitch"
-
 introduction: |
   When stitch generates code for a new package, it cannot write correct implementations on
   the first attempt if the exported types, function signatures, and interfaces have not yet
@@ -12,9 +11,9 @@ introduction: |
   This guideline instructs the measure agent to decompose SRD work so that contracts are
   defined before implementations. Stitch tasks that implement against a defined contract
   consistently complete in fewer turns and do not delete previously generated code.
-
 sections:
-  - title: "The contract-first rule"
+  - id: the-contract-first-rule
+    title: "The contract-first rule"
     content: |
       Every new package introduced by a SRD requires a contract task before any implementation
       task. A contract task defines all exported types, interfaces, and function signatures
@@ -29,8 +28,8 @@ sections:
       The contract file is the package's public API surface. All subsequent tasks for that
       package implement these stubs. Stitch for implementation tasks receives the contract
       file via required_reading and can write correct call sites and return types immediately.
-
-  - title: "Task ordering rule"
+  - id: task-ordering-rule
+    title: "Task ordering rule"
     content: |
       When measure decomposes a SRD into tasks, it must order them as follows:
 
@@ -44,8 +43,8 @@ sections:
       A task may not implement function bodies in a package that has no contract task unless
       the package already exists and its contract is visible in the stitch context. Measure
       must check package_contracts before proposing new implementation tasks.
-
-  - title: "Test task specification"
+  - id: test-task-specification
+    title: "Test task specification"
     content: |
       Every new package or command requires a dedicated test task as the final task in its
       decomposition. The test task must not be combined with implementation work. It runs after
@@ -67,8 +66,8 @@ sections:
       The test task produces only _test.go files. It adds 0 prod LOC by design. Measure
       must always propose a test task for any SRD that specifies acceptance criteria with
       observable output (stdout, stderr, exit code).
-
-  - title: "Contract task specification format"
+  - id: contract-task-specification-format
+    title: "Contract task specification format"
     content: |
       The body of a contract task in the GitHub issue must include:
 
@@ -94,8 +93,8 @@ sections:
         ```
 
       The snippet is not the implementation — it is the contract that stitch must honor.
-
-  - title: "Observed evidence"
+  - id: observed-evidence
+    title: "Observed evidence"
     content: |
       Table 1: Turn counts by task type, generation run 31
 
@@ -113,8 +112,8 @@ sections:
       conflicts at build time and resolved them by removing competing definitions rather than
       reconciling them. A contract task would have made the authoritative signature visible
       before any code was written, preventing the conflict.
-
-  - title: "Measure prompt instruction"
+  - id: measure-prompt-instruction
+    title: "Measure prompt instruction"
     content: |
       The measure agent prompt must include the following instruction verbatim:
 
@@ -127,3 +126,5 @@ sections:
         implementation — title it with the suffix "(tests)", produces only _test.go files.
         Do not propose implementation tasks for a package that has no contract task and is not
         already present in package_contracts. Do not skip the test task.
+references:
+  - docs/engineering/eng11-stitch-task-sizing.yaml -- Stitch task sizing, which sizes the implementation tasks this decomposition produces

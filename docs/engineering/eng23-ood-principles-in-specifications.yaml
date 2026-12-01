@@ -1,6 +1,5 @@
 id: eng23-ood-principles-in-specifications
 title: "GH-252: Encoding OOD Principles in Specifications for Generated Code Quality"
-
 introduction: |
   The cobbler pipeline generates Go code from specifications: SRDs define behavioral requirements,
   use cases define execution paths, and the architecture document defines components. The generated
@@ -17,9 +16,9 @@ introduction: |
   This document is the specification-side counterpart to eng22, which analyzed prompt reduction
   via interface encapsulation. Where eng22 asked "what can the measure agent skip reading?",
   this document asks "what should the specifications say so the stitch agent writes better code?"
-
 sections:
-  - title: "Gap analysis: OOD violations in generated code"
+  - id: gap-analysis-ood-violations-in-generated-code
+    title: "Gap analysis: OOD violations in generated code"
     content: |
       We examined the run 14 codebase for violations of four OOD principles: encapsulation,
       abstraction, composition, and polymorphism. Each violation is classified as spec-induced
@@ -98,8 +97,8 @@ sections:
       Both perform the same ioctl. The format package should call pkg/sys rather than
       reimplementing the syscall. This happened because the two packages were generated in
       separate tasks without shared interface coordination.
-
-  - title: "Specification expressiveness review"
+  - id: specification-expressiveness-review
+    title: "Specification expressiveness review"
     content: |
       We examined how each specification format currently encodes structural design guidance.
 
@@ -132,8 +131,8 @@ sections:
       graph, no layering rules, and no shared protocol declarations. The implicit convention
       that cmd/ does not import other cmd/ packages and pkg/ does not import cmd/ packages is
       not stated anywhere.
-
-  - title: "Proposed specification format changes"
+  - id: proposed-specification-format-changes
+    title: "Proposed specification format changes"
     content: |
       We propose seven additions to the specification formats, organized by document type.
 
@@ -279,8 +278,8 @@ sections:
             callee: pkg/format.HumanSize
             at_step: F3
             condition: "-h flag active"
-
-  - title: "Design constitution updates"
+  - id: design-constitution-updates
+    title: "Design constitution updates"
     content: |
       We propose three changes to docs/constitutions/design.yaml.
 
@@ -324,8 +323,8 @@ sections:
           - "dependency_rules state which component categories may import which"
           - "component_dependencies lists every pkg->pkg and cmd->pkg import edge"
           - "shared_protocols identify cross-cutting patterns with implementing SRDs"
-
-  - title: "Go-specific idiom mapping"
+  - id: go-specific-idiom-mapping
+    title: "Go-specific idiom mapping"
     content: |
       Go does not have classes, inheritance, or access modifiers. OOD principles map to
       Go through four mechanisms, each of which we can encode in specifications.
@@ -363,8 +362,8 @@ sections:
       shared_protocols would name this as "normalization-strategy" and identify it as a
       polymorphic contract, guiding the agent to define normalizers in pkg/testutils rather
       than duplicating normalizeProgramName in each test file.
-
-  - title: "Relationship to eng22"
+  - id: relationship-to-eng22
+    title: "Relationship to eng22"
     content: |
       eng22 analyzed prompt reduction via encapsulation and proposed three strategies:
       interface files for pkg/ (Strategy A), test file exclusion (Strategy B), and command
@@ -388,8 +387,8 @@ sections:
       and TestMain boilerplate are defined once in the architecture and implemented in shared
       packages, the total codebase shrinks (by ~297 LOC based on run 14 duplication), which
       reduces the stitch prompt for subsequent commands.
-
-  - title: "Impact assessment and priorities"
+  - id: impact-assessment-and-priorities
+    title: "Impact assessment and priorities"
     content: |
       We assess each proposed change by its impact on generated code quality and its
       implementation effort.
@@ -414,8 +413,8 @@ sections:
       Priority 2 (package_contract) gives the stitch agent a structured API reference instead
       of requiring it to parse natural language in requirement prose. It also enables the
       measure prompt optimization from eng22 Strategy A.
-
-  - title: "Validation against the run 14 codebase"
+  - id: validation-against-the-run-14-codebase
+    title: "Validation against the run 14 codebase"
     content: |
       We traced each proposed specification change to the concrete violations it would have
       prevented in run 14.
@@ -442,7 +441,6 @@ sections:
       lifecycle, no Go interfaces in pkg/, manual parsing in true/false) would be addressed
       by: shared_protocols for the command lifecycle, package_contract recommending interface
       types for testability, and revised srd003-format R2.3 to parameterize the writer.
-
 references:
   - "docs/engineering/eng22-measure-prompt-encapsulation-analysis.yaml -- Implementation-side analysis"
   - "docs/engineering/eng21-generation-run-14-results.yaml -- Run 14 results"

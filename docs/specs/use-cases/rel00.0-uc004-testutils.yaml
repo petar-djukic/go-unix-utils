@@ -1,6 +1,6 @@
 id: rel00.0-uc004-testutils
 title: "Execute differential tests and compare binary outputs via pkg/testutils"
-
+test_suite: test-rel-00.0
 summary: |
   The operator verifies that pkg/testutils correctly executes Go and reference binaries
   with identical inputs, compares their outputs, and reports divergence. The test exercises
@@ -9,45 +9,32 @@ summary: |
   fields before comparison; ComposeNormalizers chains multiple hooks; file-state comparison
   validates output files for utilities like sponge; and the timeout mechanism prevents
   hanging test runs.
-
 actor: Human Operator
-
 trigger: |
   The operator has completed the PRD revision (srd001-testutils.yaml) and wants to verify
   that pkg/testutils satisfies its requirements via unit tests.
-
 flow:
-  - id: F1
-    step: |
-      The operator runs go test ./pkg/testutils/... which executes the unit tests for
-      pkg/testutils. The harness tests itself using mock binaries that produce known
-      stdout, stderr, and exit codes.
-  - id: F2
-    step: |
-      The core execution tests verify RunDiffTests with matching and divergent mock
-      binaries. The matching test confirms silent pass; the divergent test confirms
-      failure reporting includes args, stdin, both outputs, and both exit codes.
-  - id: F3
-    step: |
-      The normalization tests verify TimestampNormalizer and ComposeNormalizers. These
-      depend on RunDiffTests (F2) being correct, since normalization is applied within
-      the comparison pipeline.
-  - id: F4
-    step: |
-      The file-state comparison test verifies ExpectedFiles. This depends on RunDiffTests
-      (F2) for execution and extends it with post-execution file content checks.
-  - id: F5
-    step: |
-      The timeout and environment tests verify edge cases: timeout prevents hangs,
-      LC_ALL=C default is applied. Both depend on RunDiffTests (F2) for execution.
-
+  - F1: The operator runs go test ./pkg/testutils/... which executes the unit tests for pkg/testutils. The harness tests itself using mock binaries that produce known stdout, stderr, and exit codes.
+  - F2: The core execution tests verify RunDiffTests with matching and divergent mock binaries. The matching test confirms silent pass; the divergent test confirms failure reporting includes args, stdin, both outputs, and both exit codes.
+  - F3: The normalization tests verify TimestampNormalizer and ComposeNormalizers. These depend on RunDiffTests (F2) being correct, since normalization is applied within the comparison pipeline.
+  - F4: The file-state comparison test verifies ExpectedFiles. This depends on RunDiffTests (F2) for execution and extends it with post-execution file content checks.
+  - F5: 'The timeout and environment tests verify edge cases: timeout prevents hangs, LC_ALL=C default is applied. Both depend on RunDiffTests (F2) for execution.'
 touchpoints:
-  - T1: "pkg/testutils — DiffTest, NormalizeFunc (srd001-testutils R1)"
-  - T2: "pkg/testutils — RunDiffTests, WorkDir, LC_ALL default (srd001-testutils R2)"
-  - T3: "pkg/testutils — comparison and divergence reporting (srd001-testutils R3)"
-  - T4: "pkg/testutils — TimestampNormalizer, ComposeNormalizers (srd001-testutils R4)"
-  - T5: "pkg/testutils — ExpectedFiles file-state comparison (srd001-testutils R5)"
-
+  - id: T1
+    target: pkg/testutils
+    reason: DiffTest, NormalizeFunc (srd001-testutils R1)
+  - id: T2
+    target: pkg/testutils
+    reason: RunDiffTests, WorkDir, LC_ALL default (srd001-testutils R2)
+  - id: T3
+    target: pkg/testutils
+    reason: comparison and divergence reporting (srd001-testutils R3)
+  - id: T4
+    target: pkg/testutils
+    reason: TimestampNormalizer, ComposeNormalizers (srd001-testutils R4)
+  - id: T5
+    target: pkg/testutils
+    reason: ExpectedFiles file-state comparison (srd001-testutils R5)
 success_criteria:
   - id: S1
     criterion: |
@@ -79,11 +66,7 @@ success_criteria:
     traces:
       - AC3
       - AC7
-
 out_of_scope:
-  - Utility-specific normalizers (LsNormalizer, LsExtendedNormalizer) are defined in their
-    respective cmd/ packages, not in pkg/testutils.
+  - Utility-specific normalizers (LsNormalizer, LsExtendedNormalizer) are defined in their respective cmd/ packages, not in pkg/testutils.
   - Binary compilation and installation are handled by magefiles, not pkg/testutils.
   - Retry logic and filesystem mocking are explicitly excluded by the PRD.
-
-test_suite: test-rel-00.0

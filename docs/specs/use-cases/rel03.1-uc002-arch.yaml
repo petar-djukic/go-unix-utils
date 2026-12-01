@@ -1,33 +1,28 @@
 id: rel03.1-uc002-arch
 title: "Print machine hardware name via arch"
-
+test_suite: test-rel-03.1
 summary: |
   The operator invokes the Go arch binary to print the machine hardware name (e.g.,
   x86_64, arm64), equivalent to uname -m. The differential testing harness runs both
   the Go binary and the Homebrew reference binary (garch from coreutils) with the same
   arguments and compares stdout byte-for-byte.
-
 actor: Human Operator
-
 trigger: |
   The operator has completed the PRD (srd045-arch.yaml) and invokes do-work to
   produce a passing differential test for cmd/arch.
-
 flow:
-  - id: F1
-    step: |
-      Build cmd/arch via mage build. Requires no prior steps.
-  - id: F2
-    step: |
-      The differential testing harness (pkg/testutils) executes both ./bin/arch and
-      garch with identical arguments and environment, comparing stdout byte-for-byte
-      and exit codes. Requires F1 (binary must be built).
-
+  - F1: Build cmd/arch via mage build. Requires no prior steps.
+  - F2: The differential testing harness (pkg/testutils) executes both ./bin/arch and garch with identical arguments and environment, comparing stdout byte-for-byte and exit codes. Requires F1 (binary must be built).
 touchpoints:
-  - T1: "cmd/arch — machine hardware name output (srd045-arch R1, R2)"
-  - T2: "pkg/testutils — RunDiffTests, stdout comparison"
-  - T3: "pkg/sys — InstallSIGPIPEHandler"
-
+  - id: T1
+    target: cmd/arch
+    reason: machine hardware name output (srd045-arch R1, R2)
+  - id: T2
+    target: pkg/testutils
+    reason: RunDiffTests, stdout comparison
+  - id: T3
+    target: pkg/sys
+    reason: InstallSIGPIPEHandler
 success_criteria:
   - id: S1
     criterion: |
@@ -37,9 +32,5 @@ success_criteria:
       - AC1
       - AC2
       - AC3
-
 out_of_scope:
-  - Processor type (-p) and hardware platform (-i) are not reported by arch;
-    use uname for those fields.
-
-test_suite: test-rel-03.1
+  - Processor type (-p) and hardware platform (-i) are not reported by arch; use uname for those fields.

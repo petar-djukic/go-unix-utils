@@ -1,6 +1,5 @@
 id: eng05-context-benchmark-protocol
 title: "Context Benchmark Protocol: Default vs Include-All vs Exclude-All"
-
 introduction: |
   The cobbler pipeline assembles a prompt context from project documentation and source code
   before invoking the measure and stitch agents. Three configuration.yaml fields control what
@@ -16,9 +15,9 @@ introduction: |
 
   This experiment runs three generation variants with identical scope but different context
   configurations, then compares token cost, wall-clock time, and code quality.
-
 sections:
-  - title: "Experiment variables"
+  - id: experiment-variables
+    title: "Experiment variables"
     content: |
       The independent variable is the context configuration. The dependent variables are token
       cost, wall-clock time, lines of code produced, and code quality. All other configuration
@@ -48,8 +47,8 @@ sections:
 
       Variant 3 uses the single pattern "." which the orchestrator's resolveFileSet() function
       expands to exclude every file in the working directory.
-
-  - title: "Controlled parameters"
+  - id: controlled-parameters
+    title: "Controlled parameters"
     content: |
       All non-context parameters remain identical to the eng04 run. We reproduce them here for
       traceability.
@@ -68,8 +67,8 @@ sections:
       | estimated_lines_max | 350 | cobbler.estimated_lines_max |
       | Constitutions | planning, execution, design, go-style | cobbler.*_constitution |
       | Prompts | measure.yaml, stitch.yaml | cobbler.*_prompt |
-
-  - title: "Target scope"
+  - id: target-scope
+    title: "Target scope"
     content: |
       Each variant generates the same set of packages that eng04 produced: pkg/testutils, cmd/ts,
       cmd/cat, cmd/wc, cmd/sponge, pkg/sys, and pkg/format. The specification artifacts (SRDs,
@@ -84,8 +83,8 @@ sections:
       - Generation A: rel01.0 scope (pkg/testutils, cmd/ts)
       - Generation B: rel01.1 scope (cmd/cat, cmd/wc, cmd/sponge + differential tests)
       - Generation C: rel02.0 preview (pkg/sys, pkg/format)
-
-  - title: "Metrics"
+  - id: metrics
+    title: "Metrics"
     content: |
       We capture metrics from two sources: the .cobbler/history/*-stats.yaml files emitted after
       each measure and stitch invocation, and manual observations during the run.
@@ -118,8 +117,8 @@ sections:
       | Cycles | Count of measure+stitch pairs |
       | Failures | Count of cycles with status=failed |
       | Cost per LOC | Total cost / (total prod LOC + total test LOC) |
-
-  - title: "Quality assessment"
+  - id: quality-assessment
+    title: "Quality assessment"
     content: |
       Code quality is assessed by the stitch agent's own verification (go build, go vet) and by
       post-run inspection. We apply the same criteria to all three variants.
@@ -136,8 +135,8 @@ sections:
 
       If a variant fails to produce all 7 packages, we still compare the packages it did produce.
       Partial completion is a valid outcome that informs the cost/quality tradeoff.
-
-  - title: "Variant 3 file-request capture"
+  - id: variant-3-file-request-capture
+    title: "Variant 3 file-request capture"
     content: |
       When the context excludes all files, the stitch agent may request files via Read tool calls
       within its Claude Code session. These requests are visible in the stitch orchestrator log
@@ -156,8 +155,8 @@ sections:
       Extraction method: grep the stitch-log.log for Read tool invocations and parse the
       file_path parameter. The orchestrator log may also contain tool-use summaries depending
       on the --verbose output format.
-
-  - title: "Branching strategy"
+  - id: branching-strategy
+    title: "Branching strategy"
     content: |
       All three variants run on the gh-18-context-benchmark feature branch. Each variant's
       generation lifecycle creates its own generation branch (named with the generation- prefix
@@ -172,8 +171,8 @@ sections:
 
       Between variants, we reset the Go source state on the feature branch to spec-only (no
       generated code) so each variant starts from the same baseline.
-
-  - title: "Execution checklist"
+  - id: execution-checklist
+    title: "Execution checklist"
     content: |
       For each variant:
 
@@ -189,7 +188,6 @@ sections:
          cp .cobbler/history/*-stats.yaml results/variant-N/
       6. Record any failures, timeouts, or anomalies in a run log
       7. Reset: delete generated Go code, restore spec-only state
-
 references:
   - "docs/engineering/eng04-generation-run-results.yaml — Previous generation run metrics"
   - "configuration.yaml — Orchestrator configuration file"

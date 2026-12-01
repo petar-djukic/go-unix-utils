@@ -1,6 +1,5 @@
 id: eng11-stitch-task-sizing
 title: "Stitch Task Sizing: Requirements Per Task and Complexity Budget"
-
 introduction: |
   The stitch agent has a hard execution budget of 15 minutes per task. Within that budget it
   must read context, plan the implementation, write code, run go build (and optionally tests),
@@ -10,9 +9,9 @@ introduction: |
   This guideline documents the relationship between task scope and stitch success, derives a
   practical sizing rule from observed outcomes across eng04-eng10, and gives concrete guidance
   for the measure agent prompt and for human reviewers decomposing SRD requirements into tasks.
-
 sections:
-  - title: "Observed task outcomes"
+  - id: observed-task-outcomes
+    title: "Observed task outcomes"
     content: |
       Table 1: Stitch tasks from eng04 and eng10, categorized by outcome
 
@@ -32,8 +31,8 @@ sections:
 
       All successful tasks introduced at most one new subsystem or API boundary. The single
       failed task introduced three simultaneously.
-
-  - title: "The subsystem boundary rule"
+  - id: the-subsystem-boundary-rule
+    title: "The subsystem boundary rule"
     content: |
       A subsystem boundary is any point where new external API calls, new data sources, or new
       output modes are introduced. Examples:
@@ -52,8 +51,8 @@ sections:
       The sizing rule: one stitch task should cross at most one subsystem boundary. A task that
       crosses multiple boundaries bundles independent implementations that each need design,
       code, and verification time. Under a 15-minute budget, this does not fit.
-
-  - title: "Practical sizing guidance"
+  - id: practical-sizing-guidance
+    title: "Practical sizing guidance"
     content: |
       When decomposing a SRD into stitch tasks, apply the following rules in order:
 
@@ -92,8 +91,8 @@ sections:
       Requirement count alone is not the right metric. The eng09 analysis showed that setting
       max_requirements_per_task=4 did not improve outcomes because the measure agent cannot
       split tasks by counting requirements. Subsystem count is the correct predictor.
-
-  - title: "Instructions for the measure agent"
+  - id: instructions-for-the-measure-agent
+    title: "Instructions for the measure agent"
     content: |
       When the measure prompt is assembled, the agent should apply the following heuristic
       when scoping tasks:
@@ -114,8 +113,8 @@ sections:
 
       The measure agent should not bundle R2+R4+R5 into one task even though all three are
       related to ls output formatting. They require three separate subsystem integrations.
-
-  - title: "Multi-release generation strategy"
+  - id: multi-release-generation-strategy
+    title: "Multi-release generation strategy"
     content: |
       A related scoping question is whether to run one generation across all releases or one
       generation per release.
@@ -140,8 +139,8 @@ sections:
       If the measure agent is observed proposing work out of order (rel02.0 before rel01.0
       is complete), the releases filter should be used to constrain one release at a time
       until the ordering behavior is verified.
-
-  - title: "Prompt size and context minimization"
+  - id: prompt-size-and-context-minimization
+    title: "Prompt size and context minimization"
     content: |
       A secondary constraint on stitch task success is stitch agent first-turn latency. eng08
       showed that a 295K prompt produces a 10m46s first turn on the stitch agent, leaving only
@@ -157,7 +156,6 @@ sections:
       After the run, inspect the measure log and stitch history logs to determine which files
       were actually cited or read. Remove uncited files from the standard file set via
       context_exclude. The target is a prompt under 200K bytes.
-
 references:
   - "docs/engineering/eng04-generation-run-results.yaml — First generation run task outcomes"
   - "docs/engineering/eng10-generation-run-5-results.yaml — Run 5 outcomes including 5el failure"

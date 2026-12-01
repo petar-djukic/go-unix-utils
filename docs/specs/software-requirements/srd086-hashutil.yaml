@@ -1,6 +1,5 @@
 id: srd086-hashutil
 title: "pkg/hashutil: Shared Hash Output and Verification Library"
-
 problem: |
   Nine cmd/ utilities (md5sum, sha1sum, sha256sum, sha512sum, sha224sum, sha384sum,
   b2sum, cksum, sum) share identical logic for formatting hash output in GNU text/binary
@@ -12,93 +11,47 @@ problem: |
   pkg/hashutil provides the shared output and verification logic. Each cmd/ utility
   imports this package and supplies only the hash function and algorithm name; all
   formatting, parsing, and verification behavior is delegated to pkg/hashutil.
-
 goals:
   - G1: Provide a generic hash output formatter that produces GNU text, GNU binary, and BSD tag formats for any hash algorithm.
   - G2: Provide a checksum file parser and verifier that handles GNU and BSD tag format lines.
   - G3: Provide --check mode flag handling (--warn, --quiet, --status) as reusable logic.
-
 requirements:
   R1:
     title: Hash output formatting
     items:
-      - R1.1:
-          text: |
-            Must provide a HashConfig struct that parameterizes the hash utility:
+      - R1.1: |
+          Must provide a HashConfig struct that parameterizes the hash utility:
 
-              type HashConfig struct {
-                  Algorithm   string          // e.g. "MD5", "SHA256", "BLAKE2b"
-                  NewHash     func() hash.Hash // factory for the hash function
-                  DigestLen   int             // expected hex digest length (e.g., 32 for MD5, 64 for SHA-256)
-              }
-      - R1.2:
-          text: Must provide func FormatGNU(digest, filename string, binary bool) string that returns "HASH  FILENAME" (text mode) or "HASH *FILENAME" (binary mode).
-      - R1.3:
-          text: Must provide func FormatBSDTag(algorithm, filename, digest string) string that returns "ALGORITHM (FILENAME) = HASH".
-      - R1.4:
-          text: Must provide func ComputeDigest(r io.Reader, cfg HashConfig) (string, error) that reads all bytes from r, computes the hash, and returns the lowercase hex-encoded digest string.
-
+            type HashConfig struct {
+                Algorithm   string          // e.g. "MD5", "SHA256", "BLAKE2b"
+                NewHash     func() hash.Hash // factory for the hash function
+                DigestLen   int             // expected hex digest length (e.g., 32 for MD5, 64 for SHA-256)
+            }
+      - R1.2: Must provide func FormatGNU(digest, filename string, binary bool) string that returns "HASH  FILENAME" (text mode) or "HASH *FILENAME" (binary mode).
+      - R1.3: Must provide func FormatBSDTag(algorithm, filename, digest string) string that returns "ALGORITHM (FILENAME) = HASH".
+      - R1.4: Must provide func ComputeDigest(r io.Reader, cfg HashConfig) (string, error) that reads all bytes from r, computes the hash, and returns the lowercase hex-encoded digest string.
   R2:
     title: Checksum verification
     items:
-      - R2.1:
-          text: Must provide func ParseChecksumLine(line string, cfg HashConfig) (filename string, expectedDigest string, binary bool, err error) that parses a single line in GNU format ("HASH [ *]FILENAME") or BSD tag format ("ALGORITHM (FILENAME) = HASH"). Returns an error for malformed lines.
-      - R2.2:
-          text: |
-            Must provide a CheckOptions struct for --check mode behavior:
+      - R2.1: Must provide func ParseChecksumLine(line string, cfg HashConfig) (filename string, expectedDigest string, binary bool, err error) that parses a single line in GNU format ("HASH [ *]FILENAME") or BSD tag format ("ALGORITHM (FILENAME) = HASH"). Returns an error for malformed lines.
+      - R2.2: |
+          Must provide a CheckOptions struct for --check mode behavior:
 
-              type CheckOptions struct {
-                  Warn   bool // print warning for malformed lines
-                  Quiet  bool // suppress OK lines
-                  Status bool // suppress all output, report only via exit code
-              }
-      - R2.3:
-          text: Must provide func VerifyChecksums(checksumFile string, cfg HashConfig, opts CheckOptions, stdout, stderr io.Writer) (ok bool, err error) that reads the checksum file, verifies each entry, prints results according to CheckOptions, and returns whether all checks passed.
-
+            type CheckOptions struct {
+                Warn   bool // print warning for malformed lines
+                Quiet  bool // suppress OK lines
+                Status bool // suppress all output, report only via exit code
+            }
+      - R2.3: Must provide func VerifyChecksums(checksumFile string, cfg HashConfig, opts CheckOptions, stdout, stderr io.Writer) (ok bool, err error) that reads the checksum file, verifies each entry, prints results according to CheckOptions, and returns whether all checks passed.
   R3:
     title: File processing
     items:
-      - R3.1:
-          text: Must provide func DigestFiles(files []string, cfg HashConfig, binary bool, tag bool, stdout, stderr io.Writer) int that computes and prints digests for each file (or stdin when files is empty or contains "-"), returning the exit code (0 for success, 1 if any file failed).
-      - R3.2:
-          text: Must continue processing remaining files when one file cannot be opened, printing an error to stderr for each failure.
-
+      - R3.1: Must provide func DigestFiles(files []string, cfg HashConfig, binary bool, tag bool, stdout, stderr io.Writer) int that computes and prints digests for each file (or stdin when files is empty or contains "-"), returning the exit code (0 for success, 1 if any file failed).
+      - R3.2: Must continue processing remaining files when one file cannot be opened, printing an error to stderr for each failure.
 non_goals:
   - pkg/hashutil does not implement any specific hash algorithm; callers provide hash.Hash factories.
   - pkg/hashutil does not handle SIGPIPE; each cmd/ utility calls pkg/sys.InstallSIGPIPEHandler independently.
   - pkg/hashutil does not implement cksum's CRC-32 or sum's BSD/System V algorithms; those utilities use hashutil only for their non-CRC --algorithm modes.
-
-package_contract:
-  exports:
-    - name: HashConfig
-      signature: "type HashConfig struct { Algorithm string; NewHash func() hash.Hash; DigestLen int }"
-    - name: CheckOptions
-      signature: "type CheckOptions struct { Warn bool; Quiet bool; Status bool }"
-    - name: FormatGNU
-      signature: "func FormatGNU(digest, filename string, binary bool) string"
-    - name: FormatBSDTag
-      signature: "func FormatBSDTag(algorithm, filename, digest string) string"
-    - name: ComputeDigest
-      signature: "func ComputeDigest(r io.Reader, cfg HashConfig) (string, error)"
-    - name: ParseChecksumLine
-      signature: "func ParseChecksumLine(line string, cfg HashConfig) (filename, expectedDigest string, binary bool, err error)"
-    - name: VerifyChecksums
-      signature: "func VerifyChecksums(checksumFile string, cfg HashConfig, opts CheckOptions, stdout, stderr io.Writer) (bool, error)"
-    - name: DigestFiles
-      signature: "func DigestFiles(files []string, cfg HashConfig, binary, tag bool, stdout, stderr io.Writer) int"
-  imports:
-    - hash
-    - io
-    - os
-    - fmt
-    - encoding/hex
-    - bufio
-    - strings
-    - regexp
-  import_constraints:
-    - "Must not import any cmd/ package."
-    - "Must not import any other pkg/ package."
-
 acceptance_criteria:
   - id: AC1
     criterion: "ComputeDigest with crypto/md5 on 'hello\\n' returns the correct MD5 hex digest."
@@ -139,3 +92,33 @@ acceptance_criteria:
       - R2.3
       - R3.1
       - R3.2
+external_contracts:
+  exports:
+    - name: HashConfig
+      signature: "type HashConfig struct { Algorithm string; NewHash func() hash.Hash; DigestLen int }"
+    - name: CheckOptions
+      signature: "type CheckOptions struct { Warn bool; Quiet bool; Status bool }"
+    - name: FormatGNU
+      signature: "func FormatGNU(digest, filename string, binary bool) string"
+    - name: FormatBSDTag
+      signature: "func FormatBSDTag(algorithm, filename, digest string) string"
+    - name: ComputeDigest
+      signature: "func ComputeDigest(r io.Reader, cfg HashConfig) (string, error)"
+    - name: ParseChecksumLine
+      signature: "func ParseChecksumLine(line string, cfg HashConfig) (filename, expectedDigest string, binary bool, err error)"
+    - name: VerifyChecksums
+      signature: "func VerifyChecksums(checksumFile string, cfg HashConfig, opts CheckOptions, stdout, stderr io.Writer) (bool, error)"
+    - name: DigestFiles
+      signature: "func DigestFiles(files []string, cfg HashConfig, binary, tag bool, stdout, stderr io.Writer) int"
+  imports:
+    - hash
+    - io
+    - os
+    - fmt
+    - encoding/hex
+    - bufio
+    - strings
+    - regexp
+  import_constraints:
+    - "Must not import any cmd/ package."
+    - "Must not import any other pkg/ package."

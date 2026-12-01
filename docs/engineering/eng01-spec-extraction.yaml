@@ -1,6 +1,5 @@
 id: eng01-spec-extraction
 title: "Extracting Specifications from Existing Software"
-
 introduction: |
   A specification extracted from source code or a running binary is more reliable than one
   derived from documentation. Documentation describes intent; source code describes behavior.
@@ -11,9 +10,9 @@ introduction: |
   produce numbered SRD requirements that an agent can implement and a differential test harness
   can verify. The process applies to any target software for which you have source, a reference
   binary, or both.
-
 sections:
-  - title: "Source tiers"
+  - id: source-tiers
+    title: "Source tiers"
     content: |
       Not all reference material is equally authoritative. We work from the best source
       available and note the tier in sources.yaml.
@@ -34,8 +33,8 @@ sections:
 
       Record which tier you used in sources.yaml under the utility's entry so readers know
       the confidence level of each SRD.
-
-  - title: "Before you read code: build a surface map"
+  - id: before-you-read-code-build-a-surface-map
+    title: "Before you read code: build a surface map"
     content: |
       Before reading any source file, build a map of the surface you need to cover. The surface
       map drives what you look for and becomes the skeleton of the SRD requirements groups.
@@ -56,8 +55,8 @@ sections:
       The surface map takes 30 minutes for a simple utility (wc) and several hours for a
       complex one (ls). Do not skip it. Discovering a new flag interaction mid-implementation
       is far more expensive than finding it here.
-
-  - title: "Reading C source: the extraction sequence"
+  - id: reading-c-source-the-extraction-sequence
+    title: "Reading C source: the extraction sequence"
     content: |
       Work through C source in a fixed order. Skipping steps produces incomplete SRDs.
 
@@ -103,8 +102,8 @@ sections:
       when errors go to stderr vs stdout, and whether an error causes immediate exit or
       deferred exit after processing remaining inputs (GNU wc continues processing remaining
       files after a read error on one file).
-
-  - title: "Reading Perl source: the extraction sequence"
+  - id: reading-perl-source-the-extraction-sequence
+    title: "Reading Perl source: the extraction sequence"
     content: |
       Perl utilities in moreutils (ts, vidir, chronic) use GetOptions for flag parsing and
       die for error exit. The sequence mirrors the C sequence but with Perl idioms.
@@ -127,8 +126,8 @@ sections:
       Perl's string operations are character-based by default; Go's are byte-based. Any
       Perl code that splits on whitespace or counts characters is locale-sensitive. Note these
       in the SRD and constrain differential tests to LC_ALL=C.
-
-  - title: "What man pages do not tell you"
+  - id: what-man-pages-do-not-tell-you
+    title: "What man pages do not tell you"
     content: |
       Man pages describe the happy path. Source code reveals the rest. The following
       categories almost always require source reading to get right.
@@ -160,8 +159,8 @@ sections:
       TZ=GMT internally for elapsed-time formatting in -i and -s modes. grep respects
       LC_ALL for character class matching. These environment interactions must be requirements
       in the SRD and constraints in the differential test setup.
-
-  - title: "Structuring the SRD"
+  - id: structuring-the-srd
+    title: "Structuring the SRD"
     content: |
       Once you have completed the extraction sequence, you have raw notes. The SRD structures
       them into a numbered, verifiable form. The mapping from raw notes to SRD sections is
@@ -197,8 +196,8 @@ sections:
       runnable without ambiguity: an AC for ts says "echo 'hello' | go run ./cmd/ts produces
       a line matching '<month> <day> <HH:MM:SS> hello'." If you cannot write a runnable AC
       for a requirement, the requirement is too vague — rewrite it.
-
-  - title: "Identifying shared library requirements"
+  - id: identifying-shared-library-requirements
+    title: "Identifying shared library requirements"
     content: |
       Some utilities share low-level capabilities: terminal width queries, extended stat
       fields, SIGPIPE handling. These capabilities belong in shared packages (pkg/sys,
@@ -220,8 +219,8 @@ sections:
       Include these utility-context notes in the shared SRD, not in the utility SRD. The
       utility SRD remains focused on behavior; the shared SRD shows why the shared capability
       exists and which utilities drive each requirement.
-
-  - title: "Difficulty and memory model classification"
+  - id: difficulty-and-memory-model-classification
+    title: "Difficulty and memory model classification"
     content: |
       After writing the SRD, classify the utility along two axes. These classifications feed
       the utility catalog (docs/utilities.yaml) and inform release sequencing.
@@ -248,8 +247,8 @@ sections:
       Record both classifications in docs/utilities.yaml under the profile block. They feed
       release planning: batch easy streaming utilities together (rel01.1: wc, cat, sponge);
       defer very-hard utilities until shared libraries are validated.
-
-  - title: "Differential testing as specification verification"
+  - id: differential-testing-as-specification-verification
+    title: "Differential testing as specification verification"
     content: |
       A SRD requirement is not verified until a test fails when the requirement is violated.
       Differential testing — running the Go binary and the reference binary on the same inputs
@@ -279,8 +278,8 @@ sections:
       grep character classes) must run with LC_ALL=C. Timezone-sensitive utilities (ts wall
       clock) must run with a fixed TZ. Record these constraints in the test suite YAML under
       preconditions so the test is reproducible without knowing the extraction history.
-
-  - title: "Checklist: from source to SRD"
+  - id: checklist-from-source-to-srd
+    title: "Checklist: from source to SRD"
     content: |
       The following checklist summarizes the full extraction process. Complete every item
       before submitting a SRD for review.
@@ -325,7 +324,6 @@ sections:
         - Non-deterministic output fields identified; normalization functions planned
         - Differential test environment constraints (LC_ALL, TZ, PATH) recorded in
           preconditions
-
 references:
   - "docs/specs/product-requirements/srd002-sys.yaml — shared syscall library SRD; shows how shared capabilities are extracted and documented separately from utility SRDs."
   - "docs/specs/product-requirements/srd004-ts.yaml — example SRD extracted from Perl source (ts from moreutils); illustrates Perl-specific extraction patterns and subsecond timestamp handling."

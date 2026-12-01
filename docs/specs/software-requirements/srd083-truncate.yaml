@@ -1,57 +1,36 @@
 id: srd083-truncate
 title: "cmd/truncate: Shrink or Extend File Size"
-
 problem: |
   macOS ships a BSD truncate that differs from GNU truncate in flag syntax and relative
   size adjustment support. The Go implementation must match the Homebrew GNU reference
   binary (gtruncate, installed by coreutils) byte-for-byte on all flag combinations,
   verified by differential testing via pkg/testutils.
-
 goals:
   - G1: Set or adjust the size of files.
   - G2: Support absolute and relative size specifications with unit suffixes.
   - G3: Support reference file sizing.
   - G4: Verify functional parity against gtruncate via differential testing.
-
 requirements:
   R1:
     title: Size specification
     items:
-      - R1.1:
-          text: "-s SIZE or --size=SIZE must set each FILE's size to SIZE bytes. SIZE may include unit suffixes (K, M, G, T, P, E, Z, Y for powers of 1024; KB, MB, GB for powers of 1000)."
-      - R1.2:
-          text: "SIZE may be prefixed with + or - for relative adjustment (grow or shrink), < to set at most SIZE, > to set at least SIZE, / to round down to multiple, % to round up to multiple."
-      - R1.3:
-          text: Must process multiple FILE arguments, applying the same size operation to each.
-      - R1.4:
-          text: "-c or --no-create must not create files that do not exist. Without -c, missing files are created."
-
+      - R1.1: "-s SIZE or --size=SIZE must set each FILE's size to SIZE bytes. SIZE may include unit suffixes (K, M, G, T, P, E, Z, Y for powers of 1024; KB, MB, GB for powers of 1000)."
+      - R1.2: "SIZE may be prefixed with + or - for relative adjustment (grow or shrink), < to set at most SIZE, > to set at least SIZE, / to round down to multiple, % to round up to multiple."
+      - R1.3: Must process multiple FILE arguments, applying the same size operation to each.
+      - R1.4: "-c or --no-create must not create files that do not exist. Without -c, missing files are created."
   R2:
     title: Reference file
     items:
-      - R2.1:
-          text: "-r RFILE or --reference=RFILE must use the size of RFILE as the base size instead of an explicit SIZE. Can be combined with -s for relative adjustment from the reference size."
-      - R2.2:
-          text: Must exit 1 if the reference file cannot be accessed.
-
+      - R2.1: "-r RFILE or --reference=RFILE must use the size of RFILE as the base size instead of an explicit SIZE. Can be combined with -s for relative adjustment from the reference size."
+      - R2.2: Must exit 1 if the reference file cannot be accessed.
   R3:
     title: Exit codes and SIGPIPE
     items:
-      - R3.1:
-          text: Must exit 0 when all files are processed successfully.
-      - R3.2:
-          text: Must exit 1 when any file cannot be opened, created, or resized, or when SIZE is invalid.
-      - R3.3:
-          text: Must handle SIGPIPE gracefully (exit 0) using pkg/sys.InstallSIGPIPEHandler.
-
+      - R3.1: Must exit 0 when all files are processed successfully.
+      - R3.2: Must exit 1 when any file cannot be opened, created, or resized, or when SIZE is invalid.
+      - R3.3: Must handle SIGPIPE gracefully (exit 0) using pkg/sys.InstallSIGPIPEHandler.
 non_goals:
   - cmd/truncate does not implement sparse file optimization.
-
-package_contract:
-  imports:
-    - github.com/petar-djukic/go-unix-utils/pkg/sizeparse
-    - github.com/petar-djukic/go-unix-utils/pkg/sys
-
 acceptance_criteria:
   - id: AC1
     criterion: "truncate -s 100 file creates or resizes file to 100 bytes, matching gtruncate."
@@ -86,3 +65,7 @@ acceptance_criteria:
       - R3.1
       - R3.2
       - R3.3
+external_contracts:
+  imports:
+    - github.com/petar-djukic/go-unix-utils/pkg/sizeparse
+    - github.com/petar-djukic/go-unix-utils/pkg/sys

@@ -1,14 +1,12 @@
 id: test-rel-04.0
 title: "Test Suite: rel04.0 — ls core flag listing"
 release: rel04.0
-
 traces:
   - rel04.0-uc001-ls
   - srd008-ls R1
   - srd008-ls R2
   - srd008-ls R3
   - srd008-ls R4
-
 preconditions:
   - Binaries exist under ./bin/ (built via mage build).
   - Reference binaries are installed via Homebrew gls (coreutils).
@@ -17,15 +15,14 @@ preconditions:
   - All differential tests use --color=never to eliminate ANSI escape variance (except color-specific structural tests).
   - For -l tests, the LsNormalizer replaces the mtime column with the placeholder MTIME before comparison.
   - Tests use a fixture directory (testdata/ls-fixture/) containing regular files of known sizes, a subdirectory, dotfiles, a symbolic link, and files with known permissions.
-
 test_cases:
   - name: ls_default_single_col_redirect
     description: 'No flags, stdout redirected (not a TTY); one entry per line in C locale order. stdout is a pipe (not TTY), so default format is single-column'
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--color=never", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout_structure: one entry per line, sorted in C locale order, no dotfiles
@@ -34,42 +31,39 @@ test_cases:
       - srd008-ls R1.2
       - srd008-ls R1.3
       - srd008-ls R1.4
-
   - name: ls_default_multi_col_tty
     description: 'Default on TTY (or forced with -C and --width=80); multi-column output. -C forces multi-column even without TTY; -w 80 sets column width'
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["-C", "--color=never", "-w", "80", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout_structure: entries arranged in columns fitting within 80 characters
       stderr: ""
     traces:
       - srd008-ls R1.1
-
   - name: ls_single_col_flag
     description: -1 forces single-column output regardless of TTY.
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["-1", "--color=never", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout_structure: one entry per line, sorted in C locale order
       stderr: ""
     traces:
       - srd008-ls R1.5
-
   - name: ls_long_format
     description: -l produces long format with permissions, nlink, owner, group, size, mtime, name.
+    expected_note: 'Normalization: LsNormalizer replaces mtime column with MTIME placeholder.'
     inputs:
       args: ["-l", "--color=never", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: LsNormalizer replaces mtime column with MTIME placeholder
     expected:
       exit_code: 0
       stdout_structure: |
@@ -82,28 +76,26 @@ test_cases:
       - srd008-ls R1.8
       - srd008-ls R1.9
       - srd008-ls R1.10
-
   - name: ls_long_format_symlink
     description: -l on a directory containing a symlink shows "name -> target".
+    expected_note: 'Normalization: LsNormalizer replaces mtime column with MTIME placeholder.'
     inputs:
       args: ["-l", "--color=never", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: LsNormalizer replaces mtime column with MTIME placeholder
     expected:
       exit_code: 0
       stdout_structure: 'output contains " -> "'
       stderr: ""
     traces:
       - srd008-ls R1.10
-
   - name: ls_long_human
     description: -lh displays human-readable file sizes matching gls -lh.
+    expected_note: 'Normalization: LsNormalizer replaces mtime column with MTIME placeholder.'
     inputs:
       args: ["-lh", "--color=never", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: LsNormalizer replaces mtime column with MTIME placeholder
     expected:
       exit_code: 0
       stdout_structure: long format with sizes like "1.0K", "1.5K", "1.0M" instead of byte counts
@@ -111,70 +103,65 @@ test_cases:
     traces:
       - srd008-ls R3.5
       - srd008-ls R3.6
-
   - name: ls_filter_all
     description: -a includes all entries including . and .. and dotfiles.
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["-a", "--color=never", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout_structure: 'output contains ".", "..", and ".hidden"'
       stderr: ""
     traces:
       - srd008-ls R2.1
-
   - name: ls_filter_almost_all
     description: -A includes dotfiles but excludes . and .. entries.
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["-A", "--color=never", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout_structure: 'output contains ".hidden" and must not contain standalone "." or ".." entries'
       stderr: ""
     traces:
       - srd008-ls R2.2
-
   - name: ls_directory_itself
     description: -d shows the directory entry itself, not its contents.
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["-d", "--color=never", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: "testdata/ls-fixture/\n"
       stderr: ""
     traces:
       - srd008-ls R2.3
-
   - name: ls_color_suppressed
     description: --color=never produces no ANSI escape sequences.
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--color=never", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout_structure: 'output must not contain "\\033["'
       stderr: ""
     traces:
       - srd008-ls R3.4
-
   - name: ls_color_always
     description: '--color=always produces ANSI escape sequences for file types. structural check only, not a diff test (ANSI codes must be present)'
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--color=always", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout_structure: 'output contains "\\033["'
@@ -182,28 +169,26 @@ test_cases:
     traces:
       - srd008-ls R3.1
       - srd008-ls R3.3
-
   - name: ls_missing_file
     description: Non-existent argument prints error to stderr, exits 1, lists other args.
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--color=never", "nonexistent", "testdata/ls-fixture/"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 1
       stdout_structure: listing of testdata/ls-fixture/ entries
       stderr_contains: "nonexistent"
     traces:
       - srd008-ls R4.2
-
   - name: ls_bad_option
     description: Unknown flag produces error and exits 2.
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--invalid-flag"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 2
       stderr_contains: "unrecognized option"

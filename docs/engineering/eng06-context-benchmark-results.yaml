@@ -1,6 +1,5 @@
 id: eng06-context-benchmark-results
 title: "GH-18 Context Benchmark Results: Default vs Include-All vs Exclude-All"
-
 introduction: |
   We ran the cobbler pipeline three times against the same specification baseline, varying only
   the context configuration in configuration.yaml. The experiment tests whether more or less
@@ -15,9 +14,9 @@ introduction: |
   re-proposes completed work across cycles) and cobbler-scaffold#53 (context_include bypasses
   Vision/Architecture/Roadmap structured parsing). Both affected the results and are discussed
   in the observations section.
-
 sections:
-  - title: "Variant configurations"
+  - id: variant-configurations
+    title: "Variant configurations"
     content: |
       Table 1: Context configuration per variant
 
@@ -42,8 +41,8 @@ sections:
       Variant 3 sets context_exclude to "." which filters out every file in the working directory.
       The prompt contains only the system template and constitutions with an empty project_context
       object.
-
-  - title: "Aggregate results"
+  - id: aggregate-results
+    title: "Aggregate results"
     content: |
       Table 2: Comparison across all three variants
 
@@ -75,8 +74,8 @@ sections:
       Variant 3 refused immediately. The measure agent identified the empty project_context and
       correctly declined to propose tasks, stating minimum required context: ARCHITECTURE.yaml,
       roadmap, SRDs, use cases, existing issues, and source code.
-
-  - title: "Variant 1 results (default context)"
+  - id: variant-1-results-default-context
+    title: "Variant 1 results (default context)"
     content: |
       Variant 1 ran across four generation lifecycles: 07-05-13 (Gen A, 2 cycles), 07-17-19
       (Gen B, 10 cycles), 07-58-15 (Gen C, 6 cycles). The generation boundaries caused code
@@ -118,8 +117,8 @@ sections:
       cmd/ts tests (218 LOC) and cmd/cat tests (261 LOC). These three packages match the roadmap
       (rel01.0 and rel01.1 scope), confirming that default context provides correct task
       prioritization when the measure agent selects new work.
-
-  - title: "Variant 2 results (include-all context)"
+  - id: variant-2-results-include-all-context
+    title: "Variant 2 results (include-all context)"
     content: |
       Variant 2 ran as a single generation (08-47-03) with context_include set to seven glob
       patterns after the generation was started. The configuration was changed mid-generation.
@@ -157,8 +156,8 @@ sections:
       The zero re-proposal rate in variant 2 is explained by the absence of ARCHITECTURE.yaml's
       misleading implementation_status text. Without the "specifications only" assertion, the
       measure agent trusted the issue tracker state and did not re-propose completed work.
-
-  - title: "Variant 3 results (exclude-all context)"
+  - id: variant-3-results-exclude-all-context
+    title: "Variant 3 results (exclude-all context)"
     content: |
       Variant 3 set context_exclude to "." which excludes all files. The prompt shrank to
       ~26,593 bytes: just the system template, constitutions, and an empty project_context
@@ -193,8 +192,8 @@ sections:
       The measure agent requested exactly the standard discovery set minus VISION, SPECIFICATIONS,
       dependency-map, and sources.yaml. The standard set appears to be approximately correct, with
       some files (VISION, SPECIFICATIONS) being supplementary rather than required.
-
-  - title: "Cost efficiency analysis"
+  - id: cost-efficiency-analysis
+    title: "Cost efficiency analysis"
     content: |
       Table 6: Cost efficiency comparison
 
@@ -218,8 +217,8 @@ sections:
       The cost comparison between variants is not apples-to-apples because variant 2 selected
       different packages. A fair comparison would require fixing the re-proposal bug and running
       both variants against the same target set.
-
-  - title: "Observations and findings"
+  - id: observations-and-findings
+    title: "Observations and findings"
     content: |
       Finding 1: The default context set is approximately correct. Variant 3's file-request list
       maps closely to the standard discovery set. The measure agent considers ARCHITECTURE, roadmap,
@@ -251,8 +250,8 @@ sections:
       (cobbler-scaffold#23). In variant 1, testutils was lost when moving from Gen A to Gen B
       to Gen C because generator:start resets Go sources. This compounds the re-proposal bug:
       even when code exists, generation boundaries erase it.
-
-  - title: "Recommendation"
+  - id: recommendation
+    title: "Recommendation"
     content: |
       The default context configuration is optimal. The standard discovery set provides the right
       documents with structured parsing that preserves release prioritization and architectural
@@ -274,8 +273,8 @@ sections:
       After these fixes, a rerun of this benchmark would provide cleaner comparison data. The
       current results are confounded by the re-proposal bug, which dominates variant 1's cost
       profile and makes it impossible to isolate the effect of context configuration alone.
-
-  - title: "Bugs discovered"
+  - id: bugs-discovered
+    title: "Bugs discovered"
     content: |
       Table 7: Bugs filed during benchmark execution
 
@@ -288,8 +287,8 @@ sections:
       high re-proposal rate and confirmed absent in variant 2 (which lacked the misleading
       ARCHITECTURE.yaml text). Bug #53 was revealed by variant 2's unexpected prompt shrinkage and
       loss of roadmap-driven task selection.
-
-  - title: "Data quality notes"
+  - id: data-quality-notes
+    title: "Data quality notes"
     content: |
       Variant 1 stats are fully verified from .cobbler/history/ stats files across generation
       tags generation-2026-02-26-07-05-13 through generation-2026-02-26-07-58-15. All 18
@@ -310,7 +309,6 @@ sections:
       variant 1 ran as four continuous generations, variant 2 as one generation, and variant 3 as
       one single-cycle generation. This deviation does not invalidate the results but means the
       variants are not perfectly controlled.
-
 references:
   - "docs/engineering/eng05-context-benchmark-protocol.yaml — Experiment protocol"
   - "docs/engineering/eng04-generation-run-results.yaml — Previous generation run baseline"

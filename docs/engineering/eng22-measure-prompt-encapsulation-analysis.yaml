@@ -1,6 +1,5 @@
 id: eng22-measure-prompt-encapsulation-analysis
 title: "GH-251: Reducing Measure Prompt Size via Go Interface Encapsulation"
-
 introduction: |
   The measure prompt includes every Go source file in pkg/ and cmd/, causing it to grow
   linearly with codebase size. Generation run 14 hit a practical ceiling at 312 KB (31 source
@@ -13,9 +12,9 @@ introduction: |
   them. It needs to know what packages export (their API contracts), not how they implement
   those contracts. By replacing full source files with interface summaries for non-target
   packages, we can cut the source portion of the prompt significantly.
-
 sections:
-  - title: "Current prompt composition"
+  - id: current-prompt-composition
+    title: "Current prompt composition"
     content: |
       At the end of run 14, the measure prompt was 312 KB. The source_code section contained
       all 31 Go files (production + test) from pkg/ and cmd/.
@@ -48,8 +47,8 @@ sections:
       The cobbler orchestrator wraps each file in YAML frontmatter (path, language tag,
       content delimiters), adding approximately 200-300 bytes per file. At 31 files, this
       overhead accounts for roughly 7-9 KB.
-
-  - title: "Coupling analysis"
+  - id: coupling-analysis
+    title: "Coupling analysis"
     content: |
       We examined which cmd/ packages import which pkg/ packages.
 
@@ -71,8 +70,8 @@ sections:
 
       pkg/testutils is used exclusively by test files (imported as a test dependency). No
       production code imports it.
-
-  - title: "Exported API surface analysis"
+  - id: exported-api-surface-analysis
+    title: "Exported API surface analysis"
     content: |
       We measured the exported (public) API surface vs total implementation for each package.
       The exported surface is what the measure agent needs to plan tasks; the implementation
@@ -99,8 +98,8 @@ sections:
       For cmd/ packages, the analysis is different. Commands export nothing (they are main
       packages). However, the measure agent reads them to understand what has already been
       implemented and avoid proposing duplicate work. A summary approach is needed.
-
-  - title: "Encapsulation strategies"
+  - id: encapsulation-strategies
+    title: "Encapsulation strategies"
     content: |
       We evaluate three strategies for reducing the source code portion of the measure prompt.
 
@@ -140,8 +139,8 @@ sections:
       packages they import.
       Option C2: Include a manifest file listing implemented commands and their flag sets
       (~50 lines), replacing 1,511 LOC of full implementations.
-
-  - title: "Prompt reduction estimates"
+  - id: prompt-reduction-estimates
+    title: "Prompt reduction estimates"
     content: |
       We estimate the prompt size under each strategy combination, using the run 14 endpoint
       (312 KB, 31 files, 5,557 LOC) as the baseline.
@@ -177,8 +176,8 @@ sections:
 
       At 175 KB, the measure agent would have 4-5 minutes of comfortable processing time
       instead of racing the 10-minute watchdog.
-
-  - title: "Scaling projections"
+  - id: scaling-projections
+    title: "Scaling projections"
     content: |
       The full go-unix-utils target includes 19 utilities plus extended ls. We project prompt
       sizes at full scale under current and optimized approaches.
@@ -193,8 +192,8 @@ sections:
       Without optimization, the prompt would reach ~546 KB at full scale — well beyond reliable
       operation. With the balanced optimization, it stays under 200 KB regardless of how many
       utilities are implemented.
-
-  - title: "cmd/ independence observation"
+  - id: cmd-independence-observation
+    title: "cmd/ independence observation"
     content: |
       The cmd/ packages exhibit near-total independence:
 
@@ -209,8 +208,8 @@ sections:
 
       The two commands with pkg/ dependencies (ls → format + sys, du → sys) need only the
       interface declarations of those packages, not the full implementations.
-
-  - title: "pkg/testutils special case"
+  - id: pkg-testutils-special-case
+    title: "pkg/testutils special case"
     content: |
       pkg/testutils is the strongest encapsulation candidate:
 
@@ -223,8 +222,8 @@ sections:
       An interfaces.go of ~30 lines would replace the full 305-line implementation in the
       measure prompt, saving 9,363 bytes per prompt. This single change would be the highest
       ROI encapsulation.
-
-  - title: "Recommendations"
+  - id: recommendations
+    title: "Recommendations"
     content: |
       We recommend implementing the balanced optimization (A + B2 + C2) in three phases:
 
@@ -264,8 +263,8 @@ sections:
       Implementation priority: Phase 1 alone gets 57% reduction with minimal effort. Phase 2
       adds encapsulation best practices. Phase 3 is optional until the codebase exceeds
       ~30 commands.
-
-  - title: "Relationship to GH-252 (OOD in specifications)"
+  - id: relationship-to-gh-252-ood-in-specifications
+    title: "Relationship to GH-252 (OOD in specifications)"
     content: |
       GH-252 asks how specifications can encode OOD principles. This analysis provides concrete
       evidence for one recommendation: SRDs should declare package_contract sections listing
@@ -277,7 +276,6 @@ sections:
 
       The traceability chain would extend: SRD (package_contract) → doc.go (interface file) →
       implementation (full code) → tests (validation).
-
 references:
   - "docs/engineering/eng21-generation-run-14-results.yaml -- Run 14 results with prompt data"
   - "https://github.com/petar-djukic/go-unix-utils/issues/251 -- This issue"

@@ -1,7 +1,6 @@
 id: test-rel-09.0
 title: "Test Suite: rel09.0 — sha224sum, sha384sum, b2sum, cksum, sum"
 release: rel09.0
-
 traces:
   - rel09.0-uc001-sha224sum
   - rel09.0-uc002-sha384sum
@@ -26,23 +25,19 @@ traces:
   - srd078-sum R1
   - srd078-sum R2
   - srd078-sum R3
-
 preconditions:
   - "Go binary for each utility is built via go build -o bin/<name> ./cmd/<name>/"
   - "Reference binaries installed via Homebrew: gsha224sum, gsha384sum, gb2sum, gcksum, gsum (coreutils package)"
   - "Tests use LC_ALL=C for deterministic output"
-
 test_cases:
-
-  # ---- sha224sum ----
-
   - name: sha224sum_compute_stdin
     description: "sha224sum on stdin produces SHA-224 hash in GNU text format"
+    family: sha224sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: []
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -50,28 +45,28 @@ test_cases:
     traces:
       - srd074-sha224sum R1.1
       - srd074-sha224sum R1.2
-
   - name: sha224sum_compute_file
     description: "sha224sum on a named file produces correct hash and filename"
+    family: sha224sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["hello.txt"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
       stderr: ""
     traces:
       - srd074-sha224sum R1.1
-
   - name: sha224sum_check_valid
     description: "sha224sum --check with correct checksums exits 0 and prints OK"
+    family: sha224sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--check", "sums.txt"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -79,30 +74,28 @@ test_cases:
     traces:
       - srd074-sha224sum R2.1
       - srd074-sha224sum R2.2
-
   - name: sha224sum_tag_format
     description: "sha224sum --tag produces BSD-style tagged output"
+    family: sha224sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--tag"]
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
       stderr: ""
     traces:
       - srd074-sha224sum R1.3
-
-  # ---- sha384sum ----
-
   - name: sha384sum_compute_stdin
     description: "sha384sum on stdin produces SHA-384 hash in GNU text format"
+    family: sha384sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: []
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -110,28 +103,28 @@ test_cases:
     traces:
       - srd075-sha384sum R1.1
       - srd075-sha384sum R1.2
-
   - name: sha384sum_compute_file
     description: "sha384sum on a named file produces correct hash and filename"
+    family: sha384sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["hello.txt"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
       stderr: ""
     traces:
       - srd075-sha384sum R1.1
-
   - name: sha384sum_check_valid
     description: "sha384sum --check with correct checksums exits 0 and prints OK"
+    family: sha384sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--check", "sums.txt"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -139,30 +132,28 @@ test_cases:
     traces:
       - srd075-sha384sum R2.1
       - srd075-sha384sum R2.2
-
   - name: sha384sum_tag_format
     description: "sha384sum --tag produces BSD-style tagged output"
+    family: sha384sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--tag"]
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
       stderr: ""
     traces:
       - srd075-sha384sum R1.3
-
-  # ---- b2sum ----
-
   - name: b2sum_compute_stdin
     description: "b2sum on stdin produces BLAKE2b-512 hash in GNU text format"
+    family: b2sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: []
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -170,42 +161,42 @@ test_cases:
     traces:
       - srd076-b2sum R1.1
       - srd076-b2sum R1.2
-
   - name: b2sum_compute_file
     description: "b2sum on a named file produces correct hash and filename"
+    family: b2sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["hello.txt"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
       stderr: ""
     traces:
       - srd076-b2sum R1.1
-
   - name: b2sum_length_256
     description: "b2sum --length=256 produces a shorter hex digest"
+    family: b2sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--length=256"]
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
       stderr: ""
     traces:
       - srd076-b2sum R3.3
-
   - name: b2sum_check_valid
     description: "b2sum --check with correct checksums exits 0 and prints OK"
+    family: b2sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--check", "sums.txt"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -213,16 +204,14 @@ test_cases:
     traces:
       - srd076-b2sum R2.1
       - srd076-b2sum R2.2
-
-  # ---- cksum ----
-
   - name: cksum_default_crc
     description: "cksum on stdin produces CRC checksum and byte count"
+    family: cksum
+    expected_note: 'Normalization: none.'
     inputs:
       args: []
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -230,14 +219,14 @@ test_cases:
     traces:
       - srd077-cksum R1.1
       - srd077-cksum R1.2
-
   - name: cksum_file
     description: "cksum on a named file produces checksum, byte count, and filename"
+    family: cksum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["hello.txt"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -245,30 +234,28 @@ test_cases:
     traces:
       - srd077-cksum R1.1
       - srd077-cksum R1.3
-
   - name: cksum_algorithm_sha256
     description: "cksum --algorithm=sha256 produces tagged SHA-256 output"
+    family: cksum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["--algorithm=sha256"]
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
       stderr: ""
     traces:
       - srd077-cksum R2.1
-
-  # ---- sum ----
-
   - name: sum_default_bsd
     description: "sum on stdin produces BSD checksum and block count"
+    family: sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: []
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -276,14 +263,14 @@ test_cases:
     traces:
       - srd078-sum R1.1
       - srd078-sum R1.2
-
   - name: sum_file
     description: "sum on a named file produces checksum, block count, and filename"
+    family: sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["hello.txt"]
       stdin: null
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""
@@ -291,14 +278,14 @@ test_cases:
     traces:
       - srd078-sum R1.1
       - srd078-sum R1.3
-
   - name: sum_sysv
     description: "sum -s produces System V checksum with 512-byte block count"
+    family: sum
+    expected_note: 'Normalization: none.'
     inputs:
       args: ["-s"]
       stdin: "hello\n"
       env: ["LC_ALL=C"]
-    normalization: none
     expected:
       exit_code: 0
       stdout: ""

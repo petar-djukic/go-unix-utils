@@ -1,6 +1,5 @@
 id: eng19-sub-issue-hierarchy-evaluation
 title: "Evaluation: Sub-Issue Hierarchy vs Flat Issue List for Stitch Scope Control"
-
 introduction: |
   We evaluate whether the sub-issue hierarchy used in /git-issue-pop decomposition is
   necessary for controlling stitch session scope, or whether a flat issue list with tighter
@@ -11,9 +10,9 @@ introduction: |
   The evaluation addresses four questions: (1) why does the hierarchy exist, (2) do sub-issues
   have true ordering dependencies, (3) can a flat-list alternative improve stitch scope
   control, and (4) what is the estimated impact on success rate and duration.
-
 sections:
-  - title: "Two distinct hierarchies"
+  - id: two-distinct-hierarchies
+    title: "Two distinct hierarchies"
     content: |
       The project uses sub-issue hierarchies in two separate contexts that should not be
       conflated.
@@ -34,8 +33,8 @@ sections:
       The original question — does the hierarchy affect stitch scope — has a simple answer:
       it does not. Stitch scope is controlled by the measure agent's task proposals, bounded
       by max_requirements_per_task (currently 4) and the subsystem boundary rule from eng11.
-
-  - title: "Original rationale for sub-issue hierarchy"
+  - id: original-rationale-for-sub-issue-hierarchy
+    title: "Original rationale for sub-issue hierarchy"
     content: |
       The /git-issue-pop skill creates sub-issues for two reasons.
 
@@ -56,8 +55,8 @@ sections:
       must execute in order because each release depends on the previous release's output
       being present on the generation branch. Sub-issue 1 (cleanup) is created first but
       executed last. This ordering is described in prose, not enforced by GitHub.
-
-  - title: "Ordering dependencies in recent runs"
+  - id: ordering-dependencies-in-recent-runs
+    title: "Ordering dependencies in recent runs"
     content: |
       We examined sub-issues from the three most recent interactive issues (GH-147, GH-170,
       GH-174) and the two generator orchestration issues (GH-149, GH-168).
@@ -79,8 +78,8 @@ sections:
       rel01.0 needs pkg/testutils from rel00.0 to exist. However, this ordering is enforced
       by the generator workflow (sequential mage generator:run calls), not by sub-issue
       linkage. Flattening would not change this.
-
-  - title: "Stitch scope control mechanisms"
+  - id: stitch-scope-control-mechanisms
+    title: "Stitch scope control mechanisms"
     content: |
       Stitch session scope is controlled by four mechanisms, none of which involve the
       sub-issue hierarchy.
@@ -104,8 +103,8 @@ sections:
       (even cmd/ts with 8 requirements). A task crossing three boundaries failed twice
       (cmd/ls extended in eng10). Requirement count caps are a proxy; subsystem count is
       the actual constraint.
-
-  - title: "Flat-list alternative proposal"
+  - id: flat-list-alternative-proposal
+    title: "Flat-list alternative proposal"
     content: |
       A flat issue list for /git-issue-pop would eliminate the parent-child relationship
       and create all work items at the same level. We evaluate this against the current
@@ -133,8 +132,8 @@ sections:
       Recommendation: Keep the sub-issue hierarchy for interactive decomposition. It costs
       minimal overhead and provides useful progress visibility. For generator orchestration,
       the hierarchy is already effectively flat (prose-described steps) and needs no change.
-
-  - title: "Tighter per-task requirement caps"
+  - id: tighter-per-task-requirement-caps
+    title: "Tighter per-task requirement caps"
     content: |
       The issue body hypothesizes that reducing max_requirements_per_task below 4 could
       improve stitch success rate. We evaluate this using run 11 data.
@@ -164,8 +163,8 @@ sections:
 
       Recommendation: Keep max_requirements_per_task=4. The data does not support reducing
       it. The subsystem boundary rule (eng11) is the correct lever for scope control.
-
-  - title: "Impact estimate"
+  - id: impact-estimate
+    title: "Impact estimate"
     content: |
       Table 6: Estimated impact of proposed changes
 
@@ -181,8 +180,8 @@ sections:
       timeout recommended in eng18: terminate stitch sessions that produce 0 tokens for 60
       seconds, rather than waiting the full 15 minutes. This single change would have saved
       45 minutes in run 11 and would prevent future service-instability waste.
-
-  - title: "Conclusions"
+  - id: conclusions
+    title: "Conclusions"
     content: |
       1. The sub-issue hierarchy does not affect stitch scope. Stitch scope is controlled by
          max_requirements_per_task and the subsystem boundary rule, both of which operate
@@ -205,7 +204,6 @@ sections:
 
       6. Keep the current /git-issue-pop sub-issue hierarchy. It provides useful progress
          visibility for interactive work at minimal overhead.
-
 references:
   - "docs/engineering/eng11-stitch-task-sizing.yaml -- Subsystem boundary rule and sizing guidance"
   - "docs/engineering/eng13-stress-test-decomposition.yaml -- SRD decomposition validation"
