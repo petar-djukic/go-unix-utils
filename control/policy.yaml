@@ -6,7 +6,7 @@ admission:
   require_acceptance_criteria: true
   require_approval: false
   merge_checks:
-    petar-djukic/go-unix-utils:
+    default:
       - name: build
         command: go build ./...
       - name: vet
