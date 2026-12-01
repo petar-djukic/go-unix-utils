@@ -1,6 +1,7 @@
 ---
 id: srd072-od
 title: "cmd/od: Octal and Other Format Dump"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

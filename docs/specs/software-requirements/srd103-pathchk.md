@@ -1,6 +1,7 @@
 ---
 id: srd103-pathchk
 title: "cmd/pathchk: Check Whether File Names Are Valid or Portable"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd091-chown
 title: "cmd/chown: Change File Owner and Group"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

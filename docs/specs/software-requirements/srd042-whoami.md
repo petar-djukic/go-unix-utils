@@ -1,6 +1,7 @@
 ---
 id: srd042-whoami
 title: "cmd/whoami: Print Effective User Name"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

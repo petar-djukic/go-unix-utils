@@ -1,6 +1,7 @@
 ---
 id: srd033-sha512sum
 title: "cmd/sha512sum: Compute and Check SHA-512 Message Digests"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

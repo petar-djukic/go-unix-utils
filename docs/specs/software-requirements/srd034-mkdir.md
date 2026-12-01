@@ -1,6 +1,7 @@
 ---
 id: srd034-mkdir
 title: "cmd/mkdir: Create Directories"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

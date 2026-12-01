@@ -1,6 +1,7 @@
 ---
 id: srd054-tr
 title: "cmd/tr: Translate or Delete Characters"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

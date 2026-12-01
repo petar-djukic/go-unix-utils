@@ -1,6 +1,7 @@
 ---
 id: srd044-uname
 title: "cmd/uname: Print System Information"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

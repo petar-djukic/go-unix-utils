@@ -1,6 +1,7 @@
 ---
 id: srd089-chmod
 title: "cmd/chmod: Change File Mode Bits"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

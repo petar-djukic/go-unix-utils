@@ -1,6 +1,7 @@
 ---
 id: srd049-realpath
 title: "cmd/realpath: Print Resolved Absolute Paths"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

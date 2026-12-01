@@ -1,6 +1,7 @@
 ---
 id: srd101-install
 title: "cmd/install: Copy Files and Set Attributes"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

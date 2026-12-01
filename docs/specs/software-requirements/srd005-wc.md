@@ -1,6 +1,7 @@
 ---
 id: srd005-wc
 title: "cmd/wc: Count Lines, Words, and Bytes"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd066-expr
 title: "cmd/expr: Evaluate Expressions"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

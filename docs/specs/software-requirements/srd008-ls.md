@@ -1,6 +1,7 @@
 ---
 id: srd008-ls
 title: "cmd/ls: File Listing"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

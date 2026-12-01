@@ -1,6 +1,7 @@
 ---
 id: srd060-date
 title: "cmd/date: Display and Format Date and Time"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

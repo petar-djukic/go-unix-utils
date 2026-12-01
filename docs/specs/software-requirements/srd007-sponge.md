@@ -1,6 +1,7 @@
 ---
 id: srd007-sponge
 title: "cmd/sponge: Soak Stdin and Write to File"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

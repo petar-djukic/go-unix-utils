@@ -1,6 +1,7 @@
 ---
 id: srd015-basename
 title: "cmd/basename: Strip Directory and Suffix from Filenames"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd002-sys
 title: "pkg/sys: Syscall Abstractions"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->
@@ -17,7 +18,7 @@ handling and making it harder to test or audit the syscall surface.
 
 pkg/sys provides a stable, tested interface for these three capability areas. Each
 capability is driven by at least one concrete utility requirement derived from C source
-analysis (see dependency-map.yaml).
+analysis (see the pkg_go field of each utility in docs/utilities.yaml).
 
 <!-- field: goals -->
 ## Goals

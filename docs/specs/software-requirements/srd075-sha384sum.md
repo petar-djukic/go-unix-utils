@@ -1,6 +1,7 @@
 ---
 id: srd075-sha384sum
 title: "cmd/sha384sum: Compute and Check SHA-384 Message Digests"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

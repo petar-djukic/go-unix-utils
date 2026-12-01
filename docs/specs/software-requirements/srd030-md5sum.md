@@ -1,6 +1,7 @@
 ---
 id: srd030-md5sum
 title: "cmd/md5sum: Compute and Check MD5 Message Digests"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

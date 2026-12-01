@@ -1,6 +1,7 @@
 ---
 id: srd017-tee
 title: "cmd/tee: Read Stdin and Write to Stdout and Files"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd020-echo
 title: "cmd/echo: Display a Line of Text"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

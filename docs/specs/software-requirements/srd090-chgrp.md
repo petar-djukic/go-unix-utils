@@ -1,6 +1,7 @@
 ---
 id: srd090-chgrp
 title: "cmd/chgrp: Change Group Ownership"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd113-pee
 title: "cmd/pee: Tee Standard Input to Pipes"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd029-comm
 title: "cmd/comm: Compare Two Sorted Files Line by Line"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

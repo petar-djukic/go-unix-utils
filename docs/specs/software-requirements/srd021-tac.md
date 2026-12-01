@@ -1,6 +1,7 @@
 ---
 id: srd021-tac
 title: "cmd/tac: Concatenate and Print Files in Reverse"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

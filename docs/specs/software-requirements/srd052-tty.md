@@ -1,6 +1,7 @@
 ---
 id: srd052-tty
 title: "cmd/tty: Print Terminal File Name"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: go-unix-utils-vision
 title: "go-unix-utils: Specification-Driven Regeneration of Unix Utilities in Go"
+authors: petar-djukic
 ---
 
 <!-- field: executive_summary -->

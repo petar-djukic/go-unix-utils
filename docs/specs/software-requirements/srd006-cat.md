@@ -1,6 +1,7 @@
 ---
 id: srd006-cat
 title: "cmd/cat: Concatenate and Display Files"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

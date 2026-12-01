@@ -1,6 +1,7 @@
 ---
 id: srd027-paste
 title: "cmd/paste: Merge Lines of Files Side by Side"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd099-shred
 title: "cmd/shred: Overwrite a File to Hide Its Contents, and Optionally Delete It"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

@@ -1,6 +1,7 @@
 ---
 id: srd014-false
 title: "cmd/false: Exit Unsuccessfully"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

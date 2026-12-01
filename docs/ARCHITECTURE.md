@@ -1,6 +1,7 @@
 ---
 id: go-unix-utils-architecture
 title: "go-unix-utils Architecture"
+authors: petar-djukic
 ---
 
 <!-- field: overview -->
@@ -42,15 +43,15 @@ pkg/testutils/ is the shared acceptance criterion for both phases.
 <!-- field: interfaces -->
 ## Interfaces
 
-<!-- interface: Data Structures -->
-### Data Structures
+<!-- interface: Command line -->
+### Command line
 
-Specified in docs/interfaces/ifc-data-structures.yaml.
+Each utility's interface is its GNU counterpart's: its arguments, environment, stdin, stdout, stderr and exit code, as its SRD specifies. The differential tests hold it to the GNU binary's byte for byte.
 
-<!-- interface: Events -->
-### Events
+<!-- interface: Shared package APIs -->
+### Shared package APIs
 
-Specified in docs/interfaces/ifc-events.yaml.
+Each package under pkg/ exports the API its SRD specifies: srd001-testutils, srd002-sys, srd003-format, srd086-hashutil, srd087-sizeparse and srd088-encutil. The utilities use only these exports.
 
 <!-- field: components -->
 ## Components
@@ -362,7 +363,9 @@ docs/VISION.yaml — Project goals, success criteria, risks, and explicit bounda
 
 docs/ARCHITECTURE.yaml — Component descriptions, design decisions, and technology choices
 
-docs/utilities.yaml — Full catalog of 123 target utilities with difficulty, memory model, and implementation profiles
+docs/utilities.yaml — Full catalog of 123 target utilities with difficulty, memory model, and implementation profiles (YAML data that scripts/plan-hierarchy.py and the agents read, not a planning document)
+
+docs/specs/sources.yaml — The source repositories at their pinned commits, with each utility's entry points (YAML data for writing SRDs)
 
 docs/road-map.yaml — Release schedule; maps use cases to releases with status
 

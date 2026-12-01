@@ -1,6 +1,7 @@
 ---
 id: srd018-head
 title: "cmd/head: Print the First Lines or Bytes of Files"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

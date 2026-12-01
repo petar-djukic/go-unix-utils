@@ -1,6 +1,7 @@
 ---
 id: srd051-pwd
 title: "cmd/pwd: Print Working Directory"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

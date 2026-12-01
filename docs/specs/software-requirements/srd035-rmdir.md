@@ -1,6 +1,7 @@
 ---
 id: srd035-rmdir
 title: "cmd/rmdir: Remove Empty Directories"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

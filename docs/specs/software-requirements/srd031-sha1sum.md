@@ -1,6 +1,7 @@
 ---
 id: srd031-sha1sum
 title: "cmd/sha1sum: Compute and Check SHA-1 Message Digests"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

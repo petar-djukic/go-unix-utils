@@ -1,6 +1,7 @@
 ---
 id: srd053-logname
 title: "cmd/logname: Print Login Name"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

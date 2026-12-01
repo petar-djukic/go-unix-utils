@@ -1,6 +1,7 @@
 ---
 id: srd057-mv
 title: "cmd/mv: Move or Rename Files"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

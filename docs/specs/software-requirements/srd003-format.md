@@ -1,6 +1,7 @@
 ---
 id: srd003-format
 title: "pkg/format: Output Formatting"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

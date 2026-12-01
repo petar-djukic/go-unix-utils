@@ -1,6 +1,7 @@
 ---
 id: srd080-base64
 title: "cmd/base64: Base64 Encode and Decode"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

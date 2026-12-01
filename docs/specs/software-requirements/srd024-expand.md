@@ -1,6 +1,7 @@
 ---
 id: srd024-expand
 title: "cmd/expand: Convert Tabs to Spaces"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

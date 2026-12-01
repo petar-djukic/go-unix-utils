@@ -1,6 +1,7 @@
 ---
 id: srd088-encutil
 title: "pkg/encutil: Shared Encoding and Decoding Library"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

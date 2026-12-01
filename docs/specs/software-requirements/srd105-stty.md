@@ -1,6 +1,7 @@
 ---
 id: srd105-stty
 title: "cmd/stty: Change and Print Terminal Line Settings"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

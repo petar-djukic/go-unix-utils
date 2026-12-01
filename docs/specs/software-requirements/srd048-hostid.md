@@ -1,6 +1,7 @@
 ---
 id: srd048-hostid
 title: "cmd/hostid: Print Numeric Host Identifier"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

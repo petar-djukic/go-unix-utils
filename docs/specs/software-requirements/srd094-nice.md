@@ -1,6 +1,7 @@
 ---
 id: srd094-nice
 title: "cmd/nice: Run a Program with Modified Scheduling Priority"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

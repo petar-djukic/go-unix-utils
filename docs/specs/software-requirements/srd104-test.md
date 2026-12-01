@@ -1,6 +1,7 @@
 ---
 id: srd104-test
 title: "cmd/test: Evaluate Conditional Expressions"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

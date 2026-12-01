@@ -1,6 +1,7 @@
 ---
 id: srd098-pinky
 title: "cmd/pinky: Lightweight Finger Information Lookup"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

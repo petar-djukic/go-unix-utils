@@ -1,6 +1,7 @@
 ---
 id: srd084-link
 title: "cmd/link: Create a Hard Link"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

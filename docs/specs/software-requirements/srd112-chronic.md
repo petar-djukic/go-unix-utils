@@ -1,6 +1,7 @@
 ---
 id: srd112-chronic
 title: "cmd/chronic: Run a Command Quietly Unless It Fails"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

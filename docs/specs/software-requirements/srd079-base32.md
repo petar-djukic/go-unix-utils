@@ -1,6 +1,7 @@
 ---
 id: srd079-base32
 title: "cmd/base32: Base32 Encode and Decode"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

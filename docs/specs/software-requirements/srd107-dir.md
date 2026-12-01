@@ -1,6 +1,7 @@
 ---
 id: srd107-dir
 title: "cmd/dir: List Directory Contents"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->

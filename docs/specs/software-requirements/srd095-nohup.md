@@ -1,6 +1,7 @@
 ---
 id: srd095-nohup
 title: "cmd/nohup: Run a Command Immune to Hangups"
+authors: petar-djukic
 ---
 
 <!-- field: problem -->
