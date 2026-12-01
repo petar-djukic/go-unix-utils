@@ -12,19 +12,19 @@ releases:
     status: specified
     use_cases:
       - id: rel00.0-uc001-magefiles
-        status: implemented
+        status: specified
       - id: rel00.0-uc002-format
         status: specified
       - id: rel00.0-uc003-sys
-        status: implemented
+        status: specified
       - id: rel00.0-uc004-testutils
         status: specified
       - id: rel00.0-uc005-hashutil
-        status: implemented
+        status: specified
       - id: rel00.0-uc006-sizeparse
-        status: implemented
+        status: specified
       - id: rel00.0-uc007-encutil
-        status: implemented
+        status: specified
   - version: "01.1"
     name: "Batch 1.1 — cat specification and differential test"
     description: |
