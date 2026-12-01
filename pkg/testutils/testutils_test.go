@@ -127,7 +127,9 @@ func runMockOutput(verb string, args []string) int {
 	case "exit":
 		return mockExit(args)
 	case "stdin":
-		io.Copy(os.Stdout, os.Stdin)
+		// The mock copies stdin through: a partial copy is not an
+		// output divergence the diff test reads (srd001-testutils R2.1).
+		_, _ = io.Copy(os.Stdout, os.Stdin)
 	case "stdout":
 		fmt.Println(mockText(args))
 	default:
@@ -215,7 +217,9 @@ func mockAppend(path string, data []byte) {
 		fmt.Fprintln(os.Stderr, "mock:", err)
 		os.Exit(2)
 	}
-	f.Close()
+	// The mock has written what it saw; a failed close changes no
+	// observation the sentinel file holds (srd001-testutils R5.2).
+	_ = f.Close()
 }
 
 // counterFile holds the mock counter state in the mock's working directory, so
@@ -288,7 +292,10 @@ func TestDiffTestZeroValue(t *testing.T) {
 // TestNormalizeFuncAlias verifies that a NormalizeFunc value composes with the
 // DiffTest.Normalize field (srd001-testutils R1.4).
 func TestNormalizeFuncAlias(t *testing.T) {
-	var normalizer testutils.NormalizeFunc = func(b []byte) []byte { return b }
+	// The identity normalizer, built as a NormalizeFunc value from the
+	// underlying func type the alias renames (srd001-testutils R1.4).
+	identity := func(b []byte) []byte { return b }
+	normalizer := testutils.NormalizeFunc(identity)
 	exe := mustSelf(t)
 	testutils.RunDiffTests(t, exe, exe, []testutils.DiffTest{{
 		Name:      "alias",

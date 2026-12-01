@@ -57,17 +57,11 @@ func HumanSize(bytes int64, opts HumanSizeOpts) string {
 	integer, remainder := amt/pw, amt%pw
 	frac := ""
 	if exponent > 0 && integer < 10 {
-		// One integer digit: show the first decimal digit, carrying a
-		// rounding bump over the base, the way 2047 renders 2.0K and 9999
-		// renders 10k; a carry to a second integer digit drops the
-		// decimal human_readable would have shown.
-		digit := ceilTenth(remainder, pw)
-		if digit == 10 {
-			integer, digit = integer+1, 0
-		}
-		if integer < 10 {
-			frac = "." + strconv.Itoa(digit)
-		}
+		// One integer digit: show the first decimal digit, the way
+		// 1.5K renders, carrying a rounding bump over the base and
+		// dropping the decimal if the bump reaches a second integer
+		// digit.
+		integer, frac = fracOneDigit(integer, remainder, pw)
 	} else if exponent > 0 && remainder > 0 {
 		// Two or more integer digits: round the whole count up and show
 		// no decimal, the way 999961 renders 977K; a carry over the base
@@ -82,6 +76,22 @@ func HumanSize(bytes int64, opts HumanSizeOpts) string {
 		return out + frac + suffixes[exponent]
 	}
 	return out
+}
+
+// fracOneDigit renders the decimal part of human_readable's
+// one-integer-digit form (srd003-format R3.3): the first decimal digit under a
+// one-digit integer part, carrying a rounding bump over the base the way 2047
+// renders 2.0K, and dropping the decimal when the bump reaches a second
+// integer digit, the way 9999 renders 10k.
+func fracOneDigit(integer, remainder, power uint64) (uint64, string) {
+	digit := ceilTenth(remainder, power)
+	if digit == 10 {
+		integer, digit = integer+1, 0
+	}
+	if integer >= 10 {
+		return integer, ""
+	}
+	return integer, "." + strconv.Itoa(digit)
 }
 
 // ceilTenth returns the ceiling of ten times remainder over power, the first

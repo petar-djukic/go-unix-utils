@@ -1,0 +1,13 @@
+# go-unix-utils build configuration (srd011-magefiles R5.1): the project
+# fields the magefiles/ lifecycle targets read. A checkout's targets resolve
+# this file by walking up from their working directory, and every field must
+# be present. binary_dir may be empty, which leaves the bin/ default R1.1
+# states, and module_path is the module path go.mod declares.
+project:
+  module_path: github.com/petar-djukic/go-unix-utils
+  binary_dir: bin
+  go_source_dirs:
+    - cmd
+    - pkg
+    - magefiles
+  magefiles_dir: magefiles
