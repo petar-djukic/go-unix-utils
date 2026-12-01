@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st067-printenv
+issues:
+  petar-djukic/go-unix-utils#5771:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5771
+    title: 'printenv meets srd040-printenv R1 to R3: Default behavior; Output formatting and exit codes; Differential testing'
+    opened: "2026-12-01"
+    state: open

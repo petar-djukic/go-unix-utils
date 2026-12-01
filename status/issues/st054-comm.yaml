@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st054-comm
+issues:
+  petar-djukic/go-unix-utils#5758:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5758
+    title: 'comm meets srd029-comm R1 to R4: Three-column comparison output; Column suppression flags (-1, -2, -3); Order checking and output delimiter; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

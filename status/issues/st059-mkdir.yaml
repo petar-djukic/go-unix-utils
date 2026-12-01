@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st059-mkdir
+issues:
+  petar-djukic/go-unix-utils#5763:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5763
+    title: 'mkdir meets srd034-mkdir R1 to R4: Basic directory creation; Parent directory creation (-p, --parents); Mode setting (-m, --mode); Differential testing'
+    opened: "2026-12-01"
+    state: open

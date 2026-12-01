@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st038-ls-3
+issues:
+  petar-djukic/go-unix-utils#5742:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5742
+    title: 'ls meets srd008-ls R3: Display features (--color, -h, -F, -R)'
+    opened: "2026-12-01"
+    state: open

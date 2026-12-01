@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st055-md5sum
+issues:
+  petar-djukic/go-unix-utils#5759:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5759
+    title: 'md5sum meets srd030-md5sum R1 to R4: Digest computation; Checksum verification (--check, -c); Binary and text mode flags; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

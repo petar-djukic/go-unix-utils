@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st110-nohup
+issues:
+  petar-djukic/go-unix-utils#5814:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5814
+    title: 'nohup meets srd095-nohup R1 to R2: SIGHUP immunity and output redirection; Exit codes'
+    opened: "2026-12-01"
+    state: open

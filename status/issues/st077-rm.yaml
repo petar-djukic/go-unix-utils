@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st077-rm
+issues:
+  petar-djukic/go-unix-utils#5781:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5781
+    title: 'rm meets srd058-rm R1 to R4: Basic file removal; Recursive removal and force mode; Interactive modes and verbose output; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

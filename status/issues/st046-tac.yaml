@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st046-tac
+issues:
+  petar-djukic/go-unix-utils#5750:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5750
+    title: 'tac meets srd021-tac R1 to R4: Core reversal behavior; Separator options (-s, -b, -r); Exit codes and SIGPIPE; Differential testing'
+    opened: "2026-12-01"
+    state: open

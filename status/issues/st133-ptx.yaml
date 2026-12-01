@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st133-ptx
+issues:
+  petar-djukic/go-unix-utils#5837:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5837
+    title: 'ptx meets srd111-ptx R1 to R5: KWIC index generation; Index options; Word regexp; Reference control; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

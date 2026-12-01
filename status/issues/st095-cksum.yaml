@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st095-cksum
+issues:
+  petar-djukic/go-unix-utils#5799:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5799
+    title: 'cksum meets srd077-cksum R1 to R3: Default CRC checksum; Algorithm selection and output format; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

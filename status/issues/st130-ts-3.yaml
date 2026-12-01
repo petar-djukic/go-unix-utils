@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st130-ts-3
+issues:
+  petar-djukic/go-unix-utils#5834:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5834
+    title: 'ts meets srd004-ts R10 to R9: Relative-time format override and integration; Exit codes and error handling; Environment; Differential testing'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st010-magefiles
+issues:
+  petar-djukic/go-unix-utils#5714:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5714
+    title: 'magefiles meets srd011-magefiles R1 to R5: Build target (scaffold-provided); Lint target (scaffold-provided); Clean target (scaffold-provided); Install target (scaffold-provided); Configuration contract (scaffold-provided)'
+    opened: "2026-12-01"
+    state: open

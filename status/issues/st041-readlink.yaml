@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st041-readlink
+issues:
+  petar-djukic/go-unix-utils#5745:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5745
+    title: 'readlink meets srd050-readlink R1 to R4: Default behavior and canonicalization; Multiple operands; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

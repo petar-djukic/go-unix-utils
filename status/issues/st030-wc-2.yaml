@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st030-wc-2
+issues:
+  petar-djukic/go-unix-utils#5734:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5734
+    title: 'wc meets srd005-wc R3 to R6: Multi-file output and column alignment; Stdin and special inputs; Locale handling; Exit codes'
+    opened: "2026-12-01"
+    state: open

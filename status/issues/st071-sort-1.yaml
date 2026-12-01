@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st071-sort-1
+issues:
+  petar-djukic/go-unix-utils#5775:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5775
+    title: 'sort meets srd053-sort R1 to R2: Basic sorting and output control; Sort modes'
+    opened: "2026-12-01"
+    state: open

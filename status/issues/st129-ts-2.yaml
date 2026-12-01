@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st129-ts-2
+issues:
+  petar-djukic/go-unix-utils#5833:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5833
+    title: 'ts meets srd004-ts R3 to R6: Incremental mode (-i); Elapsed-since-start mode (-s); Monotonic clock mode (-m); Relative-time parsing and age output'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st094-b2sum
+issues:
+  petar-djukic/go-unix-utils#5798:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5798
+    title: 'b2sum meets srd076-b2sum R1 to R4: Digest computation; Checksum verification (--check, -c); Output format and digest length; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

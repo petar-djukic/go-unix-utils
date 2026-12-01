@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st053-uniq
+issues:
+  petar-djukic/go-unix-utils#5757:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5757
+    title: 'uniq meets srd028-uniq R1 to R4: Default deduplication; Output selection (-d, -D, -u, -c); Comparison options (-i, -f, -s, -w); Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

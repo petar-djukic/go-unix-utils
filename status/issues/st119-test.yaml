@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st119-test
+issues:
+  petar-djukic/go-unix-utils#5823:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5823
+    title: 'test meets srd104-test R1 to R4: File tests; String and integer tests; Logical operators; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

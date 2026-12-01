@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st072-sort-2
+issues:
+  petar-djukic/go-unix-utils#5776:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5776
+    title: 'sort meets srd053-sort R3 to R4: Key fields and delimiters; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

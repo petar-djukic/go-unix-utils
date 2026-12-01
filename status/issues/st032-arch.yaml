@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st032-arch
+issues:
+  petar-djukic/go-unix-utils#5736:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5736
+    title: 'arch meets srd045-arch R1 to R3: Default behavior; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

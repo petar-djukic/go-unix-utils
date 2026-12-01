@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st154-updatedb
+issues:
+  petar-djukic/go-unix-utils#5858:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5858
+    title: updatedb has an SRD, a use case, and a test suite, written from GNU findutils' source
+    opened: "2026-12-01"
+    state: open

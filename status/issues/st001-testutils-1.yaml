@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st001-testutils-1
+issues:
+  petar-djukic/go-unix-utils#5705:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5705
+    title: 'pkg/testutils meets srd001-testutils R1 to R2: Test case data structure; Binary execution'
+    who: petar-djukic
+    opened: "2026-12-01"
+    closed: "2026-12-01"
+    state: closed

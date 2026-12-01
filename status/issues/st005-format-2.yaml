@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st005-format-2
+issues:
+  petar-djukic/go-unix-utils#5709:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5709
+    title: 'pkg/format meets srd003-format R3: Human-readable size conversion'
+    opened: "2026-12-01"
+    state: open

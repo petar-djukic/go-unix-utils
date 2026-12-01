@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st101-truncate
+issues:
+  petar-djukic/go-unix-utils#5805:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5805
+    title: 'truncate meets srd083-truncate R1 to R3: Size specification; Reference file; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

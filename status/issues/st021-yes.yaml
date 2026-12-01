@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st021-yes
+issues:
+  petar-djukic/go-unix-utils#5725:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5725
+    title: 'yes meets srd012-yes R1 to R4: Core output behavior; Output buffering and performance; Exit codes and signal handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

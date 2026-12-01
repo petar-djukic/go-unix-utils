@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st115-chroot
+issues:
+  petar-djukic/go-unix-utils#5819:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5819
+    title: 'chroot meets srd100-chroot R1 to R2: Chroot execution; Exit codes'
+    opened: "2026-12-01"
+    state: open

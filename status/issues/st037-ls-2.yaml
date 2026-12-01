@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st037-ls-2
+issues:
+  petar-djukic/go-unix-utils#5741:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5741
+    title: 'ls meets srd008-ls R2: Filtering, sorting, and metadata display (-a, -A, -d, -t, -S, -r, -U, -v, -i, -s, -n)'
+    opened: "2026-12-01"
+    state: open

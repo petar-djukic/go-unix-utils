@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st060-rmdir
+issues:
+  petar-djukic/go-unix-utils#5764:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5764
+    title: 'rmdir meets srd035-rmdir R1 to R4: Basic empty directory removal; Parent removal (-p, --parents); Error handling and verbosity; Differential testing'
+    opened: "2026-12-01"
+    state: open

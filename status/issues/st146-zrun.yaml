@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st146-zrun
+issues:
+  petar-djukic/go-unix-utils#5850:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5850
+    title: zrun has an SRD, a use case, and a test suite, written from moreutils' source
+    opened: "2026-12-01"
+    state: open

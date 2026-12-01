@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st109-nice
+issues:
+  petar-djukic/go-unix-utils#5813:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5813
+    title: 'nice meets srd094-nice R1 to R2: Priority adjustment; Exit codes'
+    opened: "2026-12-01"
+    state: open

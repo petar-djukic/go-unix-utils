@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st111-users
+issues:
+  petar-djukic/go-unix-utils#5815:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5815
+    title: 'users meets srd096-users R1 to R2: User listing; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

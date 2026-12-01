@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st125-chronic
+issues:
+  petar-djukic/go-unix-utils#5829:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5829
+    title: 'chronic meets srd112-chronic R1 to R2: Command execution and output suppression; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

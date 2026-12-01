@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st076-mv
+issues:
+  petar-djukic/go-unix-utils#5780:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5780
+    title: 'mv meets srd057-mv R1 to R4: Basic move and rename; Overwrite control; Output control and target directory; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

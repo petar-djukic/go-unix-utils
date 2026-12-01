@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st049-expand
+issues:
+  petar-djukic/go-unix-utils#5753:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5753
+    title: 'expand meets srd024-expand R1 to R4: Default tab expansion (tab stop every 8 columns); Custom tab stops (-t); Exit codes and SIGPIPE; Differential testing'
+    opened: "2026-12-01"
+    state: open

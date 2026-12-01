@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st015-sponge-2
+issues:
+  petar-djukic/go-unix-utils#5719:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5719
+    title: 'sponge meets srd007-sponge R3 to R6: Append mode (-a); Passthrough mode (no output filename); Exit codes and error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

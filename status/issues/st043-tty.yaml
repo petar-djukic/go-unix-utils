@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st043-tty
+issues:
+  petar-djukic/go-unix-utils#5747:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5747
+    title: 'tty meets srd052-tty R1 to R3: Default behavior and silent mode; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

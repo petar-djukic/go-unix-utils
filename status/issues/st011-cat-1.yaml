@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st011-cat-1
+issues:
+  petar-djukic/go-unix-utils#5715:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5715
+    title: 'cat meets srd006-cat R1 to R3: Default behavior (no flags); Line numbering (-n, -b); Blank-line squeezing (-s)'
+    opened: "2026-12-01"
+    state: open

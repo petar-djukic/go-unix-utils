@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st016-du-1
+issues:
+  petar-djukic/go-unix-utils#5720:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5720
+    title: 'du meets srd009-du R1: Default behavior'
+    opened: "2026-12-01"
+    state: open

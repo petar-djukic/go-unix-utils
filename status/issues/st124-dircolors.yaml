@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st124-dircolors
+issues:
+  petar-djukic/go-unix-utils#5828:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5828
+    title: 'dircolors meets srd109-dircolors R1 to R3: Shell output format; Database parsing; Print database, exit codes, and signal handling'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st052-paste
+issues:
+  petar-djukic/go-unix-utils#5756:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5756
+    title: 'paste meets srd027-paste R1 to R4: Default parallel merge; Delimiter configuration (-d); Serial mode (-s); Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

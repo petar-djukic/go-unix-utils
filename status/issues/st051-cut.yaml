@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st051-cut
+issues:
+  petar-djukic/go-unix-utils#5755:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5755
+    title: 'cut meets srd026-cut R1 to R4: Byte and character selection (-b, -c); Field selection (-f, -d, -s); Complement mode (--complement); Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

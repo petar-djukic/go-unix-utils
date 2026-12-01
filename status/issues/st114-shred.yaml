@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st114-shred
+issues:
+  petar-djukic/go-unix-utils#5818:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5818
+    title: 'shred meets srd099-shred R1 to R3: Overwrite behavior; Output and size control; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

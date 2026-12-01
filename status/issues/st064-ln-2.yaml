@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st064-ln-2
+issues:
+  petar-djukic/go-unix-utils#5768:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5768
+    title: 'ln meets srd037-ln R3 to R4: Force, safety, and verbosity flags; Differential testing'
+    opened: "2026-12-01"
+    state: open

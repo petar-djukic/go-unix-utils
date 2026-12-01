@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st008-encutil
+issues:
+  petar-djukic/go-unix-utils#5712:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5712
+    title: 'pkg/encutil meets srd088-encutil R1 to R3: Encoding pipeline; Decoding pipeline; File handling'
+    opened: "2026-12-01"
+    state: open

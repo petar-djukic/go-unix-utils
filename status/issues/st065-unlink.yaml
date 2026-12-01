@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st065-unlink
+issues:
+  petar-djukic/go-unix-utils#5769:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5769
+    title: 'unlink meets srd038-unlink R1 to R3: Basic operation; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

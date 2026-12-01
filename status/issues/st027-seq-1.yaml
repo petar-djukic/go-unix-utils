@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st027-seq-1
+issues:
+  petar-djukic/go-unix-utils#5731:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5731
+    title: 'seq meets srd019-seq R1 to R2: Argument forms and sequence generation; Output formatting'
+    opened: "2026-12-01"
+    state: open

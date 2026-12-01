@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st031-uname
+issues:
+  petar-djukic/go-unix-utils#5735:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5735
+    title: 'uname meets srd044-uname R1 to R4: Individual information flags; Combined output; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

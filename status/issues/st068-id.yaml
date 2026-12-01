@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st068-id
+issues:
+  petar-djukic/go-unix-utils#5772:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5772
+    title: 'id meets srd041-id R1 to R4: Default output; Selection flags; Modifier flags and named user support; Differential testing'
+    opened: "2026-12-01"
+    state: open

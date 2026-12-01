@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st090-od
+issues:
+  petar-djukic/go-unix-utils#5794:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5794
+    title: 'od meets srd072-od R1 to R4: Default behavior and type specifiers; Address format and byte range; Output width and traditional options; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

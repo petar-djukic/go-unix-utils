@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st089-numfmt
+issues:
+  petar-djukic/go-unix-utils#5793:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5793
+    title: 'numfmt meets srd071-numfmt R1 to R4: Default behavior and output conversion; Format control; Field selection and header; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

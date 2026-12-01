@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st024-tee
+issues:
+  petar-djukic/go-unix-utils#5728:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5728
+    title: 'tee meets srd017-tee R1 to R4: Core copy behavior; Append mode (-a) and SIGINT suppression (-i); Error handling and exit codes; Differential testing'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st088-fmt
+issues:
+  petar-djukic/go-unix-utils#5792:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5792
+    title: 'fmt meets srd070-fmt R1 to R13: Default formatting; Blank line handling; Indentation preservation; File and stdin input; Width control; Goal width; Word boundaries; Space collapsing; Split-only mode; Uniform spacing; Prefix mode; Tagged-paragraph mode; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

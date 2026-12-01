@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st117-tsort
+issues:
+  petar-djukic/go-unix-utils#5821:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5821
+    title: 'tsort meets srd102-tsort R1 to R2: Topological sorting; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

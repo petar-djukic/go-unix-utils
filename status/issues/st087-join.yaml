@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st087-join
+issues:
+  petar-djukic/go-unix-utils#5791:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5791
+    title: 'join meets srd069-join R1 to R4: Default join behavior; Field selection and output format; Unpairable lines and header mode; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

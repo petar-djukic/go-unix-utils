@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st074-tail
+issues:
+  petar-djukic/go-unix-utils#5778:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5778
+    title: 'tail meets srd055-tail R1 to R4: Line-count mode (default and -n); Byte-count mode (-c); Multi-file output and headers; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

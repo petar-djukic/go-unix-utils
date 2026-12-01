@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st023-dirname
+issues:
+  petar-djukic/go-unix-utils#5727:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5727
+    title: 'dirname meets srd016-dirname R1 to R4: Core path stripping behavior; Output formatting; Exit codes and error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

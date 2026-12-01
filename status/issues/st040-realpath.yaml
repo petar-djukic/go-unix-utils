@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st040-realpath
+issues:
+  petar-djukic/go-unix-utils#5744:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5744
+    title: 'realpath meets srd049-realpath R1 to R4: Default behavior and existence modes; Relative path output; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

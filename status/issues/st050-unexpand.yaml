@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st050-unexpand
+issues:
+  petar-djukic/go-unix-utils#5754:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5754
+    title: 'unexpand meets srd025-unexpand R1 to R4: Default behavior (leading whitespace only); Convert all whitespace (-a); Custom tab stops (-t); Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

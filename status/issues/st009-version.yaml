@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st009-version
+issues:
+  petar-djukic/go-unix-utils#5713:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5713
+    title: 'cmd/version meets srd059-version R1: cmd/version binary'
+    opened: "2026-12-01"
+    state: open

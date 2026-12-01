@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st085-split
+issues:
+  petar-djukic/go-unix-utils#5789:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5789
+    title: 'split meets srd067-split R1 to R4: Default behavior and line-based splitting; Byte-based and chunk-based splitting; Suffix control and additional options; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

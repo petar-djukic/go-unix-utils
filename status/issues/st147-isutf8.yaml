@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st147-isutf8
+issues:
+  petar-djukic/go-unix-utils#5851:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5851
+    title: isutf8 has an SRD, a use case, and a test suite, written from moreutils' source
+    opened: "2026-12-01"
+    state: open

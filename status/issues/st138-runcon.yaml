@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st138-runcon
+issues:
+  petar-djukic/go-unix-utils#5842:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5842
+    title: runcon has an SRD, a use case, and a test suite, written from GNU coreutils' source
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st106-chown
+issues:
+  petar-djukic/go-unix-utils#5810:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5810
+    title: 'chown meets srd091-chown R1 to R3: Ownership specification; Recursive and symlink handling; Output control and exit codes'
+    opened: "2026-12-01"
+    state: open

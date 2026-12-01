@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st007-sizeparse
+issues:
+  petar-djukic/go-unix-utils#5711:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5711
+    title: 'pkg/sizeparse meets srd087-sizeparse R1 to R3: Size parsing; Extended parsing options; Constraints'
+    opened: "2026-12-01"
+    state: open

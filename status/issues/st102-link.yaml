@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st102-link
+issues:
+  petar-djukic/go-unix-utils#5806:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5806
+    title: 'link meets srd084-link R1 to R2: Hard link creation; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

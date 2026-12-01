@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st092-sha224sum
+issues:
+  petar-djukic/go-unix-utils#5796:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5796
+    title: 'sha224sum meets srd074-sha224sum R1 to R4: Digest computation; Checksum verification (--check, -c); Binary and text mode flags; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

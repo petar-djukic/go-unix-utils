@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st020-false
+issues:
+  petar-djukic/go-unix-utils#5724:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5724
+    title: 'false meets srd014-false R1 to R4: Core behavior; Help and version output; Exit codes; Differential testing'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st091-printf
+issues:
+  petar-djukic/go-unix-utils#5795:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5795
+    title: 'printf meets srd073-printf R1 to R4: Format string and conversion specifiers; Width, precision, and flags; Escape sequences and argument handling; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

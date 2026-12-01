@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st035-hostid
+issues:
+  petar-djukic/go-unix-utils#5739:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5739
+    title: 'hostid meets srd048-hostid R1 to R3: Default behavior; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

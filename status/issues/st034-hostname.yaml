@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st034-hostname
+issues:
+  petar-djukic/go-unix-utils#5738:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5738
+    title: 'hostname meets srd047-hostname R1 to R3: Default behavior; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

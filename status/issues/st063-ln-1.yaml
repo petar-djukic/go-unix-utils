@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st063-ln-1
+issues:
+  petar-djukic/go-unix-utils#5767:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5767
+    title: 'ln meets srd037-ln R1 to R2: Hard link creation (default); Symbolic link creation (-s, --symbolic)'
+    opened: "2026-12-01"
+    state: open

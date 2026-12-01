@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st142-ifdata
+issues:
+  petar-djukic/go-unix-utils#5846:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5846
+    title: ifdata has an SRD, a use case, and a test suite, written from moreutils' source
+    opened: "2026-12-01"
+    state: open

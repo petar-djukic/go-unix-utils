@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st045-echo
+issues:
+  petar-djukic/go-unix-utils#5749:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5749
+    title: 'echo meets srd020-echo R1 to R4: Core output behavior; Escape sequence interpretation (-e, -E); Exit codes and SIGPIPE; Differential testing'
+    opened: "2026-12-01"
+    state: open

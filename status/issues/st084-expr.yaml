@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st084-expr
+issues:
+  petar-djukic/go-unix-utils#5788:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5788
+    title: 'expr meets srd066-expr R1 to R4: Arithmetic and comparison operators; String operations; Special tokens and precedence; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

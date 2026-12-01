@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st150-fgrep
+issues:
+  petar-djukic/go-unix-utils#5854:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5854
+    title: fgrep has an SRD, a use case, and a test suite, written from GNU grep's source
+    opened: "2026-12-01"
+    state: open

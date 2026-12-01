@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st044-logname
+issues:
+  petar-djukic/go-unix-utils#5748:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5748
+    title: 'logname meets srd053-logname R1 to R3: Default behavior; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

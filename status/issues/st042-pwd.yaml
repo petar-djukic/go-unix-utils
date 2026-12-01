@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st042-pwd
+issues:
+  petar-djukic/go-unix-utils#5746:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5746
+    title: 'pwd meets srd051-pwd R1 to R3: Default behavior and modes; Error handling; Differential testing'
+    opened: "2026-12-01"
+    state: open

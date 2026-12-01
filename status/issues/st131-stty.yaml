@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st131-stty
+issues:
+  petar-djukic/go-unix-utils#5835:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5835
+    title: 'stty meets srd105-stty R1 to R7: Default display; All settings display; Save/restore and device; Change settings; Special characters; Combination and speed settings; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

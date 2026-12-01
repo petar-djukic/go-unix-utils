@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st017-du-2
+issues:
+  petar-djukic/go-unix-utils#5721:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5721
+    title: 'du meets srd009-du R2 to R3: Flag behavior; Hard-link deduplication'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st141-ifne
+issues:
+  petar-djukic/go-unix-utils#5845:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5845
+    title: ifne has an SRD, a use case, and a test suite, written from moreutils' source
+    opened: "2026-12-01"
+    state: open

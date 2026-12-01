@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st078-date
+issues:
+  petar-djukic/go-unix-utils#5782:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5782
+    title: 'date meets srd060-date R1 to R4: Default behavior and format strings; Date string parsing (-d/--date); UTC mode and reference time; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

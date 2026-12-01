@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st132-pr
+issues:
+  petar-djukic/go-unix-utils#5836:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5836
+    title: 'pr meets srd110-pr R1 to R5: Page layout; Page options; Multi-column output; Formatting options; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

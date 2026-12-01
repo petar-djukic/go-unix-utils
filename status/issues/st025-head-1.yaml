@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st025-head-1
+issues:
+  petar-djukic/go-unix-utils#5729:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5729
+    title: 'head meets srd018-head R1 to R2: Line-count mode (default and -n); Byte-count mode (-c)'
+    opened: "2026-12-01"
+    state: open

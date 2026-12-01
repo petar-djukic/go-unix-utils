@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st120-df-1
+issues:
+  petar-djukic/go-unix-utils#5824:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5824
+    title: 'df meets srd106-df R1 to R2: Default output formatting; Human-readable and SI output'
+    opened: "2026-12-01"
+    state: open

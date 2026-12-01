@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st121-df-2
+issues:
+  petar-djukic/go-unix-utils#5825:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5825
+    title: 'df meets srd106-df R3 to R4: Filesystem type, inode display, and column selection; Exit codes and signal handling'
+    opened: "2026-12-01"
+    state: open

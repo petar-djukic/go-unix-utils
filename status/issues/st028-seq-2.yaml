@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st028-seq-2
+issues:
+  petar-djukic/go-unix-utils#5732:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5732
+    title: 'seq meets srd019-seq R3 to R4: Format string (-f) and equal-width (-w); Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

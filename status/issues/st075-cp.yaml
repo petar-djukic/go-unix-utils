@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st075-cp
+issues:
+  petar-djukic/go-unix-utils#5779:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5779
+    title: 'cp meets srd056-cp R1 to R4: Basic file copying; Recursive copying and symlinks; Attribute preservation; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

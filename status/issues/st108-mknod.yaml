@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st108-mknod
+issues:
+  petar-djukic/go-unix-utils#5812:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5812
+    title: 'mknod meets srd093-mknod R1 to R2: Special file creation; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

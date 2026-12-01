@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st105-chgrp
+issues:
+  petar-djukic/go-unix-utils#5809:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5809
+    title: 'chgrp meets srd090-chgrp R1 to R3: Group ownership change; Recursive and symlink handling; Output control and exit codes'
+    opened: "2026-12-01"
+    state: open

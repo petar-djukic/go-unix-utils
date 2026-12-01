@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st104-chmod
+issues:
+  petar-djukic/go-unix-utils#5808:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5808
+    title: 'chmod meets srd089-chmod R1 to R4: Mode specification; Recursive and output control; Special mode bits and reference; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

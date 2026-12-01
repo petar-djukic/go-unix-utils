@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st122-dir
+issues:
+  petar-djukic/go-unix-utils#5826:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5826
+    title: 'dir meets srd107-dir R1 to R2: Default behavior and output format; Exit codes and signal handling'
+    opened: "2026-12-01"
+    state: open

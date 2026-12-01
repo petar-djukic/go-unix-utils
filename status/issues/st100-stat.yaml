@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st100-stat
+issues:
+  petar-djukic/go-unix-utils#5804:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5804
+    title: 'stat meets srd082-stat R1 to R7: Default file status; File listing options; Format strings; Printf and terse output; Filesystem status; Filesystem format directives; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st066-env
+issues:
+  petar-djukic/go-unix-utils#5770:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5770
+    title: 'env meets srd039-env R1 to R4: Default behavior; Environment modification; Output formatting and exit codes; Differential testing'
+    opened: "2026-12-01"
+    state: open

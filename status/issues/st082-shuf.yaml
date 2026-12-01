@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st082-shuf
+issues:
+  petar-djukic/go-unix-utils#5786:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5786
+    title: 'shuf meets srd064-shuf R1 to R4: Default shuffle behavior; Range mode and output control; Random source and zero-delimiter; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st126-pee
+issues:
+  petar-djukic/go-unix-utils#5830:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5830
+    title: 'pee meets srd113-pee R1 to R2: Pipe teeing; Exit codes and SIGPIPE'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st086-csplit
+issues:
+  petar-djukic/go-unix-utils#5790:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5790
+    title: 'csplit meets srd068-csplit R1 to R4: Pattern-based splitting; Repeat counts and offset; Output control and prefix options; Exit codes and differential testing'
+    opened: "2026-12-01"
+    state: open

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st081-timeout
+issues:
+  petar-djukic/go-unix-utils#5785:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5785
+    title: 'timeout meets srd063-timeout R1 to R4: Core timeout behavior; Signal selection and kill-after; Exit codes; Differential testing'
+    opened: "2026-12-01"
+    state: open

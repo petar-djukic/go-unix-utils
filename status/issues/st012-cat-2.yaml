@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Petar Djukic. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+id: st012-cat-2
+issues:
+  petar-djukic/go-unix-utils#5716:
+    url: https://github.com/petar-djukic/go-unix-utils/issues/5716
+    title: 'cat meets srd006-cat R4: Non-printing display (-v, -E, -T, -A, -e, -t)'
+    opened: "2026-12-01"
+    state: open
