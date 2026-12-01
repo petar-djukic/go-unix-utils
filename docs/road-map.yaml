@@ -3,13 +3,13 @@ title: "go-unix-utils Release Road Map"
 releases:
   - version: "00.0"
     name: "Batch 0 — foundational infrastructure"
-    status: specified
     description: |
       Specify and verify the build lifecycle and shared library infrastructure that all
       subsequent releases depend on. This release covers magefiles/ (build, lint, clean,
       install targets and cmd/version), pkg/testutils (differential testing harness),
       pkg/sys (syscall abstractions), and pkg/format (output formatting). The cmd/version
       binary is the first compiled artifact and the smoke test for the build pipeline.
+    status: specified
     use_cases:
       - id: rel00.0-uc001-magefiles
         status: implemented
@@ -27,42 +27,41 @@ releases:
         status: implemented
   - version: "01.1"
     name: "Batch 1.1 — cat specification and differential test"
-    status: specified
     description: |
       Implement cat for file concatenation and display. cat depends on pkg/testutils from
       rel00.0 for differential testing and does not require pkg/sys or pkg/format.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel01.1-uc001-cat
         status: specified
   - version: "01.2"
     name: "Batch 1.2 — sponge specification and differential test"
-    status: specified
     description: |
       Implement sponge for soak-before-write stdin buffering. sponge depends on
       pkg/testutils from rel00.0 for differential testing and does not require pkg/sys
       or pkg/format.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel01.2-uc001-sponge
         status: specified
   - version: "01.3"
     name: "Batch 1.3 — du specification and differential test"
-    status: specified
     description: |
       Implement du for recursive directory disk usage reporting. du depends on
       pkg/testutils from rel00.0 for differential testing and requires pkg/sys and
       pkg/format for extended file metadata and human-readable size formatting.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel01.3-uc001-du
         status: specified
   - version: "02.0"
     name: "Batch 2 — trivial utilities (true, false, yes, basename, dirname)"
-    status: specified
     description: |
       Implement five trivial utilities that require minimal logic and no shared library
       dependencies beyond pkg/testutils. true and false are exit-code-only programs. yes
@@ -70,6 +69,7 @@ releases:
       All are verified by differential testing against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel02.0-uc001-true
         status: specified
@@ -83,19 +83,18 @@ releases:
         status: specified
   - version: "02.1"
     name: "Batch 2.1 — tee specification and differential test"
-    status: specified
     description: |
       Implement tee for copying stdin to stdout and one or more output files simultaneously.
       tee depends on pkg/testutils from rel00.0 for differential testing. Supports append
       mode (-a) and SIGINT suppression (-i).
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel02.1-uc001-tee
         status: specified
   - version: "02.2"
     name: "Batch 2.2 — head and seq specification and differential test"
-    status: specified
     description: |
       Implement head for printing the first N lines or bytes of files, and seq for
       generating number sequences. Both depend on pkg/testutils from rel00.0 for
@@ -104,6 +103,7 @@ releases:
       forms, format strings (-f), equal-width padding (-w), and custom separators (-s).
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel02.2-uc001-head
         status: specified
@@ -111,7 +111,6 @@ releases:
         status: specified
   - version: "03.0"
     name: "Batch 3 — wc specification and differential test"
-    status: specified
     description: |
       Implement the wc word, line, and byte counter. wc depends on pkg/testutils from
       rel00.0 for differential testing and does not require pkg/sys or pkg/format.
@@ -119,12 +118,12 @@ releases:
       due to task complexity from expanded sub-requirements.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel03.0-uc001-wc
         status: specified
   - version: "03.1"
     name: "Batch 3.1 — system information (uname, arch, nproc, hostname, hostid)"
-    status: specified
     description: |
       Implement five trivial system information utilities that wrap OS queries and print
       results. uname prints kernel name, version, machine architecture, and other system
@@ -135,6 +134,7 @@ releases:
       differential testing against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel03.1-uc001-uname
         status: specified
@@ -148,7 +148,6 @@ releases:
         status: specified
   - version: "04.0"
     name: "Batch 4 — ls specification and differential test"
-    status: specified
     description: |
       Full ls implementation covering all flags: default, -1, -l, -a, -A, -d, --color, -h
       (core), plus -C, -x, sort flags (-t, -S, -r, -U, -v), metadata display (-i, -s, -n),
@@ -156,6 +155,7 @@ releases:
       merged after combining srd008-ls and srd010-ls-extended into a single SRD.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel04.0-uc001-ls
         status: specified
@@ -163,7 +163,6 @@ releases:
         status: specified
   - version: "04.1"
     name: "Batch 4.1 — path and terminal utilities (realpath, readlink, pwd, tty, logname)"
-    status: specified
     description: |
       Implement five path resolution and terminal utilities. realpath prints the resolved
       absolute path for each argument with existence modes (-e, -m), symlink control (-s),
@@ -175,6 +174,7 @@ releases:
       against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel04.1-uc001-realpath
         status: specified
@@ -188,7 +188,6 @@ releases:
         status: specified
   - version: "05.0"
     name: "Batch 5 — text stream transforms (echo, tac, nl, fold)"
-    status: specified
     description: |
       Implement four easy stream-transform utilities that depend only on pkg/testutils and
       pkg/sys. echo outputs arguments with optional escape interpretation. tac reverses
@@ -197,6 +196,7 @@ releases:
       All are verified by differential testing against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel05.0-uc001-echo
         status: specified
@@ -208,7 +208,6 @@ releases:
         status: specified
   - version: "05.1"
     name: "Batch 5.1 — tab conversion pair (expand, unexpand)"
-    status: specified
     description: |
       Implement expand (tabs to spaces) and unexpand (spaces to tabs). Both utilities share
       the same internal expand_common code in the C source and are natural inverses of each
@@ -218,6 +217,7 @@ releases:
       by differential testing against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel05.1-uc001-expand
         status: specified
@@ -225,7 +225,6 @@ releases:
         status: specified
   - version: "05.2"
     name: "Batch 5.2 — columnar operations pair (cut, paste)"
-    status: specified
     description: |
       Implement cut (extract fields/bytes from lines) and paste (merge file lines side
       by side). cut and paste are complementary: cut removes columns and paste adds them.
@@ -235,6 +234,7 @@ releases:
       differential testing against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel05.2-uc001-cut
         status: specified
@@ -242,7 +242,6 @@ releases:
         status: specified
   - version: "05.3"
     name: "Batch 5.3 — sorted-stream comparison pair (uniq, comm)"
-    status: specified
     description: |
       Implement uniq (filter adjacent duplicate lines) and comm (compare two sorted files).
       Both utilities operate on sorted or adjacently-ordered input. uniq uses windowed
@@ -252,6 +251,7 @@ releases:
       reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel05.3-uc001-uniq
         status: specified
@@ -259,7 +259,6 @@ releases:
         status: specified
   - version: "05.4"
     name: "Batch 5.4 — checksum quartet (md5sum, sha1sum, sha256sum, sha512sum)"
-    status: specified
     description: |
       Implement md5sum, sha1sum, sha256sum, and sha512sum. All four share the same
       protocol: GNU two-space format for text mode, asterisk format for binary mode,
@@ -269,6 +268,7 @@ releases:
       gsha1sum, gsha256sum, and gsha512sum from Homebrew coreutils.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel05.4-uc001-md5sum
         status: specified
@@ -280,7 +280,6 @@ releases:
         status: specified
   - version: "06.0"
     name: "Batch 6.0 — file/directory creation and removal (mkdir, rmdir, mktemp, ln, unlink)"
-    status: specified
     description: |
       Implement five file and directory manipulation utilities. mkdir creates directories
       with optional parent creation (-p) and mode setting (-m). rmdir removes empty
@@ -290,6 +289,7 @@ releases:
       against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel06.0-uc001-mkdir
         status: specified
@@ -303,7 +303,6 @@ releases:
         status: specified
   - version: "06.1"
     name: "Batch 6.1 — environment and identity (env, printenv, id, whoami, groups)"
-    status: specified
     description: |
       Implement five environment and identity utilities. env runs a command in a modified
       environment with variable setting, unsetting, and clean-environment support. printenv
@@ -313,6 +312,7 @@ releases:
       GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel06.1-uc001-env
         status: specified
@@ -326,7 +326,6 @@ releases:
         status: specified
   - version: "07.0"
     name: "Batch 7.0 — text processing pipeline (sort, tr, tail)"
-    status: specified
     description: |
       Implement three text processing utilities that complete the stream processing
       toolkit. sort orders lines with configurable keys, numeric modes, and field
@@ -336,6 +335,7 @@ releases:
       coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel07.0-uc001-sort
         status: specified
@@ -345,7 +345,6 @@ releases:
         status: specified
   - version: "07.1"
     name: "Batch 7.1 — file operations (cp, mv, rm)"
-    status: specified
     description: |
       Implement three fundamental file operation utilities. cp copies files and directories
       with attribute preservation, recursive mode, and symlink handling. mv moves or renames
@@ -354,6 +353,7 @@ releases:
       coreutils reference binaries, comparing exit codes and resulting file system state.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel07.1-uc001-cp
         status: specified
@@ -363,7 +363,6 @@ releases:
         status: specified
   - version: "08.0"
     name: "Batch 8.0 — time, randomness, and expression utilities (date, sleep, touch, timeout, shuf, factor, expr)"
-    status: specified
     description: |
       Implement seven utilities spanning time operations, randomness, and expression
       evaluation. date formats and displays date/time with configurable output. sleep pauses
@@ -374,6 +373,7 @@ releases:
       differential testing against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel08.0-uc001-date
         status: specified
@@ -391,7 +391,6 @@ releases:
         status: specified
   - version: "08.1"
     name: "Batch 8.1 — file splitting, joining, formatting, and data display (split, csplit, join, fmt, numfmt, od, printf)"
-    status: specified
     description: |
       Implement seven utilities for file splitting, field joining, text formatting, number
       conversion, and data display. split divides files into pieces by line count, byte count,
@@ -404,6 +403,7 @@ releases:
       reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel08.1-uc001-split
         status: specified
@@ -421,7 +421,6 @@ releases:
         status: specified
   - version: "09.0"
     name: "Batch 9.0 — hash and checksum utilities (sha224sum, sha384sum, b2sum, cksum, sum)"
-    status: specified
     description: |
       Implement five checksum and hash utilities. sha224sum and sha384sum complete the
       SHA-2 family alongside the existing sha256sum and sha512sum. b2sum adds BLAKE2b
@@ -431,6 +430,7 @@ releases:
       binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel09.0-uc001-sha224sum
         status: specified
@@ -444,7 +444,6 @@ releases:
         status: specified
   - version: "09.1"
     name: "Batch 9.1 — encoding utilities (base32, base64, basenc)"
-    status: specified
     description: |
       Implement three encoding/decoding utilities. base32 and base64 handle RFC 4648
       Base32 and Base64 encoding with wrap control and decode modes. basenc is a
@@ -453,6 +452,7 @@ releases:
       reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel09.1-uc001-base32
         status: specified
@@ -462,7 +462,6 @@ releases:
         status: specified
   - version: "10.0"
     name: "Batch 10.0 — file metadata and operations (stat, truncate, link, sync)"
-    status: specified
     description: |
       Implement four file metadata and operation utilities. stat displays file and
       filesystem status with printf-style format strings. truncate sets or adjusts file
@@ -472,6 +471,7 @@ releases:
       binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel10.0-uc001-stat
         status: specified
@@ -483,7 +483,6 @@ releases:
         status: specified
   - version: "10.1"
     name: "Batch 10.1 — permission and ownership (chmod, chgrp, chown)"
-    status: specified
     description: |
       Implement three permission and ownership utilities. chmod changes file mode bits
       with octal and symbolic mode specifications. chgrp changes group ownership. chown
@@ -492,6 +491,7 @@ releases:
       against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel10.1-uc001-chmod
         status: specified
@@ -501,7 +501,6 @@ releases:
         status: specified
   - version: "11.0"
     name: "Batch 11.0 — special files and process control (mkfifo, mknod, nice, nohup)"
-    status: specified
     description: |
       Implement four special file and process control utilities. mkfifo creates named
       pipes. mknod creates block special, character special, or FIFO files. nice runs
@@ -510,6 +509,7 @@ releases:
       GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel11.0-uc001-mkfifo
         status: specified
@@ -521,7 +521,6 @@ releases:
         status: specified
   - version: "11.1"
     name: "Batch 11.1 — user and session information (users, who, pinky)"
-    status: specified
     description: |
       Implement three user information utilities. users prints login names of logged-in
       users. who shows detailed login session information with idle time and boot time.
@@ -530,6 +529,7 @@ releases:
       coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel11.1-uc001-users
         status: specified
@@ -539,7 +539,6 @@ releases:
         status: specified
   - version: "12.0"
     name: "Batch 12.0 — file security and installation (shred, chroot, install)"
-    status: specified
     description: |
       Implement three file security and installation utilities. shred overwrites files
       with random data to prevent recovery. chroot changes the root directory and
@@ -548,6 +547,7 @@ releases:
       against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel12.0-uc001-shred
         status: specified
@@ -557,7 +557,6 @@ releases:
         status: specified
   - version: "12.1"
     name: "Batch 12.1 — miscellaneous utilities (tsort, pathchk, test)"
-    status: specified
     description: |
       Implement three miscellaneous utilities. tsort performs topological sorting with
       cycle detection. pathchk validates pathnames against POSIX portability rules. test
@@ -566,6 +565,7 @@ releases:
       differential testing against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel12.1-uc001-tsort
         status: specified
@@ -575,7 +575,6 @@ releases:
         status: specified
   - version: "13.0"
     name: "Batch 13.0 — directory listing and filesystem (df, dir, vdir, dircolors)"
-    status: specified
     description: |
       Implement four directory listing and filesystem utilities. df reports filesystem
       disk space usage with human-readable and SI format options. dir lists directory
@@ -585,6 +584,7 @@ releases:
       against GNU coreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel13.0-uc001-df
         status: specified
@@ -596,7 +596,6 @@ releases:
         status: specified
   - version: "14.0"
     name: "Batch 14.0 — moreutils (chronic, pee, vidir)"
-    status: specified
     description: |
       Implement three moreutils utilities. chronic runs commands and suppresses output
       unless the command fails, useful for cron jobs. pee tees stdin to multiple pipe
@@ -605,6 +604,7 @@ releases:
       testing against Homebrew moreutils reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel14.0-uc001-chronic
         status: specified
@@ -614,7 +614,6 @@ releases:
         status: specified
   - version: "15.0"
     name: "Batch 15.0 — complex utilities (ts, stty, pr, ptx)"
-    status: specified
     description: |
       Implement four complex utilities that require extended stitch time due to
       algorithmic complexity. ts timestamps stdin lines with multiple modes including
@@ -625,6 +624,7 @@ releases:
       by differential testing against reference binaries.
 
       Depends on 00.0.
+    status: specified
     use_cases:
       - id: rel15.0-uc001-ts
         status: specified

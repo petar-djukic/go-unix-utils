@@ -29,7 +29,10 @@ checks:
       - docspec-broken-implementation-path
       - docspec-broken-related-document
       - docspec-broken-requirement-source
-      - retired-id-missing
+      # retired-id-missing returns with go-unix-utils' first sdlc-manager release
+      # tag. cobbler's release tags froze the test-suite ids test-rel-NN.N,
+      # which no test-suite name the format declares can hold, so the renamed
+      # suites, test-relNN.N, can neither keep those ids nor retire them (GH-5693).
       - citation-of-retired-id
       - unresolved-clarification
       - invalid-priority

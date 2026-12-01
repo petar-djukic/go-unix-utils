@@ -572,7 +572,7 @@ comm
 <!-- field: expected_note -->
 #### Expected note
 
-Normalization: none.
+Normalization: none. A value whose text opens with a tab is written with Go escapes, \t for a tab and \n for a newline, and the test feeds or expects the bytes they denote, as the YAML round trip of the Markdown corpus cannot reload such text (GH-5693).
 
 <!-- field: inputs | form: "tree" -->
 #### Inputs
@@ -588,9 +588,7 @@ Normalization: none.
 #### Expected
 
 - exit_code: 0
-- stdout: |
-  		a
-  	b
+- stdout: \t\ta\n\tb\n
 - stderr: ""
 
 <!-- field: traces -->
