@@ -1,7 +1,7 @@
 ---
 id: rel08.1-uc003-join
 title: "Join lines of two files on a common field via join"
-test_suite: test-rel-08.1
+test_suite: test-rel08.1
 ---
 
 <!-- field: summary -->
@@ -50,11 +50,11 @@ error cases, confirming output and exit code parity with gjoin.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd069-join](../software-requirements/srd069-join.md) [AC1](../software-requirements/srd069-join.md#ac1)
+- [srd069-join](../software-requirements/srd069-join.md) [AC2](../software-requirements/srd069-join.md#ac2)
+- [srd069-join](../software-requirements/srd069-join.md) [AC3](../software-requirements/srd069-join.md#ac3)
+- [srd069-join](../software-requirements/srd069-join.md) [AC4](../software-requirements/srd069-join.md#ac4)
+- [srd069-join](../software-requirements/srd069-join.md) [AC5](../software-requirements/srd069-join.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

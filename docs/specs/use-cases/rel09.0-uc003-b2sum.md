@@ -1,7 +1,7 @@
 ---
 id: rel09.0-uc003-b2sum
 title: "Compute and verify BLAKE2 digests via b2sum"
-test_suite: test-rel-09.0
+test_suite: test-rel09.0
 ---
 
 <!-- field: summary -->
@@ -53,12 +53,12 @@ confirming full parity with gb2sum.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd076-b2sum](../software-requirements/srd076-b2sum.md) [AC1](../software-requirements/srd076-b2sum.md#ac1)
+- [srd076-b2sum](../software-requirements/srd076-b2sum.md) [AC2](../software-requirements/srd076-b2sum.md#ac2)
+- [srd076-b2sum](../software-requirements/srd076-b2sum.md) [AC3](../software-requirements/srd076-b2sum.md#ac3)
+- [srd076-b2sum](../software-requirements/srd076-b2sum.md) [AC4](../software-requirements/srd076-b2sum.md#ac4)
+- [srd076-b2sum](../software-requirements/srd076-b2sum.md) [AC5](../software-requirements/srd076-b2sum.md#ac5)
+- [srd076-b2sum](../software-requirements/srd076-b2sum.md) [AC6](../software-requirements/srd076-b2sum.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

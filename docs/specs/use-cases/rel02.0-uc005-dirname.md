@@ -1,7 +1,7 @@
 ---
 id: rel02.0-uc005-dirname
 title: "Strip last component from file paths via dirname"
-test_suite: test-rel-02.0
+test_suite: test-rel02.0
 ---
 
 <!-- field: summary -->
@@ -50,13 +50,13 @@ parity with gdirname.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd016-dirname](../software-requirements/srd016-dirname.md) [AC1](../software-requirements/srd016-dirname.md#ac1)
+- [srd016-dirname](../software-requirements/srd016-dirname.md) [AC2](../software-requirements/srd016-dirname.md#ac2)
+- [srd016-dirname](../software-requirements/srd016-dirname.md) [AC3](../software-requirements/srd016-dirname.md#ac3)
+- [srd016-dirname](../software-requirements/srd016-dirname.md) [AC4](../software-requirements/srd016-dirname.md#ac4)
+- [srd016-dirname](../software-requirements/srd016-dirname.md) [AC5](../software-requirements/srd016-dirname.md#ac5)
+- [srd016-dirname](../software-requirements/srd016-dirname.md) [AC6](../software-requirements/srd016-dirname.md#ac6)
+- [srd016-dirname](../software-requirements/srd016-dirname.md) [AC7](../software-requirements/srd016-dirname.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

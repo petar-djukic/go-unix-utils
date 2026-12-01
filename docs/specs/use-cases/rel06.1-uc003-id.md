@@ -1,7 +1,7 @@
 ---
 id: rel06.1-uc003-id
 title: "Print user and group information via id"
-test_suite: test-rel-06.1
+test_suite: test-rel06.1
 ---
 
 <!-- field: summary -->
@@ -53,12 +53,12 @@ user error, confirming full parity with gid.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd041-id](../software-requirements/srd041-id.md) [AC1](../software-requirements/srd041-id.md#ac1)
+- [srd041-id](../software-requirements/srd041-id.md) [AC2](../software-requirements/srd041-id.md#ac2)
+- [srd041-id](../software-requirements/srd041-id.md) [AC3](../software-requirements/srd041-id.md#ac3)
+- [srd041-id](../software-requirements/srd041-id.md) [AC4](../software-requirements/srd041-id.md#ac4)
+- [srd041-id](../software-requirements/srd041-id.md) [AC5](../software-requirements/srd041-id.md#ac5)
+- [srd041-id](../software-requirements/srd041-id.md) [AC6](../software-requirements/srd041-id.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel07.1-uc001-cp
 title: "Copy files and directories via cp"
-test_suite: test-rel-07.1
+test_suite: test-rel07.1
 ---
 
 <!-- field: summary -->
@@ -51,13 +51,13 @@ confirming full parity with gcp.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd056-cp](../software-requirements/srd056-cp.md) [AC1](../software-requirements/srd056-cp.md#ac1)
+- [srd056-cp](../software-requirements/srd056-cp.md) [AC2](../software-requirements/srd056-cp.md#ac2)
+- [srd056-cp](../software-requirements/srd056-cp.md) [AC3](../software-requirements/srd056-cp.md#ac3)
+- [srd056-cp](../software-requirements/srd056-cp.md) [AC4](../software-requirements/srd056-cp.md#ac4)
+- [srd056-cp](../software-requirements/srd056-cp.md) [AC5](../software-requirements/srd056-cp.md#ac5)
+- [srd056-cp](../software-requirements/srd056-cp.md) [AC6](../software-requirements/srd056-cp.md#ac6)
+- [srd056-cp](../software-requirements/srd056-cp.md) [AC7](../software-requirements/srd056-cp.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel04.0-uc002-ls-extended
 title: "List directory contents via ls (extended flags)"
-test_suite: test-rel-04.0-ext
+test_suite: test-rel04.0-ext
 ---
 
 <!-- field: summary -->
@@ -57,17 +57,17 @@ confirming full parity with gls.
 <!-- field: traces -->
 #### Traces
 
-- AC8
-- AC9
-- AC10
-- AC11
-- AC12
-- AC13
-- AC14
-- AC15
-- AC16
-- AC17
-- AC18
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC8](../software-requirements/srd008-ls.md#ac8)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC9](../software-requirements/srd008-ls.md#ac9)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC10](../software-requirements/srd008-ls.md#ac10)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC11](../software-requirements/srd008-ls.md#ac11)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC12](../software-requirements/srd008-ls.md#ac12)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC13](../software-requirements/srd008-ls.md#ac13)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC14](../software-requirements/srd008-ls.md#ac14)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC15](../software-requirements/srd008-ls.md#ac15)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC16](../software-requirements/srd008-ls.md#ac16)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC17](../software-requirements/srd008-ls.md#ac17)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC18](../software-requirements/srd008-ls.md#ac18)
 
 <!-- sc: S2 -->
 ### S2
@@ -79,7 +79,7 @@ flags across subdirectory boundaries, with "path:" headers and per-directory
 <!-- field: traces -->
 #### Traces
 
-- AC17
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC17](../software-requirements/srd008-ls.md#ac17)
 
 <!-- field: out_of_scope -->
 ## Out of scope

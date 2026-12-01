@@ -1,7 +1,7 @@
 ---
 id: rel06.0-uc002-rmdir
 title: "Remove empty directories via rmdir"
-test_suite: test-rel-06.0
+test_suite: test-rel06.0
 ---
 
 <!-- field: summary -->
@@ -52,12 +52,12 @@ output, confirming full parity with grmdir.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd035-rmdir](../software-requirements/srd035-rmdir.md) [AC1](../software-requirements/srd035-rmdir.md#ac1)
+- [srd035-rmdir](../software-requirements/srd035-rmdir.md) [AC2](../software-requirements/srd035-rmdir.md#ac2)
+- [srd035-rmdir](../software-requirements/srd035-rmdir.md) [AC3](../software-requirements/srd035-rmdir.md#ac3)
+- [srd035-rmdir](../software-requirements/srd035-rmdir.md) [AC4](../software-requirements/srd035-rmdir.md#ac4)
+- [srd035-rmdir](../software-requirements/srd035-rmdir.md) [AC5](../software-requirements/srd035-rmdir.md#ac5)
+- [srd035-rmdir](../software-requirements/srd035-rmdir.md) [AC6](../software-requirements/srd035-rmdir.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

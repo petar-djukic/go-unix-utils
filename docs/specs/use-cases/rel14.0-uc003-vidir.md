@@ -1,7 +1,7 @@
 ---
 id: rel14.0-uc003-vidir
 title: "Edit directories in a text editor via vidir"
-test_suite: test-rel-14.0
+test_suite: test-rel14.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with vidir.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd114-vidir](../software-requirements/srd114-vidir.md) [AC1](../software-requirements/srd114-vidir.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

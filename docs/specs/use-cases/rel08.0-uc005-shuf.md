@@ -1,7 +1,7 @@
 ---
 id: rel08.0-uc005-shuf
 title: "Shuffle lines randomly via shuf"
-test_suite: test-rel-08.0
+test_suite: test-rel08.0
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ and error cases, confirming structural output parity with gshuf.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd064-shuf](../software-requirements/srd064-shuf.md) [AC1](../software-requirements/srd064-shuf.md#ac1)
+- [srd064-shuf](../software-requirements/srd064-shuf.md) [AC2](../software-requirements/srd064-shuf.md#ac2)
+- [srd064-shuf](../software-requirements/srd064-shuf.md) [AC3](../software-requirements/srd064-shuf.md#ac3)
+- [srd064-shuf](../software-requirements/srd064-shuf.md) [AC4](../software-requirements/srd064-shuf.md#ac4)
+- [srd064-shuf](../software-requirements/srd064-shuf.md) [AC5](../software-requirements/srd064-shuf.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

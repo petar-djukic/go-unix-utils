@@ -1,7 +1,7 @@
 ---
 id: rel02.2-uc002-seq
 title: "Print a sequence of numbers via seq"
-test_suite: test-rel-02.2
+test_suite: test-rel02.2
 ---
 
 <!-- field: summary -->
@@ -50,15 +50,15 @@ floating-point, and error cases, confirming full parity with gseq.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
-- AC8
-- AC9
+- [srd019-seq](../software-requirements/srd019-seq.md) [AC1](../software-requirements/srd019-seq.md#ac1)
+- [srd019-seq](../software-requirements/srd019-seq.md) [AC2](../software-requirements/srd019-seq.md#ac2)
+- [srd019-seq](../software-requirements/srd019-seq.md) [AC3](../software-requirements/srd019-seq.md#ac3)
+- [srd019-seq](../software-requirements/srd019-seq.md) [AC4](../software-requirements/srd019-seq.md#ac4)
+- [srd019-seq](../software-requirements/srd019-seq.md) [AC5](../software-requirements/srd019-seq.md#ac5)
+- [srd019-seq](../software-requirements/srd019-seq.md) [AC6](../software-requirements/srd019-seq.md#ac6)
+- [srd019-seq](../software-requirements/srd019-seq.md) [AC7](../software-requirements/srd019-seq.md#ac7)
+- [srd019-seq](../software-requirements/srd019-seq.md) [AC8](../software-requirements/srd019-seq.md#ac8)
+- [srd019-seq](../software-requirements/srd019-seq.md) [AC9](../software-requirements/srd019-seq.md#ac9)
 
 <!-- field: out_of_scope -->
 ## Out of scope

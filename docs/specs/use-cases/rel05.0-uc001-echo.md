@@ -1,7 +1,7 @@
 ---
 id: rel05.0-uc001-echo
 title: "Print arguments to stdout via echo"
-test_suite: test-rel-05.0
+test_suite: test-rel05.0
 ---
 
 <!-- field: summary -->
@@ -53,12 +53,12 @@ starting with "-", confirming full parity with gecho.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd020-echo](../software-requirements/srd020-echo.md) [AC1](../software-requirements/srd020-echo.md#ac1)
+- [srd020-echo](../software-requirements/srd020-echo.md) [AC2](../software-requirements/srd020-echo.md#ac2)
+- [srd020-echo](../software-requirements/srd020-echo.md) [AC3](../software-requirements/srd020-echo.md#ac3)
+- [srd020-echo](../software-requirements/srd020-echo.md) [AC4](../software-requirements/srd020-echo.md#ac4)
+- [srd020-echo](../software-requirements/srd020-echo.md) [AC5](../software-requirements/srd020-echo.md#ac5)
+- [srd020-echo](../software-requirements/srd020-echo.md) [AC6](../software-requirements/srd020-echo.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

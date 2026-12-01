@@ -1,7 +1,7 @@
 ---
 id: rel14.0-uc001-chronic
 title: "Run commands quietly unless they fail via chronic"
-test_suite: test-rel-14.0
+test_suite: test-rel14.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with chronic.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd112-chronic](../software-requirements/srd112-chronic.md) [AC1](../software-requirements/srd112-chronic.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

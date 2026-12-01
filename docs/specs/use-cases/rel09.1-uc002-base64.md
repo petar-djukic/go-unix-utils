@@ -1,7 +1,7 @@
 ---
 id: rel09.1-uc002-base64
 title: "Encode and decode Base64 data via base64"
-test_suite: test-rel-09.1
+test_suite: test-rel09.1
 ---
 
 <!-- field: summary -->
@@ -51,10 +51,10 @@ and error cases, confirming full parity with gbase64.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd080-base64](../software-requirements/srd080-base64.md) [AC1](../software-requirements/srd080-base64.md#ac1)
+- [srd080-base64](../software-requirements/srd080-base64.md) [AC2](../software-requirements/srd080-base64.md#ac2)
+- [srd080-base64](../software-requirements/srd080-base64.md) [AC3](../software-requirements/srd080-base64.md#ac3)
+- [srd080-base64](../software-requirements/srd080-base64.md) [AC4](../software-requirements/srd080-base64.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

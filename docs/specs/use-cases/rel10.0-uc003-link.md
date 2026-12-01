@@ -1,7 +1,7 @@
 ---
 id: rel10.0-uc003-link
 title: "Create a hard link via link"
-test_suite: test-rel-10.0
+test_suite: test-rel10.0
 ---
 
 <!-- field: summary -->
@@ -51,10 +51,10 @@ and error cases, confirming full parity with glink.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd084-link](../software-requirements/srd084-link.md) [AC1](../software-requirements/srd084-link.md#ac1)
+- [srd084-link](../software-requirements/srd084-link.md) [AC2](../software-requirements/srd084-link.md#ac2)
+- [srd084-link](../software-requirements/srd084-link.md) [AC3](../software-requirements/srd084-link.md#ac3)
+- [srd084-link](../software-requirements/srd084-link.md) [AC4](../software-requirements/srd084-link.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

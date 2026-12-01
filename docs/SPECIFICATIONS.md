@@ -35,10 +35,10 @@ graph TD
   UC18["rel06.0-uc004-ln"] & UC19["rel06.0-uc005-unlink"]
   UC20["rel06.1-uc001-env"] & UC21["rel06.1-uc002-printenv"] & UC22["rel06.1-uc003-id"]
   UC23["rel06.1-uc004-whoami"] & UC24["rel06.1-uc005-groups"]
-  TS1["test-rel-03.0"] & TS2["test-rel-01.1"] & TS3["test-rel-01.2"]
-  TS4["test-rel-01.3"] & TS5["test-rel-04.0"] & TS6["test-rel-04.0-ext"] & TS7["test-rel-15.0"]
-  TS8["test-rel-02.0"] & TS9["test-rel-02.1"] & TS10["test-rel-02.2"]
-  TS11["test-rel-06.0"] & TS12["test-rel-06.1"]
+  TS1["test-rel03.0"] & TS2["test-rel01.1"] & TS3["test-rel01.2"]
+  TS4["test-rel01.3"] & TS5["test-rel04.0"] & TS6["test-rel04.0-ext"] & TS7["test-rel15.0"]
+  TS8["test-rel02.0"] & TS9["test-rel02.1"] & TS10["test-rel02.2"]
+  TS11["test-rel06.0"] & TS12["test-rel06.1"]
   V --> A
   A --> P1 & P2 & P3 & P4 & P5 & P6 & P7 & P8 & P9
   A --> P12 & P13 & P14 & P15 & P16 & P17 & P18
@@ -159,48 +159,48 @@ graph TD
 
 | id | title | release | status | test_suite | path |
 | --- | --- | --- | --- | --- | --- |
-| [rel03.0-uc001-wc](specs/use-cases/rel03.0-uc001-wc.md) | Count lines, words, and bytes via wc | rel03.0 | spec_complete | [test-rel-03.0](specs/test-suites/test-rel-03.0.md) | docs/specs/use-cases/rel03.0-uc001-wc.md |
-| [rel01.1-uc001-cat](specs/use-cases/rel01.1-uc001-cat.md) | Concatenate and display files via cat | rel01.1 | spec_complete | [test-rel-01.1](specs/test-suites/test-rel-01.1.md) | docs/specs/use-cases/rel01.1-uc001-cat.md |
-| [rel01.2-uc001-sponge](specs/use-cases/rel01.2-uc001-sponge.md) | Soak stdin and write to file via sponge | rel01.2 | spec_complete | [test-rel-01.2](specs/test-suites/test-rel-01.2.md) | docs/specs/use-cases/rel01.2-uc001-sponge.md |
-| [rel01.3-uc001-du](specs/use-cases/rel01.3-uc001-du.md) | Report recursive directory disk usage via du | rel01.3 | spec_complete | [test-rel-01.3](specs/test-suites/test-rel-01.3.md) | docs/specs/use-cases/rel01.3-uc001-du.md |
-| [rel04.0-uc001-ls](specs/use-cases/rel04.0-uc001-ls.md) | List directory contents via ls (core flags) | rel04.0 | spec_complete | [test-rel-04.0](specs/test-suites/test-rel-04.0.md) | docs/specs/use-cases/rel04.0-uc001-ls.md |
-| [rel04.0-uc002-ls-extended](specs/use-cases/rel04.0-uc002-ls-extended.md) | List directory contents via ls (extended flags) | rel04.0 | spec_complete | [test-rel-04.0-ext](specs/test-suites/test-rel-04.0-ext.md) | docs/specs/use-cases/rel04.0-uc002-ls-extended.md |
-| [rel15.0-uc001-ts](specs/use-cases/rel15.0-uc001-ts.md) | Timestamp stdin lines via ts | rel15.0 | spec_complete | [test-rel-15.0](specs/test-suites/test-rel-15.0.md) | docs/specs/use-cases/rel15.0-uc001-ts.md |
-| [rel02.0-uc001-true](specs/use-cases/rel02.0-uc001-true.md) | Exit successfully via true | rel02.0 | pending | [test-rel-02.0](specs/test-suites/test-rel-02.0.md) | docs/specs/use-cases/rel02.0-uc001-true.md |
-| [rel02.0-uc002-false](specs/use-cases/rel02.0-uc002-false.md) | Exit unsuccessfully via false | rel02.0 | pending | [test-rel-02.0](specs/test-suites/test-rel-02.0.md) | docs/specs/use-cases/rel02.0-uc002-false.md |
-| [rel02.0-uc003-yes](specs/use-cases/rel02.0-uc003-yes.md) | Repeatedly output a string via yes | rel02.0 | pending | [test-rel-02.0](specs/test-suites/test-rel-02.0.md) | docs/specs/use-cases/rel02.0-uc003-yes.md |
-| [rel02.0-uc004-basename](specs/use-cases/rel02.0-uc004-basename.md) | Strip directory and suffix from filenames via basename | rel02.0 | pending | [test-rel-02.0](specs/test-suites/test-rel-02.0.md) | docs/specs/use-cases/rel02.0-uc004-basename.md |
-| [rel02.0-uc005-dirname](specs/use-cases/rel02.0-uc005-dirname.md) | Strip last component from file paths via dirname | rel02.0 | pending | [test-rel-02.0](specs/test-suites/test-rel-02.0.md) | docs/specs/use-cases/rel02.0-uc005-dirname.md |
-| [rel02.1-uc001-tee](specs/use-cases/rel02.1-uc001-tee.md) | Copy stdin to stdout and files via tee | rel02.1 | pending | [test-rel-02.1](specs/test-suites/test-rel-02.1.md) | docs/specs/use-cases/rel02.1-uc001-tee.md |
-| [rel02.2-uc001-head](specs/use-cases/rel02.2-uc001-head.md) | Print the first lines or bytes of files via head | rel02.2 | pending | [test-rel-02.2](specs/test-suites/test-rel-02.2.md) | docs/specs/use-cases/rel02.2-uc001-head.md |
-| [rel06.0-uc001-mkdir](specs/use-cases/rel06.0-uc001-mkdir.md) | Create directories via mkdir | rel06.0 | spec_complete | [test-rel-06.0](specs/test-suites/test-rel-06.0.md) | docs/specs/use-cases/rel06.0-uc001-mkdir.md |
-| [rel06.0-uc002-rmdir](specs/use-cases/rel06.0-uc002-rmdir.md) | Remove empty directories via rmdir | rel06.0 | spec_complete | [test-rel-06.0](specs/test-suites/test-rel-06.0.md) | docs/specs/use-cases/rel06.0-uc002-rmdir.md |
-| [rel06.0-uc003-mktemp](specs/use-cases/rel06.0-uc003-mktemp.md) | Create temporary files and directories via mktemp | rel06.0 | spec_complete | [test-rel-06.0](specs/test-suites/test-rel-06.0.md) | docs/specs/use-cases/rel06.0-uc003-mktemp.md |
-| [rel06.0-uc004-ln](specs/use-cases/rel06.0-uc004-ln.md) | Create links between files via ln | rel06.0 | spec_complete | [test-rel-06.0](specs/test-suites/test-rel-06.0.md) | docs/specs/use-cases/rel06.0-uc004-ln.md |
-| [rel06.0-uc005-unlink](specs/use-cases/rel06.0-uc005-unlink.md) | Remove a single file via unlink | rel06.0 | spec_complete | [test-rel-06.0](specs/test-suites/test-rel-06.0.md) | docs/specs/use-cases/rel06.0-uc005-unlink.md |
-| [rel06.1-uc001-env](specs/use-cases/rel06.1-uc001-env.md) | Run a command in a modified environment via env | rel06.1 | spec_complete | [test-rel-06.1](specs/test-suites/test-rel-06.1.md) | docs/specs/use-cases/rel06.1-uc001-env.md |
-| [rel06.1-uc002-printenv](specs/use-cases/rel06.1-uc002-printenv.md) | Print environment variables via printenv | rel06.1 | spec_complete | [test-rel-06.1](specs/test-suites/test-rel-06.1.md) | docs/specs/use-cases/rel06.1-uc002-printenv.md |
-| [rel06.1-uc003-id](specs/use-cases/rel06.1-uc003-id.md) | Print user and group information via id | rel06.1 | spec_complete | [test-rel-06.1](specs/test-suites/test-rel-06.1.md) | docs/specs/use-cases/rel06.1-uc003-id.md |
-| [rel06.1-uc004-whoami](specs/use-cases/rel06.1-uc004-whoami.md) | Print effective user name via whoami | rel06.1 | spec_complete | [test-rel-06.1](specs/test-suites/test-rel-06.1.md) | docs/specs/use-cases/rel06.1-uc004-whoami.md |
-| [rel06.1-uc005-groups](specs/use-cases/rel06.1-uc005-groups.md) | Print group memberships via groups | rel06.1 | spec_complete | [test-rel-06.1](specs/test-suites/test-rel-06.1.md) | docs/specs/use-cases/rel06.1-uc005-groups.md |
+| [rel03.0-uc001-wc](specs/use-cases/rel03.0-uc001-wc.md) | Count lines, words, and bytes via wc | rel03.0 | spec_complete | [test-rel03.0](specs/test-suites/test-rel03.0.md) | docs/specs/use-cases/rel03.0-uc001-wc.md |
+| [rel01.1-uc001-cat](specs/use-cases/rel01.1-uc001-cat.md) | Concatenate and display files via cat | rel01.1 | spec_complete | [test-rel01.1](specs/test-suites/test-rel01.1.md) | docs/specs/use-cases/rel01.1-uc001-cat.md |
+| [rel01.2-uc001-sponge](specs/use-cases/rel01.2-uc001-sponge.md) | Soak stdin and write to file via sponge | rel01.2 | spec_complete | [test-rel01.2](specs/test-suites/test-rel01.2.md) | docs/specs/use-cases/rel01.2-uc001-sponge.md |
+| [rel01.3-uc001-du](specs/use-cases/rel01.3-uc001-du.md) | Report recursive directory disk usage via du | rel01.3 | spec_complete | [test-rel01.3](specs/test-suites/test-rel01.3.md) | docs/specs/use-cases/rel01.3-uc001-du.md |
+| [rel04.0-uc001-ls](specs/use-cases/rel04.0-uc001-ls.md) | List directory contents via ls (core flags) | rel04.0 | spec_complete | [test-rel04.0](specs/test-suites/test-rel04.0.md) | docs/specs/use-cases/rel04.0-uc001-ls.md |
+| [rel04.0-uc002-ls-extended](specs/use-cases/rel04.0-uc002-ls-extended.md) | List directory contents via ls (extended flags) | rel04.0 | spec_complete | [test-rel04.0-ext](specs/test-suites/test-rel04.0-ext.md) | docs/specs/use-cases/rel04.0-uc002-ls-extended.md |
+| [rel15.0-uc001-ts](specs/use-cases/rel15.0-uc001-ts.md) | Timestamp stdin lines via ts | rel15.0 | spec_complete | [test-rel15.0](specs/test-suites/test-rel15.0.md) | docs/specs/use-cases/rel15.0-uc001-ts.md |
+| [rel02.0-uc001-true](specs/use-cases/rel02.0-uc001-true.md) | Exit successfully via true | rel02.0 | pending | [test-rel02.0](specs/test-suites/test-rel02.0.md) | docs/specs/use-cases/rel02.0-uc001-true.md |
+| [rel02.0-uc002-false](specs/use-cases/rel02.0-uc002-false.md) | Exit unsuccessfully via false | rel02.0 | pending | [test-rel02.0](specs/test-suites/test-rel02.0.md) | docs/specs/use-cases/rel02.0-uc002-false.md |
+| [rel02.0-uc003-yes](specs/use-cases/rel02.0-uc003-yes.md) | Repeatedly output a string via yes | rel02.0 | pending | [test-rel02.0](specs/test-suites/test-rel02.0.md) | docs/specs/use-cases/rel02.0-uc003-yes.md |
+| [rel02.0-uc004-basename](specs/use-cases/rel02.0-uc004-basename.md) | Strip directory and suffix from filenames via basename | rel02.0 | pending | [test-rel02.0](specs/test-suites/test-rel02.0.md) | docs/specs/use-cases/rel02.0-uc004-basename.md |
+| [rel02.0-uc005-dirname](specs/use-cases/rel02.0-uc005-dirname.md) | Strip last component from file paths via dirname | rel02.0 | pending | [test-rel02.0](specs/test-suites/test-rel02.0.md) | docs/specs/use-cases/rel02.0-uc005-dirname.md |
+| [rel02.1-uc001-tee](specs/use-cases/rel02.1-uc001-tee.md) | Copy stdin to stdout and files via tee | rel02.1 | pending | [test-rel02.1](specs/test-suites/test-rel02.1.md) | docs/specs/use-cases/rel02.1-uc001-tee.md |
+| [rel02.2-uc001-head](specs/use-cases/rel02.2-uc001-head.md) | Print the first lines or bytes of files via head | rel02.2 | pending | [test-rel02.2](specs/test-suites/test-rel02.2.md) | docs/specs/use-cases/rel02.2-uc001-head.md |
+| [rel06.0-uc001-mkdir](specs/use-cases/rel06.0-uc001-mkdir.md) | Create directories via mkdir | rel06.0 | spec_complete | [test-rel06.0](specs/test-suites/test-rel06.0.md) | docs/specs/use-cases/rel06.0-uc001-mkdir.md |
+| [rel06.0-uc002-rmdir](specs/use-cases/rel06.0-uc002-rmdir.md) | Remove empty directories via rmdir | rel06.0 | spec_complete | [test-rel06.0](specs/test-suites/test-rel06.0.md) | docs/specs/use-cases/rel06.0-uc002-rmdir.md |
+| [rel06.0-uc003-mktemp](specs/use-cases/rel06.0-uc003-mktemp.md) | Create temporary files and directories via mktemp | rel06.0 | spec_complete | [test-rel06.0](specs/test-suites/test-rel06.0.md) | docs/specs/use-cases/rel06.0-uc003-mktemp.md |
+| [rel06.0-uc004-ln](specs/use-cases/rel06.0-uc004-ln.md) | Create links between files via ln | rel06.0 | spec_complete | [test-rel06.0](specs/test-suites/test-rel06.0.md) | docs/specs/use-cases/rel06.0-uc004-ln.md |
+| [rel06.0-uc005-unlink](specs/use-cases/rel06.0-uc005-unlink.md) | Remove a single file via unlink | rel06.0 | spec_complete | [test-rel06.0](specs/test-suites/test-rel06.0.md) | docs/specs/use-cases/rel06.0-uc005-unlink.md |
+| [rel06.1-uc001-env](specs/use-cases/rel06.1-uc001-env.md) | Run a command in a modified environment via env | rel06.1 | spec_complete | [test-rel06.1](specs/test-suites/test-rel06.1.md) | docs/specs/use-cases/rel06.1-uc001-env.md |
+| [rel06.1-uc002-printenv](specs/use-cases/rel06.1-uc002-printenv.md) | Print environment variables via printenv | rel06.1 | spec_complete | [test-rel06.1](specs/test-suites/test-rel06.1.md) | docs/specs/use-cases/rel06.1-uc002-printenv.md |
+| [rel06.1-uc003-id](specs/use-cases/rel06.1-uc003-id.md) | Print user and group information via id | rel06.1 | spec_complete | [test-rel06.1](specs/test-suites/test-rel06.1.md) | docs/specs/use-cases/rel06.1-uc003-id.md |
+| [rel06.1-uc004-whoami](specs/use-cases/rel06.1-uc004-whoami.md) | Print effective user name via whoami | rel06.1 | spec_complete | [test-rel06.1](specs/test-suites/test-rel06.1.md) | docs/specs/use-cases/rel06.1-uc004-whoami.md |
+| [rel06.1-uc005-groups](specs/use-cases/rel06.1-uc005-groups.md) | Print group memberships via groups | rel06.1 | spec_complete | [test-rel06.1](specs/test-suites/test-rel06.1.md) | docs/specs/use-cases/rel06.1-uc005-groups.md |
 
 <!-- field: test_suite_index | form: "typed table" -->
 ## Test suite index
 
 | id | title | traces | test_case_count | path |
 | --- | --- | --- | --- | --- |
-| [test-rel-03.0](specs/test-suites/test-rel-03.0.md) | "Test Suite: rel03.0 — wc specification and differential test" | [[rel03.0-uc001-wc](specs/use-cases/rel03.0-uc001-wc.md)] | 13 | docs/specs/test-suites/test-rel-03.0.md |
-| [test-rel-01.1](specs/test-suites/test-rel-01.1.md) | "Test Suite: rel01.1 — cat specification and differential test" | [[rel01.1-uc001-cat](specs/use-cases/rel01.1-uc001-cat.md)] | 16 | docs/specs/test-suites/test-rel-01.1.md |
-| [test-rel-01.2](specs/test-suites/test-rel-01.2.md) | "Test Suite: rel01.2 — sponge specification and differential test" | [[rel01.2-uc001-sponge](specs/use-cases/rel01.2-uc001-sponge.md)] | 8 | docs/specs/test-suites/test-rel-01.2.md |
-| [test-rel-01.3](specs/test-suites/test-rel-01.3.md) | "Test Suite: rel01.3 — du specification and differential test" | [[rel01.3-uc001-du](specs/use-cases/rel01.3-uc001-du.md)] | 11 | docs/specs/test-suites/test-rel-01.3.md |
-| [test-rel-04.0](specs/test-suites/test-rel-04.0.md) | "Test Suite: rel04.0 — ls core flag listing" | [[rel04.0-uc001-ls](specs/use-cases/rel04.0-uc001-ls.md)] | 13 | docs/specs/test-suites/test-rel-04.0.md |
-| [test-rel-04.0-ext](specs/test-suites/test-rel-04.0-ext.md) | "Test Suite: rel04.0 extended — ls extended flag listing" | [[rel04.0-uc002-ls-extended](specs/use-cases/rel04.0-uc002-ls-extended.md)] | 14 | docs/specs/test-suites/test-rel-04.0-ext.md |
-| [test-rel-15.0](specs/test-suites/test-rel-15.0.md) | "Test Suite: rel15.0 — ts, stty, pr, ptx" | [[rel15.0-uc001-ts](specs/use-cases/rel15.0-uc001-ts.md), [rel15.0-uc002-stty](specs/use-cases/rel15.0-uc002-stty.md), [rel15.0-uc003-pr](specs/use-cases/rel15.0-uc003-pr.md), [rel15.0-uc004-ptx](specs/use-cases/rel15.0-uc004-ptx.md)] | 17 | docs/specs/test-suites/test-rel-15.0.md |
-| [test-rel-02.0](specs/test-suites/test-rel-02.0.md) | "Test Suite: rel02.0 — trivial utilities (true, false, yes, basename, dirname)" | [[rel02.0-uc001-true](specs/use-cases/rel02.0-uc001-true.md), [rel02.0-uc002-false](specs/use-cases/rel02.0-uc002-false.md), [rel02.0-uc003-yes](specs/use-cases/rel02.0-uc003-yes.md), [rel02.0-uc004-basename](specs/use-cases/rel02.0-uc004-basename.md), [rel02.0-uc005-dirname](specs/use-cases/rel02.0-uc005-dirname.md)] | 25 | docs/specs/test-suites/test-rel-02.0.md |
-| [test-rel-02.1](specs/test-suites/test-rel-02.1.md) | "Test Suite: rel02.1 — tee" | [[rel02.1-uc001-tee](specs/use-cases/rel02.1-uc001-tee.md)] | 9 | docs/specs/test-suites/test-rel-02.1.md |
-| [test-rel-02.2](specs/test-suites/test-rel-02.2.md) | "Test Suite: rel02.2 — head" | [[rel02.2-uc001-head](specs/use-cases/rel02.2-uc001-head.md)] | 16 | docs/specs/test-suites/test-rel-02.2.md |
-| [test-rel-06.0](specs/test-suites/test-rel-06.0.md) | "Test Suite: rel06.0 — file/directory creation and removal (mkdir, rmdir, mktemp, ln, unlink)" | [[rel06.0-uc001-mkdir](specs/use-cases/rel06.0-uc001-mkdir.md), [rel06.0-uc002-rmdir](specs/use-cases/rel06.0-uc002-rmdir.md), [rel06.0-uc003-mktemp](specs/use-cases/rel06.0-uc003-mktemp.md), [rel06.0-uc004-ln](specs/use-cases/rel06.0-uc004-ln.md), [rel06.0-uc005-unlink](specs/use-cases/rel06.0-uc005-unlink.md)] | 20 | docs/specs/test-suites/test-rel-06.0.md |
-| [test-rel-06.1](specs/test-suites/test-rel-06.1.md) | "Test Suite: rel06.1 — environment and identity (env, printenv, id, whoami, groups)" | [[rel06.1-uc001-env](specs/use-cases/rel06.1-uc001-env.md), [rel06.1-uc002-printenv](specs/use-cases/rel06.1-uc002-printenv.md), [rel06.1-uc003-id](specs/use-cases/rel06.1-uc003-id.md), [rel06.1-uc004-whoami](specs/use-cases/rel06.1-uc004-whoami.md), [rel06.1-uc005-groups](specs/use-cases/rel06.1-uc005-groups.md)] | 18 | docs/specs/test-suites/test-rel-06.1.md |
+| [test-rel03.0](specs/test-suites/test-rel03.0.md) | "Test Suite: rel03.0 — wc specification and differential test" | [[rel03.0-uc001-wc](specs/use-cases/rel03.0-uc001-wc.md)] | 13 | docs/specs/test-suites/test-rel03.0.md |
+| [test-rel01.1](specs/test-suites/test-rel01.1.md) | "Test Suite: rel01.1 — cat specification and differential test" | [[rel01.1-uc001-cat](specs/use-cases/rel01.1-uc001-cat.md)] | 16 | docs/specs/test-suites/test-rel01.1.md |
+| [test-rel01.2](specs/test-suites/test-rel01.2.md) | "Test Suite: rel01.2 — sponge specification and differential test" | [[rel01.2-uc001-sponge](specs/use-cases/rel01.2-uc001-sponge.md)] | 8 | docs/specs/test-suites/test-rel01.2.md |
+| [test-rel01.3](specs/test-suites/test-rel01.3.md) | "Test Suite: rel01.3 — du specification and differential test" | [[rel01.3-uc001-du](specs/use-cases/rel01.3-uc001-du.md)] | 11 | docs/specs/test-suites/test-rel01.3.md |
+| [test-rel04.0](specs/test-suites/test-rel04.0.md) | "Test Suite: rel04.0 — ls core flag listing" | [[rel04.0-uc001-ls](specs/use-cases/rel04.0-uc001-ls.md)] | 13 | docs/specs/test-suites/test-rel04.0.md |
+| [test-rel04.0-ext](specs/test-suites/test-rel04.0-ext.md) | "Test Suite: rel04.0 extended — ls extended flag listing" | [[rel04.0-uc002-ls-extended](specs/use-cases/rel04.0-uc002-ls-extended.md)] | 14 | docs/specs/test-suites/test-rel04.0-ext.md |
+| [test-rel15.0](specs/test-suites/test-rel15.0.md) | "Test Suite: rel15.0 — ts, stty, pr, ptx" | [[rel15.0-uc001-ts](specs/use-cases/rel15.0-uc001-ts.md), [rel15.0-uc002-stty](specs/use-cases/rel15.0-uc002-stty.md), [rel15.0-uc003-pr](specs/use-cases/rel15.0-uc003-pr.md), [rel15.0-uc004-ptx](specs/use-cases/rel15.0-uc004-ptx.md)] | 17 | docs/specs/test-suites/test-rel15.0.md |
+| [test-rel02.0](specs/test-suites/test-rel02.0.md) | "Test Suite: rel02.0 — trivial utilities (true, false, yes, basename, dirname)" | [[rel02.0-uc001-true](specs/use-cases/rel02.0-uc001-true.md), [rel02.0-uc002-false](specs/use-cases/rel02.0-uc002-false.md), [rel02.0-uc003-yes](specs/use-cases/rel02.0-uc003-yes.md), [rel02.0-uc004-basename](specs/use-cases/rel02.0-uc004-basename.md), [rel02.0-uc005-dirname](specs/use-cases/rel02.0-uc005-dirname.md)] | 25 | docs/specs/test-suites/test-rel02.0.md |
+| [test-rel02.1](specs/test-suites/test-rel02.1.md) | "Test Suite: rel02.1 — tee" | [[rel02.1-uc001-tee](specs/use-cases/rel02.1-uc001-tee.md)] | 9 | docs/specs/test-suites/test-rel02.1.md |
+| [test-rel02.2](specs/test-suites/test-rel02.2.md) | "Test Suite: rel02.2 — head and seq" | [[rel02.2-uc001-head](specs/use-cases/rel02.2-uc001-head.md)] | 16 | docs/specs/test-suites/test-rel02.2.md |
+| [test-rel06.0](specs/test-suites/test-rel06.0.md) | "Test Suite: rel06.0 — file/directory creation and removal (mkdir, rmdir, mktemp, ln, unlink)" | [[rel06.0-uc001-mkdir](specs/use-cases/rel06.0-uc001-mkdir.md), [rel06.0-uc002-rmdir](specs/use-cases/rel06.0-uc002-rmdir.md), [rel06.0-uc003-mktemp](specs/use-cases/rel06.0-uc003-mktemp.md), [rel06.0-uc004-ln](specs/use-cases/rel06.0-uc004-ln.md), [rel06.0-uc005-unlink](specs/use-cases/rel06.0-uc005-unlink.md)] | 20 | docs/specs/test-suites/test-rel06.0.md |
+| [test-rel06.1](specs/test-suites/test-rel06.1.md) | "Test Suite: rel06.1 — environment and identity (env, printenv, id, whoami, groups)" | [[rel06.1-uc001-env](specs/use-cases/rel06.1-uc001-env.md), [rel06.1-uc002-printenv](specs/use-cases/rel06.1-uc002-printenv.md), [rel06.1-uc003-id](specs/use-cases/rel06.1-uc003-id.md), [rel06.1-uc004-whoami](specs/use-cases/rel06.1-uc004-whoami.md), [rel06.1-uc005-groups](specs/use-cases/rel06.1-uc005-groups.md)] | 18 | docs/specs/test-suites/test-rel06.1.md |
 
 <!-- field: coverage_gaps -->
 ## Coverage gaps

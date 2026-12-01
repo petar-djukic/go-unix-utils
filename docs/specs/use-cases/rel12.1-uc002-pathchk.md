@@ -1,7 +1,7 @@
 ---
 id: rel12.1-uc002-pathchk
 title: "Check pathname validity via pathchk"
-test_suite: test-rel-12.1
+test_suite: test-rel12.1
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gpathchk.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd103-pathchk](../software-requirements/srd103-pathchk.md) [AC1](../software-requirements/srd103-pathchk.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

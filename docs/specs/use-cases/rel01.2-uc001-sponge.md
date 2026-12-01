@@ -1,7 +1,7 @@
 ---
 id: rel01.2-uc001-sponge
 title: "Soak stdin and write to file via sponge"
-test_suite: test-rel-01.2
+test_suite: test-rel01.2
 ---
 
 <!-- field: summary -->
@@ -56,8 +56,8 @@ property that distinguishes sponge from simple redirection.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
+- [srd007-sponge](../software-requirements/srd007-sponge.md) [AC1](../software-requirements/srd007-sponge.md#ac1)
+- [srd007-sponge](../software-requirements/srd007-sponge.md) [AC2](../software-requirements/srd007-sponge.md#ac2)
 
 <!-- sc: S2 -->
 ### S2
@@ -69,12 +69,12 @@ validates the full implementation against the reference binary.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd007-sponge](../software-requirements/srd007-sponge.md) [AC1](../software-requirements/srd007-sponge.md#ac1)
+- [srd007-sponge](../software-requirements/srd007-sponge.md) [AC2](../software-requirements/srd007-sponge.md#ac2)
+- [srd007-sponge](../software-requirements/srd007-sponge.md) [AC3](../software-requirements/srd007-sponge.md#ac3)
+- [srd007-sponge](../software-requirements/srd007-sponge.md) [AC4](../software-requirements/srd007-sponge.md#ac4)
+- [srd007-sponge](../software-requirements/srd007-sponge.md) [AC5](../software-requirements/srd007-sponge.md#ac5)
+- [srd007-sponge](../software-requirements/srd007-sponge.md) [AC6](../software-requirements/srd007-sponge.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

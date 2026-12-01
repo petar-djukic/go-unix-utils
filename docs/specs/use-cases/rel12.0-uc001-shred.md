@@ -1,7 +1,7 @@
 ---
 id: rel12.0-uc001-shred
 title: "Securely overwrite files via shred"
-test_suite: test-rel-12.0
+test_suite: test-rel12.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gshred.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd099-shred](../software-requirements/srd099-shred.md) [AC1](../software-requirements/srd099-shred.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

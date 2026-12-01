@@ -1,7 +1,7 @@
 ---
 id: rel04.1-uc005-logname
 title: "Print login name via logname"
-test_suite: test-rel-04.1
+test_suite: test-rel04.1
 ---
 
 <!-- field: summary -->
@@ -50,9 +50,9 @@ operand, unknown flag), confirming full parity with glogname.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
+- [srd053-logname](../software-requirements/srd053-logname.md) [AC1](../software-requirements/srd053-logname.md#ac1)
+- [srd053-logname](../software-requirements/srd053-logname.md) [AC2](../software-requirements/srd053-logname.md#ac2)
+- [srd053-logname](../software-requirements/srd053-logname.md) [AC3](../software-requirements/srd053-logname.md#ac3)
 
 <!-- field: out_of_scope -->
 ## Out of scope

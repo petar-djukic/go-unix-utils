@@ -1,7 +1,7 @@
 ---
 id: rel03.0-uc001-wc
 title: "Count lines, words, and bytes via wc"
-test_suite: test-rel-03.0
+test_suite: test-rel03.0
 ---
 
 <!-- field: summary -->
@@ -54,10 +54,10 @@ with gwc.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC6
+- [srd005-wc](../software-requirements/srd005-wc.md) [AC1](../software-requirements/srd005-wc.md#ac1)
+- [srd005-wc](../software-requirements/srd005-wc.md) [AC2](../software-requirements/srd005-wc.md#ac2)
+- [srd005-wc](../software-requirements/srd005-wc.md) [AC3](../software-requirements/srd005-wc.md#ac3)
+- [srd005-wc](../software-requirements/srd005-wc.md) [AC6](../software-requirements/srd005-wc.md#ac6)
 
 <!-- sc: S2 -->
 ### S2
@@ -69,7 +69,7 @@ gwc behavior.
 <!-- field: traces -->
 #### Traces
 
-- AC4
+- [srd005-wc](../software-requirements/srd005-wc.md) [AC4](../software-requirements/srd005-wc.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

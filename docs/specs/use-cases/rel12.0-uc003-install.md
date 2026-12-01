@@ -1,7 +1,7 @@
 ---
 id: rel12.0-uc003-install
 title: "Copy files and set attributes via install"
-test_suite: test-rel-12.0
+test_suite: test-rel12.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with ginstall.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd101-install](../software-requirements/srd101-install.md) [AC1](../software-requirements/srd101-install.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

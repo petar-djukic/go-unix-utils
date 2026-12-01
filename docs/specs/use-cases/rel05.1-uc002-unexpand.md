@@ -1,7 +1,7 @@
 ---
 id: rel05.1-uc002-unexpand
 title: "Convert spaces to tabs via unexpand"
-test_suite: test-rel-05.1
+test_suite: test-rel05.1
 ---
 
 <!-- field: summary -->
@@ -53,12 +53,12 @@ confirming full parity with gunexpand.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd025-unexpand](../software-requirements/srd025-unexpand.md) [AC1](../software-requirements/srd025-unexpand.md#ac1)
+- [srd025-unexpand](../software-requirements/srd025-unexpand.md) [AC2](../software-requirements/srd025-unexpand.md#ac2)
+- [srd025-unexpand](../software-requirements/srd025-unexpand.md) [AC3](../software-requirements/srd025-unexpand.md#ac3)
+- [srd025-unexpand](../software-requirements/srd025-unexpand.md) [AC4](../software-requirements/srd025-unexpand.md#ac4)
+- [srd025-unexpand](../software-requirements/srd025-unexpand.md) [AC5](../software-requirements/srd025-unexpand.md#ac5)
+- [srd025-unexpand](../software-requirements/srd025-unexpand.md) [AC6](../software-requirements/srd025-unexpand.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel13.0-uc002-dir
 title: "List directory contents in columns via dir"
-test_suite: test-rel-13.0
+test_suite: test-rel13.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gdir.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd107-dir](../software-requirements/srd107-dir.md) [AC1](../software-requirements/srd107-dir.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel02.0-uc001-true
 title: "Exit successfully via true"
-test_suite: test-rel-02.0
+test_suite: test-rel02.0
 ---
 
 <!-- field: summary -->
@@ -49,9 +49,9 @@ exit code 0 parity with gtrue across all invocation patterns.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC4
+- [srd013-true](../software-requirements/srd013-true.md) [AC1](../software-requirements/srd013-true.md#ac1)
+- [srd013-true](../software-requirements/srd013-true.md) [AC2](../software-requirements/srd013-true.md#ac2)
+- [srd013-true](../software-requirements/srd013-true.md) [AC4](../software-requirements/srd013-true.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

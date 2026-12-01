@@ -1,7 +1,7 @@
 ---
 id: rel12.1-uc003-test
 title: "Evaluate conditional expressions via test"
-test_suite: test-rel-12.1
+test_suite: test-rel12.1
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gtest.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd104-test](../software-requirements/srd104-test.md) [AC1](../software-requirements/srd104-test.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

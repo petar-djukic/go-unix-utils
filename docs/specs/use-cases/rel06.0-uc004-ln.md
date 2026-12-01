@@ -1,7 +1,7 @@
 ---
 id: rel06.0-uc004-ln
 title: "Create links between files via ln"
-test_suite: test-rel-06.0
+test_suite: test-rel06.0
 ---
 
 <!-- field: summary -->
@@ -51,12 +51,12 @@ cases, confirming full parity with gln.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd037-ln](../software-requirements/srd037-ln.md) [AC1](../software-requirements/srd037-ln.md#ac1)
+- [srd037-ln](../software-requirements/srd037-ln.md) [AC2](../software-requirements/srd037-ln.md#ac2)
+- [srd037-ln](../software-requirements/srd037-ln.md) [AC3](../software-requirements/srd037-ln.md#ac3)
+- [srd037-ln](../software-requirements/srd037-ln.md) [AC4](../software-requirements/srd037-ln.md#ac4)
+- [srd037-ln](../software-requirements/srd037-ln.md) [AC5](../software-requirements/srd037-ln.md#ac5)
+- [srd037-ln](../software-requirements/srd037-ln.md) [AC6](../software-requirements/srd037-ln.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

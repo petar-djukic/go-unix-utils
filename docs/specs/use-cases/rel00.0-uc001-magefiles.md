@@ -1,7 +1,7 @@
 ---
 id: rel00.0-uc001-magefiles
 title: "Build, lint, and version-check via mage targets"
-test_suite: test-rel-00.0
+test_suite: test-rel00.0
 ---
 
 <!-- field: summary -->

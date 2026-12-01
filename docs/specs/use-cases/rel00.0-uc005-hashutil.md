@@ -1,7 +1,7 @@
 ---
 id: rel00.0-uc005-hashutil
 title: "Shared hash output formatting and verification via hashutil"
-test_suite: test-rel-00.0
+test_suite: test-rel00.0
 ---
 
 <!-- field: summary -->
@@ -49,13 +49,13 @@ VerifyChecksums, and DigestFiles with multiple hash algorithms.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd086-hashutil](../software-requirements/srd086-hashutil.md) [AC1](../software-requirements/srd086-hashutil.md#ac1)
+- [srd086-hashutil](../software-requirements/srd086-hashutil.md) [AC2](../software-requirements/srd086-hashutil.md#ac2)
+- [srd086-hashutil](../software-requirements/srd086-hashutil.md) [AC3](../software-requirements/srd086-hashutil.md#ac3)
+- [srd086-hashutil](../software-requirements/srd086-hashutil.md) [AC4](../software-requirements/srd086-hashutil.md#ac4)
+- [srd086-hashutil](../software-requirements/srd086-hashutil.md) [AC5](../software-requirements/srd086-hashutil.md#ac5)
+- [srd086-hashutil](../software-requirements/srd086-hashutil.md) [AC6](../software-requirements/srd086-hashutil.md#ac6)
+- [srd086-hashutil](../software-requirements/srd086-hashutil.md) [AC7](../software-requirements/srd086-hashutil.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel05.0-uc002-tac
 title: "Reverse lines of files via tac"
-test_suite: test-rel-05.0
+test_suite: test-rel05.0
 ---
 
 <!-- field: summary -->
@@ -53,12 +53,12 @@ confirming full parity with gtac.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd021-tac](../software-requirements/srd021-tac.md) [AC1](../software-requirements/srd021-tac.md#ac1)
+- [srd021-tac](../software-requirements/srd021-tac.md) [AC2](../software-requirements/srd021-tac.md#ac2)
+- [srd021-tac](../software-requirements/srd021-tac.md) [AC3](../software-requirements/srd021-tac.md#ac3)
+- [srd021-tac](../software-requirements/srd021-tac.md) [AC4](../software-requirements/srd021-tac.md#ac4)
+- [srd021-tac](../software-requirements/srd021-tac.md) [AC5](../software-requirements/srd021-tac.md#ac5)
+- [srd021-tac](../software-requirements/srd021-tac.md) [AC6](../software-requirements/srd021-tac.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel05.2-uc002-paste
 title: "Merge lines of files side by side via paste"
-test_suite: test-rel-05.2
+test_suite: test-rel05.2
 ---
 
 <!-- field: summary -->
@@ -52,12 +52,12 @@ file lengths, -s serial mode, and stdin as "-", confirming full parity with gpas
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd027-paste](../software-requirements/srd027-paste.md) [AC1](../software-requirements/srd027-paste.md#ac1)
+- [srd027-paste](../software-requirements/srd027-paste.md) [AC2](../software-requirements/srd027-paste.md#ac2)
+- [srd027-paste](../software-requirements/srd027-paste.md) [AC3](../software-requirements/srd027-paste.md#ac3)
+- [srd027-paste](../software-requirements/srd027-paste.md) [AC4](../software-requirements/srd027-paste.md#ac4)
+- [srd027-paste](../software-requirements/srd027-paste.md) [AC5](../software-requirements/srd027-paste.md#ac5)
+- [srd027-paste](../software-requirements/srd027-paste.md) [AC6](../software-requirements/srd027-paste.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

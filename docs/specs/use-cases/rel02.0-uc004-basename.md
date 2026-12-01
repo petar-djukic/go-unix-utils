@@ -1,7 +1,7 @@
 ---
 id: rel02.0-uc004-basename
 title: "Strip directory and suffix from filenames via basename"
-test_suite: test-rel-02.0
+test_suite: test-rel02.0
 ---
 
 <!-- field: summary -->
@@ -49,12 +49,12 @@ root, trailing slashes, and empty string, confirming full parity with gbasename.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd015-basename](../software-requirements/srd015-basename.md) [AC1](../software-requirements/srd015-basename.md#ac1)
+- [srd015-basename](../software-requirements/srd015-basename.md) [AC2](../software-requirements/srd015-basename.md#ac2)
+- [srd015-basename](../software-requirements/srd015-basename.md) [AC3](../software-requirements/srd015-basename.md#ac3)
+- [srd015-basename](../software-requirements/srd015-basename.md) [AC4](../software-requirements/srd015-basename.md#ac4)
+- [srd015-basename](../software-requirements/srd015-basename.md) [AC5](../software-requirements/srd015-basename.md#ac5)
+- [srd015-basename](../software-requirements/srd015-basename.md) [AC6](../software-requirements/srd015-basename.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

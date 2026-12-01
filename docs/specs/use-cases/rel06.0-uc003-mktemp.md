@@ -1,7 +1,7 @@
 ---
 id: rel06.0-uc003-mktemp
 title: "Create temporary files and directories via mktemp"
-test_suite: test-rel-06.0
+test_suite: test-rel06.0
 ---
 
 <!-- field: summary -->
@@ -55,12 +55,12 @@ properties to confirm parity with gmktemp.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd036-mktemp](../software-requirements/srd036-mktemp.md) [AC1](../software-requirements/srd036-mktemp.md#ac1)
+- [srd036-mktemp](../software-requirements/srd036-mktemp.md) [AC2](../software-requirements/srd036-mktemp.md#ac2)
+- [srd036-mktemp](../software-requirements/srd036-mktemp.md) [AC3](../software-requirements/srd036-mktemp.md#ac3)
+- [srd036-mktemp](../software-requirements/srd036-mktemp.md) [AC4](../software-requirements/srd036-mktemp.md#ac4)
+- [srd036-mktemp](../software-requirements/srd036-mktemp.md) [AC5](../software-requirements/srd036-mktemp.md#ac5)
+- [srd036-mktemp](../software-requirements/srd036-mktemp.md) [AC6](../software-requirements/srd036-mktemp.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

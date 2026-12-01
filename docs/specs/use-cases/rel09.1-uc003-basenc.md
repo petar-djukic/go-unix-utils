@@ -1,7 +1,7 @@
 ---
 id: rel09.1-uc003-basenc
 title: "Encode and decode with multiple alphabets via basenc"
-test_suite: test-rel-09.1
+test_suite: test-rel09.1
 ---
 
 <!-- field: summary -->
@@ -53,11 +53,11 @@ parity with gbasenc.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd081-basenc](../software-requirements/srd081-basenc.md) [AC1](../software-requirements/srd081-basenc.md#ac1)
+- [srd081-basenc](../software-requirements/srd081-basenc.md) [AC2](../software-requirements/srd081-basenc.md#ac2)
+- [srd081-basenc](../software-requirements/srd081-basenc.md) [AC3](../software-requirements/srd081-basenc.md#ac3)
+- [srd081-basenc](../software-requirements/srd081-basenc.md) [AC4](../software-requirements/srd081-basenc.md#ac4)
+- [srd081-basenc](../software-requirements/srd081-basenc.md) [AC5](../software-requirements/srd081-basenc.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

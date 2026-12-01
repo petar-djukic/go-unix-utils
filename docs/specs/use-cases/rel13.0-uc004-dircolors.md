@@ -1,7 +1,7 @@
 ---
 id: rel13.0-uc004-dircolors
 title: "Set up ls color output via dircolors"
-test_suite: test-rel-13.0
+test_suite: test-rel13.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gdircolors.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd109-dircolors](../software-requirements/srd109-dircolors.md) [AC1](../software-requirements/srd109-dircolors.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

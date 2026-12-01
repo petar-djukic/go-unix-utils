@@ -1,7 +1,7 @@
 ---
 id: rel03.1-uc003-nproc
 title: "Print available processor count via nproc"
-test_suite: test-rel-03.1
+test_suite: test-rel03.1
 ---
 
 <!-- field: summary -->
@@ -52,9 +52,9 @@ with gnproc.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
+- [srd046-nproc](../software-requirements/srd046-nproc.md) [AC1](../software-requirements/srd046-nproc.md#ac1)
+- [srd046-nproc](../software-requirements/srd046-nproc.md) [AC2](../software-requirements/srd046-nproc.md#ac2)
+- [srd046-nproc](../software-requirements/srd046-nproc.md) [AC3](../software-requirements/srd046-nproc.md#ac3)
 
 <!-- field: out_of_scope -->
 ## Out of scope

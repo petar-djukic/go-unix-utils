@@ -1,7 +1,7 @@
 ---
 id: rel03.1-uc001-uname
 title: "Print system information via uname"
-test_suite: test-rel-03.1
+test_suite: test-rel03.1
 ---
 
 <!-- field: summary -->
@@ -52,10 +52,10 @@ The differential test passes for all flag combinations (default, -s, -n, -r,
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd044-uname](../software-requirements/srd044-uname.md) [AC1](../software-requirements/srd044-uname.md#ac1)
+- [srd044-uname](../software-requirements/srd044-uname.md) [AC2](../software-requirements/srd044-uname.md#ac2)
+- [srd044-uname](../software-requirements/srd044-uname.md) [AC3](../software-requirements/srd044-uname.md#ac3)
+- [srd044-uname](../software-requirements/srd044-uname.md) [AC4](../software-requirements/srd044-uname.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

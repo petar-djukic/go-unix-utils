@@ -1,7 +1,7 @@
 ---
 id: rel00.0-uc006-sizeparse
 title: "Shared size string parsing with unit suffixes via sizeparse"
-test_suite: test-rel-00.0
+test_suite: test-rel00.0
 ---
 
 <!-- field: summary -->
@@ -48,11 +48,11 @@ suffixes, sign prefixes, default units, overflow, and invalid input.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd087-sizeparse](../software-requirements/srd087-sizeparse.md) [AC1](../software-requirements/srd087-sizeparse.md#ac1)
+- [srd087-sizeparse](../software-requirements/srd087-sizeparse.md) [AC2](../software-requirements/srd087-sizeparse.md#ac2)
+- [srd087-sizeparse](../software-requirements/srd087-sizeparse.md) [AC3](../software-requirements/srd087-sizeparse.md#ac3)
+- [srd087-sizeparse](../software-requirements/srd087-sizeparse.md) [AC4](../software-requirements/srd087-sizeparse.md#ac4)
+- [srd087-sizeparse](../software-requirements/srd087-sizeparse.md) [AC5](../software-requirements/srd087-sizeparse.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

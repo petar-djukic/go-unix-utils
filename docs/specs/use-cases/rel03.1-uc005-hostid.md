@@ -1,7 +1,7 @@
 ---
 id: rel03.1-uc005-hostid
 title: "Print numeric host identifier via hostid"
-test_suite: test-rel-03.1
+test_suite: test-rel03.1
 ---
 
 <!-- field: summary -->
@@ -50,9 +50,9 @@ operand, unknown flag), confirming full parity with ghostid.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
+- [srd048-hostid](../software-requirements/srd048-hostid.md) [AC1](../software-requirements/srd048-hostid.md#ac1)
+- [srd048-hostid](../software-requirements/srd048-hostid.md) [AC2](../software-requirements/srd048-hostid.md#ac2)
+- [srd048-hostid](../software-requirements/srd048-hostid.md) [AC3](../software-requirements/srd048-hostid.md#ac3)
 
 <!-- field: out_of_scope -->
 ## Out of scope

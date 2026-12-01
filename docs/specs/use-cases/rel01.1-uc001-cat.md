@@ -1,7 +1,7 @@
 ---
 id: rel01.1-uc001-cat
 title: "Concatenate and display files via cat"
-test_suite: test-rel-01.1
+test_suite: test-rel01.1
 ---
 
 <!-- field: summary -->
@@ -54,12 +54,12 @@ cmd/cat implementation against gcat in a single test run.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC7
+- [srd006-cat](../software-requirements/srd006-cat.md) [AC1](../software-requirements/srd006-cat.md#ac1)
+- [srd006-cat](../software-requirements/srd006-cat.md) [AC2](../software-requirements/srd006-cat.md#ac2)
+- [srd006-cat](../software-requirements/srd006-cat.md) [AC3](../software-requirements/srd006-cat.md#ac3)
+- [srd006-cat](../software-requirements/srd006-cat.md) [AC4](../software-requirements/srd006-cat.md#ac4)
+- [srd006-cat](../software-requirements/srd006-cat.md) [AC5](../software-requirements/srd006-cat.md#ac5)
+- [srd006-cat](../software-requirements/srd006-cat.md) [AC7](../software-requirements/srd006-cat.md#ac7)
 
 <!-- sc: S2 -->
 ### S2
@@ -70,7 +70,7 @@ input, confirming that the three transformations compose correctly.
 <!-- field: traces -->
 #### Traces
 
-- AC4
+- [srd006-cat](../software-requirements/srd006-cat.md) [AC4](../software-requirements/srd006-cat.md#ac4)
 
 <!-- sc: S3 -->
 ### S3
@@ -82,7 +82,7 @@ across multiple inputs.
 <!-- field: traces -->
 #### Traces
 
-- AC6
+- [srd006-cat](../software-requirements/srd006-cat.md) [AC6](../software-requirements/srd006-cat.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

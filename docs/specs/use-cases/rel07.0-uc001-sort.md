@@ -1,7 +1,7 @@
 ---
 id: rel07.0-uc001-sort
 title: "Sort lines of text files via sort"
-test_suite: test-rel-07.0
+test_suite: test-rel07.0
 ---
 
 <!-- field: summary -->
@@ -52,13 +52,13 @@ with gsort.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd053-sort](../software-requirements/srd053-sort.md) [AC1](../software-requirements/srd053-sort.md#ac1)
+- [srd053-sort](../software-requirements/srd053-sort.md) [AC2](../software-requirements/srd053-sort.md#ac2)
+- [srd053-sort](../software-requirements/srd053-sort.md) [AC3](../software-requirements/srd053-sort.md#ac3)
+- [srd053-sort](../software-requirements/srd053-sort.md) [AC4](../software-requirements/srd053-sort.md#ac4)
+- [srd053-sort](../software-requirements/srd053-sort.md) [AC5](../software-requirements/srd053-sort.md#ac5)
+- [srd053-sort](../software-requirements/srd053-sort.md) [AC6](../software-requirements/srd053-sort.md#ac6)
+- [srd053-sort](../software-requirements/srd053-sort.md) [AC7](../software-requirements/srd053-sort.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

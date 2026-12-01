@@ -1,7 +1,7 @@
 ---
 id: rel00.0-uc004-testutils
 title: "Execute differential tests and compare binary outputs via pkg/testutils"
-test_suite: test-rel-00.0
+test_suite: test-rel00.0
 ---
 
 <!-- field: summary -->
@@ -58,15 +58,15 @@ file-state checking, timeout, and environment defaults in a single test run.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
-- AC8
-- AC9
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC1](../software-requirements/srd001-testutils.md#ac1)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC2](../software-requirements/srd001-testutils.md#ac2)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC3](../software-requirements/srd001-testutils.md#ac3)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC4](../software-requirements/srd001-testutils.md#ac4)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC5](../software-requirements/srd001-testutils.md#ac5)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC6](../software-requirements/srd001-testutils.md#ac6)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC7](../software-requirements/srd001-testutils.md#ac7)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC8](../software-requirements/srd001-testutils.md#ac8)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC9](../software-requirements/srd001-testutils.md#ac9)
 
 <!-- sc: S2 -->
 ### S2
@@ -78,8 +78,8 @@ validates the complete comparison pipeline end-to-end.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC1](../software-requirements/srd001-testutils.md#ac1)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC2](../software-requirements/srd001-testutils.md#ac2)
 
 <!-- sc: S3 -->
 ### S3
@@ -91,8 +91,8 @@ integrates with the comparison pipeline.
 <!-- field: traces -->
 #### Traces
 
-- AC3
-- AC7
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC3](../software-requirements/srd001-testutils.md#ac3)
+- [srd001-testutils](../software-requirements/srd001-testutils.md) [AC7](../software-requirements/srd001-testutils.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

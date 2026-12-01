@@ -1,7 +1,7 @@
 ---
 id: rel07.0-uc003-tail
 title: "Print the last lines or bytes of files via tail"
-test_suite: test-rel-07.0
+test_suite: test-rel07.0
 ---
 
 <!-- field: summary -->
@@ -52,13 +52,13 @@ file, confirming full parity with gtail.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd055-tail](../software-requirements/srd055-tail.md) [AC1](../software-requirements/srd055-tail.md#ac1)
+- [srd055-tail](../software-requirements/srd055-tail.md) [AC2](../software-requirements/srd055-tail.md#ac2)
+- [srd055-tail](../software-requirements/srd055-tail.md) [AC3](../software-requirements/srd055-tail.md#ac3)
+- [srd055-tail](../software-requirements/srd055-tail.md) [AC4](../software-requirements/srd055-tail.md#ac4)
+- [srd055-tail](../software-requirements/srd055-tail.md) [AC5](../software-requirements/srd055-tail.md#ac5)
+- [srd055-tail](../software-requirements/srd055-tail.md) [AC6](../software-requirements/srd055-tail.md#ac6)
+- [srd055-tail](../software-requirements/srd055-tail.md) [AC7](../software-requirements/srd055-tail.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

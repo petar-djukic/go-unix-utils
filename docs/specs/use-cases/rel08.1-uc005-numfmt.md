@@ -1,7 +1,7 @@
 ---
 id: rel08.1-uc005-numfmt
 title: "Convert numbers to/from human-readable format via numfmt"
-test_suite: test-rel-08.1
+test_suite: test-rel08.1
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ exit code parity with gnumfmt.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd071-numfmt](../software-requirements/srd071-numfmt.md) [AC1](../software-requirements/srd071-numfmt.md#ac1)
+- [srd071-numfmt](../software-requirements/srd071-numfmt.md) [AC2](../software-requirements/srd071-numfmt.md#ac2)
+- [srd071-numfmt](../software-requirements/srd071-numfmt.md) [AC3](../software-requirements/srd071-numfmt.md#ac3)
+- [srd071-numfmt](../software-requirements/srd071-numfmt.md) [AC4](../software-requirements/srd071-numfmt.md#ac4)
+- [srd071-numfmt](../software-requirements/srd071-numfmt.md) [AC5](../software-requirements/srd071-numfmt.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

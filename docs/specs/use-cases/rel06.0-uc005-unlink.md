@@ -1,7 +1,7 @@
 ---
 id: rel06.0-uc005-unlink
 title: "Remove a single file via unlink"
-test_suite: test-rel-06.0
+test_suite: test-rel06.0
 ---
 
 <!-- field: summary -->
@@ -51,12 +51,12 @@ and multi-argument errors, confirming full parity with gunlink.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd038-unlink](../software-requirements/srd038-unlink.md) [AC1](../software-requirements/srd038-unlink.md#ac1)
+- [srd038-unlink](../software-requirements/srd038-unlink.md) [AC2](../software-requirements/srd038-unlink.md#ac2)
+- [srd038-unlink](../software-requirements/srd038-unlink.md) [AC3](../software-requirements/srd038-unlink.md#ac3)
+- [srd038-unlink](../software-requirements/srd038-unlink.md) [AC4](../software-requirements/srd038-unlink.md#ac4)
+- [srd038-unlink](../software-requirements/srd038-unlink.md) [AC5](../software-requirements/srd038-unlink.md#ac5)
+- [srd038-unlink](../software-requirements/srd038-unlink.md) [AC6](../software-requirements/srd038-unlink.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -19,6 +19,19 @@ command -v yq > /dev/null || { echo "reshape-corpus: yq is required" >&2; exit 1
 # other characters a hyphen, none at either end.
 slug='downcase | sub("[^a-z0-9]+"; "-") | sub("^-+"; "") | sub("-+$"; "")'
 
+# Test suites take the name the format declares, test-relNN.N with an
+# optional short name: test-rel-01.0 is test-rel01.0, its file renamed and
+# every reference to it in the corpus with it.
+for f in "$docs"/specs/test-suites/test-rel-*.yaml; do
+  [ -e "$f" ] || continue
+  mv "$f" "$(dirname "$f")/$(basename "$f" | sed 's/^test-rel-\([0-9]\)/test-rel\1/')"
+done
+for f in "$docs"/specs/test-suites/*.yaml "$docs"/specs/use-cases/*.yaml "$docs/SPECIFICATIONS.yaml" "$docs/road-map.yaml"; do
+  [ -e "$f" ] || continue
+  grep -q 'test-rel-[0-9]' "$f" || continue
+  yq -i '(.. | select(tag == "!!str")) |= sub("test-rel-([0-9])"; "test-rel${1}")' "$f"
+done
+
 # The SRDs' package contracts and dependencies, which sdlc-manager's SRD
 # schema gives no field, become the engineering document
 # eng27-package-contracts: one section per SRD that holds either, its content
@@ -52,11 +65,16 @@ done
 
 # Use cases: the front matter (id, title, test_suite) comes first; a flow
 # step {id, step} is F1: <one line>; a touchpoint row T1: "<target> —
-# <reason>" is its id, target, and reason.
+# <reason>" is its id, target, and reason; and a success criterion's bare
+# trace AC1 names the SRD it belongs to, srd003-format AC1, when the
+# touchpoints name exactly one SRD.
 for f in "$docs"/specs/use-cases/rel*.yaml; do
   [ -e "$f" ] || continue
   yq -i '
-    ({"id": .id, "title": .title} + (with_entries(select(.key == "test_suite"))) + .)
+    ([(.touchpoints // [])[] | .. | select(tag == "!!str") | match("srd[0-9]{3}-[a-z0-9-]*[a-z0-9]"; "g").string] | unique) as $srds
+    | with(select(($srds | length) == 1);
+        .success_criteria[]?.traces[]? |= (if test("^AC[0-9]+$") then $srds[0] + " " + . else . end))
+    | ({"id": .id, "title": .title} + (with_entries(select(.key == "test_suite"))) + .)
     | .flow |= map(
         if has("step") then {(.id): (.step | sub("\s*\n\s*"; " ") | sub("^\s+"; "") | sub("\s+$"; ""))} else . end)
     | .touchpoints |= map(
@@ -170,7 +188,7 @@ if [ -f "$docs/ARCHITECTURE.yaml" ] && [ "$(yq '(.shared_protocols // []) + (.co
 fi
 
 # ARCHITECTURE: its id is its own, apart from VISION's; a related document is
-# its id, or its path when it has none; the project structure is one
+# its path, a converted document's ending .md; the project structure is one
 # paragraph per path; the overview is its summary, then each other part as
 # a YAML block; the implementation status is its current focus and one
 # paragraph per item of progress; a component's name is a slug; a component's references end its
@@ -183,10 +201,7 @@ if [ -f "$docs/ARCHITECTURE.yaml" ]; then
     .id = (if .id == "go-unix-utils" then "go-unix-utils-architecture" else .id end)
     | .related_documents[]? |= (if tag == "!!map" then
         (.doc | tostring) as $d
-        | (if ($d | test("^docs/engineering/eng[^/]*\\.yaml$")) then ($d | sub("^docs/engineering/"; "") | sub("\\.yaml$"; ""))
-           elif $d == "docs/VISION.yaml" then "go-unix-utils-vision"
-           elif $d == "docs/road-map.yaml" then "go-unix-utils-roadmap"
-           elif $d == "docs/ARCHITECTURE.yaml" then "go-unix-utils-architecture"
+        | (if ($d | test("^docs/(engineering/eng[^/]*|VISION|ARCHITECTURE|SPECIFICATIONS)\\.yaml$")) then ($d | sub("\\.yaml$"; ".md"))
            else $d end)
       else . end)
     | with(select(.project_structure | tag == "!!seq");
@@ -213,8 +228,10 @@ fi
 # schema has no field for, becomes the engineering document
 # eng29-srd-use-case-traceability, one table; a roadmap summary entry
 # takes its release's status from the road map, the tracking database, as the
-# summary's own had gone stale, and spec_complete is specified; the coverage notes are one coverage gap entry;
-# the traceability diagram, a Mermaid block, ends its
+# summary's own had gone stale, and spec_complete is specified; a test suite
+# index entry takes its suite's title, where the index's own had gone stale;
+# the coverage notes are one coverage gap entry; the traceability diagram, a
+# Mermaid block, ends its
 # overview, as the format declares no field of its own for it; and it gains
 # the indexes the format requires, in the order it lists them: the
 # foundation documents, and no config formats or semantic models.
@@ -229,8 +246,9 @@ if [ -f "$docs/SPECIFICATIONS.yaml" ]; then
       "references": ["docs/SPECIFICATIONS.yaml -- The index of SRDs, use cases, and test suites this table traces"]}
     ' "$docs/SPECIFICATIONS.yaml" > "$docs/engineering/eng29-srd-use-case-traceability.yaml"
   fi
-  RM="$docs/road-map.yaml" yq -i '
+  RM="$docs/road-map.yaml" ROOT="$root" yq -i '
     del(.srd_to_use_case_mapping)
+    | .test_suite_index[]? |= (.title = (load(strenv(ROOT) + "/" + .path).title // .title))
     | .roadmap_summary[]? |= (.version as $v | .status as $own
         | .status = ([load(strenv(RM)).releases[] | select(.version == $v or ("rel" + .version) == $v) | .status] | .[0] // $own))
     | .roadmap_summary[]?.status |= (if . == "spec_complete" then "specified" else . end)

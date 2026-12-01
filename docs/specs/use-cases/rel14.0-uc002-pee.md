@@ -1,7 +1,7 @@
 ---
 id: rel14.0-uc002-pee
 title: "Tee stdin to pipes via pee"
-test_suite: test-rel-14.0
+test_suite: test-rel14.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with pee.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd113-pee](../software-requirements/srd113-pee.md) [AC1](../software-requirements/srd113-pee.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

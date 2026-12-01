@@ -1,7 +1,7 @@
 ---
 id: rel08.1-uc006-od
 title: "Dump file contents in octal and other formats via od"
-test_suite: test-rel-08.1
+test_suite: test-rel08.1
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ confirming output and exit code parity with god.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd072-od](../software-requirements/srd072-od.md) [AC1](../software-requirements/srd072-od.md#ac1)
+- [srd072-od](../software-requirements/srd072-od.md) [AC2](../software-requirements/srd072-od.md#ac2)
+- [srd072-od](../software-requirements/srd072-od.md) [AC3](../software-requirements/srd072-od.md#ac3)
+- [srd072-od](../software-requirements/srd072-od.md) [AC4](../software-requirements/srd072-od.md#ac4)
+- [srd072-od](../software-requirements/srd072-od.md) [AC5](../software-requirements/srd072-od.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel10.0-uc001-stat
 title: "Display file and filesystem status via stat"
-test_suite: test-rel-10.0
+test_suite: test-rel10.0
 ---
 
 <!-- field: summary -->
@@ -53,11 +53,11 @@ with gstat.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd082-stat](../software-requirements/srd082-stat.md) [AC1](../software-requirements/srd082-stat.md#ac1)
+- [srd082-stat](../software-requirements/srd082-stat.md) [AC2](../software-requirements/srd082-stat.md#ac2)
+- [srd082-stat](../software-requirements/srd082-stat.md) [AC3](../software-requirements/srd082-stat.md#ac3)
+- [srd082-stat](../software-requirements/srd082-stat.md) [AC4](../software-requirements/srd082-stat.md#ac4)
+- [srd082-stat](../software-requirements/srd082-stat.md) [AC5](../software-requirements/srd082-stat.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

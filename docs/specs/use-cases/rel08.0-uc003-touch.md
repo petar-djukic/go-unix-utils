@@ -1,7 +1,7 @@
 ---
 id: rel08.0-uc003-touch
 title: "Create files and update timestamps via touch"
-test_suite: test-rel-08.0
+test_suite: test-rel08.0
 ---
 
 <!-- field: summary -->
@@ -50,11 +50,11 @@ The differential test passes for file creation, timestamp update, -c no-create,
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd062-touch](../software-requirements/srd062-touch.md) [AC1](../software-requirements/srd062-touch.md#ac1)
+- [srd062-touch](../software-requirements/srd062-touch.md) [AC2](../software-requirements/srd062-touch.md#ac2)
+- [srd062-touch](../software-requirements/srd062-touch.md) [AC3](../software-requirements/srd062-touch.md#ac3)
+- [srd062-touch](../software-requirements/srd062-touch.md) [AC4](../software-requirements/srd062-touch.md#ac4)
+- [srd062-touch](../software-requirements/srd062-touch.md) [AC5](../software-requirements/srd062-touch.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

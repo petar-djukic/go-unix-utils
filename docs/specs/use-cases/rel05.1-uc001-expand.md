@@ -1,7 +1,7 @@
 ---
 id: rel05.1-uc001-expand
 title: "Convert tabs to spaces via expand"
-test_suite: test-rel-05.1
+test_suite: test-rel05.1
 ---
 
 <!-- field: summary -->
@@ -53,12 +53,12 @@ confirming full parity with gexpand.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd024-expand](../software-requirements/srd024-expand.md) [AC1](../software-requirements/srd024-expand.md#ac1)
+- [srd024-expand](../software-requirements/srd024-expand.md) [AC2](../software-requirements/srd024-expand.md#ac2)
+- [srd024-expand](../software-requirements/srd024-expand.md) [AC3](../software-requirements/srd024-expand.md#ac3)
+- [srd024-expand](../software-requirements/srd024-expand.md) [AC4](../software-requirements/srd024-expand.md#ac4)
+- [srd024-expand](../software-requirements/srd024-expand.md) [AC5](../software-requirements/srd024-expand.md#ac5)
+- [srd024-expand](../software-requirements/srd024-expand.md) [AC6](../software-requirements/srd024-expand.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

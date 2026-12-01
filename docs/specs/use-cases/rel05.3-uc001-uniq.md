@@ -1,7 +1,7 @@
 ---
 id: rel05.3-uc001-uniq
 title: "Filter adjacent duplicate lines via uniq"
-test_suite: test-rel-05.3
+test_suite: test-rel05.3
 ---
 
 <!-- field: summary -->
@@ -53,13 +53,13 @@ confirming full parity with guniq.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd028-uniq](../software-requirements/srd028-uniq.md) [AC1](../software-requirements/srd028-uniq.md#ac1)
+- [srd028-uniq](../software-requirements/srd028-uniq.md) [AC2](../software-requirements/srd028-uniq.md#ac2)
+- [srd028-uniq](../software-requirements/srd028-uniq.md) [AC3](../software-requirements/srd028-uniq.md#ac3)
+- [srd028-uniq](../software-requirements/srd028-uniq.md) [AC4](../software-requirements/srd028-uniq.md#ac4)
+- [srd028-uniq](../software-requirements/srd028-uniq.md) [AC5](../software-requirements/srd028-uniq.md#ac5)
+- [srd028-uniq](../software-requirements/srd028-uniq.md) [AC6](../software-requirements/srd028-uniq.md#ac6)
+- [srd028-uniq](../software-requirements/srd028-uniq.md) [AC7](../software-requirements/srd028-uniq.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

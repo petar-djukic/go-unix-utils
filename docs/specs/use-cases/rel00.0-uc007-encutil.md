@@ -1,7 +1,7 @@
 ---
 id: rel00.0-uc007-encutil
 title: "Shared encoding and decoding pipeline via encutil"
-test_suite: test-rel-00.0
+test_suite: test-rel00.0
 ---
 
 <!-- field: summary -->
@@ -48,12 +48,12 @@ and OpenInput with stdin fallback.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd088-encutil](../software-requirements/srd088-encutil.md) [AC1](../software-requirements/srd088-encutil.md#ac1)
+- [srd088-encutil](../software-requirements/srd088-encutil.md) [AC2](../software-requirements/srd088-encutil.md#ac2)
+- [srd088-encutil](../software-requirements/srd088-encutil.md) [AC3](../software-requirements/srd088-encutil.md#ac3)
+- [srd088-encutil](../software-requirements/srd088-encutil.md) [AC4](../software-requirements/srd088-encutil.md#ac4)
+- [srd088-encutil](../software-requirements/srd088-encutil.md) [AC5](../software-requirements/srd088-encutil.md#ac5)
+- [srd088-encutil](../software-requirements/srd088-encutil.md) [AC6](../software-requirements/srd088-encutil.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel04.0-uc001-ls
 title: "List directory contents via ls (core flags)"
-test_suite: test-rel-04.0
+test_suite: test-rel04.0
 ---
 
 <!-- field: summary -->
@@ -56,13 +56,13 @@ The differential test passes for all core flag combinations (default, -1, -l,
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC1](../software-requirements/srd008-ls.md#ac1)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC2](../software-requirements/srd008-ls.md#ac2)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC3](../software-requirements/srd008-ls.md#ac3)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC4](../software-requirements/srd008-ls.md#ac4)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC5](../software-requirements/srd008-ls.md#ac5)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC6](../software-requirements/srd008-ls.md#ac6)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC7](../software-requirements/srd008-ls.md#ac7)
 
 <!-- sc: S2 -->
 ### S2
@@ -74,8 +74,8 @@ format modes, validated by the LsNormalizer in the differential harness.
 <!-- field: traces -->
 #### Traces
 
-- AC3
-- AC5
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC3](../software-requirements/srd008-ls.md#ac3)
+- [srd008-ls](../software-requirements/srd008-ls.md) [AC5](../software-requirements/srd008-ls.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

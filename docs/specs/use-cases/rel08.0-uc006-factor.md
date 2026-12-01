@@ -1,7 +1,7 @@
 ---
 id: rel08.0-uc006-factor
 title: "Prime factorization via factor"
-test_suite: test-rel-08.0
+test_suite: test-rel08.0
 ---
 
 <!-- field: summary -->
@@ -50,11 +50,11 @@ stdout and exit code parity with gfactor.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd065-factor](../software-requirements/srd065-factor.md) [AC1](../software-requirements/srd065-factor.md#ac1)
+- [srd065-factor](../software-requirements/srd065-factor.md) [AC2](../software-requirements/srd065-factor.md#ac2)
+- [srd065-factor](../software-requirements/srd065-factor.md) [AC3](../software-requirements/srd065-factor.md#ac3)
+- [srd065-factor](../software-requirements/srd065-factor.md) [AC4](../software-requirements/srd065-factor.md#ac4)
+- [srd065-factor](../software-requirements/srd065-factor.md) [AC5](../software-requirements/srd065-factor.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

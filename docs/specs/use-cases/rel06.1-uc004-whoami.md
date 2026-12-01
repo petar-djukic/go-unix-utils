@@ -1,7 +1,7 @@
 ---
 id: rel06.1-uc004-whoami
 title: "Print effective user name via whoami"
-test_suite: test-rel-06.1
+test_suite: test-rel06.1
 ---
 
 <!-- field: summary -->
@@ -50,10 +50,10 @@ gwhoami.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd042-whoami](../software-requirements/srd042-whoami.md) [AC1](../software-requirements/srd042-whoami.md#ac1)
+- [srd042-whoami](../software-requirements/srd042-whoami.md) [AC2](../software-requirements/srd042-whoami.md#ac2)
+- [srd042-whoami](../software-requirements/srd042-whoami.md) [AC3](../software-requirements/srd042-whoami.md#ac3)
+- [srd042-whoami](../software-requirements/srd042-whoami.md) [AC4](../software-requirements/srd042-whoami.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

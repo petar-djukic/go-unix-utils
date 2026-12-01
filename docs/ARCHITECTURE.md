@@ -432,8 +432,8 @@ remaining 110 utilities: cataloged in docs/utilities.yaml, not yet scheduled
 <!-- field: related_documents -->
 ## Related documents
 
-- go-unix-utils-vision
+- docs/VISION.md
 - docs/utilities.yaml
-- go-unix-utils-roadmap
-- eng01-spec-extraction
+- docs/road-map.yaml
+- docs/engineering/eng01-spec-extraction.md
 - configuration.yaml

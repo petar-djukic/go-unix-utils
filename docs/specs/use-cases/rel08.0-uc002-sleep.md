@@ -1,7 +1,7 @@
 ---
 id: rel08.0-uc002-sleep
 title: "Pause for a duration via sleep"
-test_suite: test-rel-08.0
+test_suite: test-rel08.0
 ---
 
 <!-- field: summary -->
@@ -50,11 +50,11 @@ with gsleep.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd061-sleep](../software-requirements/srd061-sleep.md) [AC1](../software-requirements/srd061-sleep.md#ac1)
+- [srd061-sleep](../software-requirements/srd061-sleep.md) [AC2](../software-requirements/srd061-sleep.md#ac2)
+- [srd061-sleep](../software-requirements/srd061-sleep.md) [AC3](../software-requirements/srd061-sleep.md#ac3)
+- [srd061-sleep](../software-requirements/srd061-sleep.md) [AC4](../software-requirements/srd061-sleep.md#ac4)
+- [srd061-sleep](../software-requirements/srd061-sleep.md) [AC5](../software-requirements/srd061-sleep.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel07.0-uc002-tr
 title: "Translate or delete characters via tr"
-test_suite: test-rel-07.0
+test_suite: test-rel07.0
 ---
 
 <!-- field: summary -->
@@ -51,13 +51,13 @@ with gtr.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd054-tr](../software-requirements/srd054-tr.md) [AC1](../software-requirements/srd054-tr.md#ac1)
+- [srd054-tr](../software-requirements/srd054-tr.md) [AC2](../software-requirements/srd054-tr.md#ac2)
+- [srd054-tr](../software-requirements/srd054-tr.md) [AC3](../software-requirements/srd054-tr.md#ac3)
+- [srd054-tr](../software-requirements/srd054-tr.md) [AC4](../software-requirements/srd054-tr.md#ac4)
+- [srd054-tr](../software-requirements/srd054-tr.md) [AC5](../software-requirements/srd054-tr.md#ac5)
+- [srd054-tr](../software-requirements/srd054-tr.md) [AC6](../software-requirements/srd054-tr.md#ac6)
+- [srd054-tr](../software-requirements/srd054-tr.md) [AC7](../software-requirements/srd054-tr.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

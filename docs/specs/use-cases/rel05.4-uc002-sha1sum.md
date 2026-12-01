@@ -1,7 +1,7 @@
 ---
 id: rel05.4-uc002-sha1sum
 title: "Compute and verify SHA-1 digests via sha1sum"
-test_suite: test-rel-05.4
+test_suite: test-rel05.4
 ---
 
 <!-- field: summary -->
@@ -52,11 +52,11 @@ The differential test passes for file digest, stdin digest, --check valid,
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd031-sha1sum](../software-requirements/srd031-sha1sum.md) [AC1](../software-requirements/srd031-sha1sum.md#ac1)
+- [srd031-sha1sum](../software-requirements/srd031-sha1sum.md) [AC2](../software-requirements/srd031-sha1sum.md#ac2)
+- [srd031-sha1sum](../software-requirements/srd031-sha1sum.md) [AC3](../software-requirements/srd031-sha1sum.md#ac3)
+- [srd031-sha1sum](../software-requirements/srd031-sha1sum.md) [AC4](../software-requirements/srd031-sha1sum.md#ac4)
+- [srd031-sha1sum](../software-requirements/srd031-sha1sum.md) [AC5](../software-requirements/srd031-sha1sum.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

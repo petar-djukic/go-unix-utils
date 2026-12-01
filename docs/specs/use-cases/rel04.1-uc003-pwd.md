@@ -1,7 +1,7 @@
 ---
 id: rel04.1-uc003-pwd
 title: "Print working directory via pwd"
-test_suite: test-rel-04.1
+test_suite: test-rel04.1
 ---
 
 <!-- field: summary -->
@@ -52,10 +52,10 @@ and error cases), confirming full parity with gpwd.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd051-pwd](../software-requirements/srd051-pwd.md) [AC1](../software-requirements/srd051-pwd.md#ac1)
+- [srd051-pwd](../software-requirements/srd051-pwd.md) [AC2](../software-requirements/srd051-pwd.md#ac2)
+- [srd051-pwd](../software-requirements/srd051-pwd.md) [AC3](../software-requirements/srd051-pwd.md#ac3)
+- [srd051-pwd](../software-requirements/srd051-pwd.md) [AC4](../software-requirements/srd051-pwd.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

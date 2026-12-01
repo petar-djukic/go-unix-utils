@@ -1,7 +1,7 @@
 ---
 id: rel08.1-uc007-printf
 title: "Format and print data via printf"
-test_suite: test-rel-08.1
+test_suite: test-rel08.1
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ exit code parity with gprintf.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd073-printf](../software-requirements/srd073-printf.md) [AC1](../software-requirements/srd073-printf.md#ac1)
+- [srd073-printf](../software-requirements/srd073-printf.md) [AC2](../software-requirements/srd073-printf.md#ac2)
+- [srd073-printf](../software-requirements/srd073-printf.md) [AC3](../software-requirements/srd073-printf.md#ac3)
+- [srd073-printf](../software-requirements/srd073-printf.md) [AC4](../software-requirements/srd073-printf.md#ac4)
+- [srd073-printf](../software-requirements/srd073-printf.md) [AC5](../software-requirements/srd073-printf.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

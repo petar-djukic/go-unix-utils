@@ -1,7 +1,7 @@
 ---
 id: rel05.0-uc004-fold
 title: "Wrap long lines to a fixed width via fold"
-test_suite: test-rel-05.0
+test_suite: test-rel05.0
 ---
 
 <!-- field: summary -->
@@ -52,12 +52,12 @@ tab-containing input, and short-line passthrough, confirming full parity with gf
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd023-fold](../software-requirements/srd023-fold.md) [AC1](../software-requirements/srd023-fold.md#ac1)
+- [srd023-fold](../software-requirements/srd023-fold.md) [AC2](../software-requirements/srd023-fold.md#ac2)
+- [srd023-fold](../software-requirements/srd023-fold.md) [AC3](../software-requirements/srd023-fold.md#ac3)
+- [srd023-fold](../software-requirements/srd023-fold.md) [AC4](../software-requirements/srd023-fold.md#ac4)
+- [srd023-fold](../software-requirements/srd023-fold.md) [AC5](../software-requirements/srd023-fold.md#ac5)
+- [srd023-fold](../software-requirements/srd023-fold.md) [AC6](../software-requirements/srd023-fold.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

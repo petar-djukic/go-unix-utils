@@ -1,7 +1,7 @@
 ---
 id: rel02.2-uc001-head
 title: "Print the first lines or bytes of files via head"
-test_suite: test-rel-02.2
+test_suite: test-rel02.2
 ---
 
 <!-- field: summary -->
@@ -50,13 +50,13 @@ The differential test passes for default, -n, -c, negative counts, multi-file,
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd018-head](../software-requirements/srd018-head.md) [AC1](../software-requirements/srd018-head.md#ac1)
+- [srd018-head](../software-requirements/srd018-head.md) [AC2](../software-requirements/srd018-head.md#ac2)
+- [srd018-head](../software-requirements/srd018-head.md) [AC3](../software-requirements/srd018-head.md#ac3)
+- [srd018-head](../software-requirements/srd018-head.md) [AC4](../software-requirements/srd018-head.md#ac4)
+- [srd018-head](../software-requirements/srd018-head.md) [AC5](../software-requirements/srd018-head.md#ac5)
+- [srd018-head](../software-requirements/srd018-head.md) [AC6](../software-requirements/srd018-head.md#ac6)
+- [srd018-head](../software-requirements/srd018-head.md) [AC7](../software-requirements/srd018-head.md#ac7)
 
 <!-- sc: S2 -->
 ### S2
@@ -68,7 +68,7 @@ required for negative counts versus the streaming approach for positive counts.
 <!-- field: traces -->
 #### Traces
 
-- AC3
+- [srd018-head](../software-requirements/srd018-head.md) [AC3](../software-requirements/srd018-head.md#ac3)
 
 <!-- field: out_of_scope -->
 ## Out of scope

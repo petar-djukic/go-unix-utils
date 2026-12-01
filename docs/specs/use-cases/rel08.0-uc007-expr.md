@@ -1,7 +1,7 @@
 ---
 id: rel08.0-uc007-expr
 title: "Evaluate expressions via expr"
-test_suite: test-rel-08.0
+test_suite: test-rel08.0
 ---
 
 <!-- field: summary -->
@@ -50,12 +50,12 @@ errors, confirming byte-for-byte stdout and exit code parity with gexpr.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd066-expr](../software-requirements/srd066-expr.md) [AC1](../software-requirements/srd066-expr.md#ac1)
+- [srd066-expr](../software-requirements/srd066-expr.md) [AC2](../software-requirements/srd066-expr.md#ac2)
+- [srd066-expr](../software-requirements/srd066-expr.md) [AC3](../software-requirements/srd066-expr.md#ac3)
+- [srd066-expr](../software-requirements/srd066-expr.md) [AC4](../software-requirements/srd066-expr.md#ac4)
+- [srd066-expr](../software-requirements/srd066-expr.md) [AC5](../software-requirements/srd066-expr.md#ac5)
+- [srd066-expr](../software-requirements/srd066-expr.md) [AC6](../software-requirements/srd066-expr.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

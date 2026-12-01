@@ -1,7 +1,7 @@
 ---
 id: rel09.1-uc001-base32
 title: "Encode and decode Base32 data via base32"
-test_suite: test-rel-09.1
+test_suite: test-rel09.1
 ---
 
 <!-- field: summary -->
@@ -51,10 +51,10 @@ and error cases, confirming full parity with gbase32.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd079-base32](../software-requirements/srd079-base32.md) [AC1](../software-requirements/srd079-base32.md#ac1)
+- [srd079-base32](../software-requirements/srd079-base32.md) [AC2](../software-requirements/srd079-base32.md#ac2)
+- [srd079-base32](../software-requirements/srd079-base32.md) [AC3](../software-requirements/srd079-base32.md#ac3)
+- [srd079-base32](../software-requirements/srd079-base32.md) [AC4](../software-requirements/srd079-base32.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

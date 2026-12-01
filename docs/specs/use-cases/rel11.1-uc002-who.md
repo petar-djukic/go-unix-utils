@@ -1,7 +1,7 @@
 ---
 id: rel11.1-uc002-who
 title: "Show who is logged on via who"
-test_suite: test-rel-11.1
+test_suite: test-rel11.1
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gwho.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd097-who](../software-requirements/srd097-who.md) [AC1](../software-requirements/srd097-who.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel02.1-uc001-tee
 title: "Copy stdin to stdout and files via tee"
-test_suite: test-rel-02.1
+test_suite: test-rel02.1
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ passthrough, and write-error cases, confirming full parity with gtee.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd017-tee](../software-requirements/srd017-tee.md) [AC1](../software-requirements/srd017-tee.md#ac1)
+- [srd017-tee](../software-requirements/srd017-tee.md) [AC2](../software-requirements/srd017-tee.md#ac2)
+- [srd017-tee](../software-requirements/srd017-tee.md) [AC3](../software-requirements/srd017-tee.md#ac3)
+- [srd017-tee](../software-requirements/srd017-tee.md) [AC4](../software-requirements/srd017-tee.md#ac4)
+- [srd017-tee](../software-requirements/srd017-tee.md) [AC5](../software-requirements/srd017-tee.md#ac5)
 
 <!-- sc: S2 -->
 ### S2
@@ -67,7 +67,7 @@ validates error-recovery across multiple output streams.
 <!-- field: traces -->
 #### Traces
 
-- AC4
+- [srd017-tee](../software-requirements/srd017-tee.md) [AC4](../software-requirements/srd017-tee.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

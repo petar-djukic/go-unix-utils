@@ -1,7 +1,7 @@
 ---
 id: rel05.0-uc003-nl
 title: "Number lines of files via nl"
-test_suite: test-rel-05.0
+test_suite: test-rel05.0
 ---
 
 <!-- field: summary -->
@@ -53,12 +53,12 @@ parity with gnl.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd022-nl](../software-requirements/srd022-nl.md) [AC1](../software-requirements/srd022-nl.md#ac1)
+- [srd022-nl](../software-requirements/srd022-nl.md) [AC2](../software-requirements/srd022-nl.md#ac2)
+- [srd022-nl](../software-requirements/srd022-nl.md) [AC3](../software-requirements/srd022-nl.md#ac3)
+- [srd022-nl](../software-requirements/srd022-nl.md) [AC4](../software-requirements/srd022-nl.md#ac4)
+- [srd022-nl](../software-requirements/srd022-nl.md) [AC5](../software-requirements/srd022-nl.md#ac5)
+- [srd022-nl](../software-requirements/srd022-nl.md) [AC6](../software-requirements/srd022-nl.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

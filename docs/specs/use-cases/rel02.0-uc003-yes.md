@@ -1,7 +1,7 @@
 ---
 id: rel02.0-uc003-yes
 title: "Repeatedly output a string via yes"
-test_suite: test-rel-02.0
+test_suite: test-rel02.0
 ---
 
 <!-- field: summary -->
@@ -50,11 +50,11 @@ separator cases, confirming output and SIGPIPE handling match gyes.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd012-yes](../software-requirements/srd012-yes.md) [AC1](../software-requirements/srd012-yes.md#ac1)
+- [srd012-yes](../software-requirements/srd012-yes.md) [AC2](../software-requirements/srd012-yes.md#ac2)
+- [srd012-yes](../software-requirements/srd012-yes.md) [AC3](../software-requirements/srd012-yes.md#ac3)
+- [srd012-yes](../software-requirements/srd012-yes.md) [AC4](../software-requirements/srd012-yes.md#ac4)
+- [srd012-yes](../software-requirements/srd012-yes.md) [AC5](../software-requirements/srd012-yes.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

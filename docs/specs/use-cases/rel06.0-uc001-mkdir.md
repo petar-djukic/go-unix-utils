@@ -1,7 +1,7 @@
 ---
 id: rel06.0-uc001-mkdir
 title: "Create directories via mkdir"
-test_suite: test-rel-06.0
+test_suite: test-rel06.0
 ---
 
 <!-- field: summary -->
@@ -52,12 +52,12 @@ full parity with gmkdir.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd034-mkdir](../software-requirements/srd034-mkdir.md) [AC1](../software-requirements/srd034-mkdir.md#ac1)
+- [srd034-mkdir](../software-requirements/srd034-mkdir.md) [AC2](../software-requirements/srd034-mkdir.md#ac2)
+- [srd034-mkdir](../software-requirements/srd034-mkdir.md) [AC3](../software-requirements/srd034-mkdir.md#ac3)
+- [srd034-mkdir](../software-requirements/srd034-mkdir.md) [AC4](../software-requirements/srd034-mkdir.md#ac4)
+- [srd034-mkdir](../software-requirements/srd034-mkdir.md) [AC5](../software-requirements/srd034-mkdir.md#ac5)
+- [srd034-mkdir](../software-requirements/srd034-mkdir.md) [AC6](../software-requirements/srd034-mkdir.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

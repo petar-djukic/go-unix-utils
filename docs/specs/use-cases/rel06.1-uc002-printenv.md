@@ -1,7 +1,7 @@
 ---
 id: rel06.1-uc002-printenv
 title: "Print environment variables via printenv"
-test_suite: test-rel-06.1
+test_suite: test-rel06.1
 ---
 
 <!-- field: summary -->
@@ -53,12 +53,12 @@ full parity with gprintenv.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd040-printenv](../software-requirements/srd040-printenv.md) [AC1](../software-requirements/srd040-printenv.md#ac1)
+- [srd040-printenv](../software-requirements/srd040-printenv.md) [AC2](../software-requirements/srd040-printenv.md#ac2)
+- [srd040-printenv](../software-requirements/srd040-printenv.md) [AC3](../software-requirements/srd040-printenv.md#ac3)
+- [srd040-printenv](../software-requirements/srd040-printenv.md) [AC4](../software-requirements/srd040-printenv.md#ac4)
+- [srd040-printenv](../software-requirements/srd040-printenv.md) [AC5](../software-requirements/srd040-printenv.md#ac5)
+- [srd040-printenv](../software-requirements/srd040-printenv.md) [AC6](../software-requirements/srd040-printenv.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

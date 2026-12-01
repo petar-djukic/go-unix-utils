@@ -1,7 +1,7 @@
 ---
 id: rel10.1-uc003-chown
 title: "Change file owner and group via chown"
-test_suite: test-rel-10.1
+test_suite: test-rel10.1
 ---
 
 <!-- field: summary -->
@@ -52,11 +52,11 @@ parity with gchown.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd091-chown](../software-requirements/srd091-chown.md) [AC1](../software-requirements/srd091-chown.md#ac1)
+- [srd091-chown](../software-requirements/srd091-chown.md) [AC2](../software-requirements/srd091-chown.md#ac2)
+- [srd091-chown](../software-requirements/srd091-chown.md) [AC3](../software-requirements/srd091-chown.md#ac3)
+- [srd091-chown](../software-requirements/srd091-chown.md) [AC4](../software-requirements/srd091-chown.md#ac4)
+- [srd091-chown](../software-requirements/srd091-chown.md) [AC5](../software-requirements/srd091-chown.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

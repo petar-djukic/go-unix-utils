@@ -1,7 +1,7 @@
 ---
 id: rel04.1-uc001-realpath
 title: "Resolve absolute paths via realpath"
-test_suite: test-rel-04.1
+test_suite: test-rel04.1
 ---
 
 <!-- field: summary -->
@@ -53,10 +53,10 @@ full parity with grealpath.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd049-realpath](../software-requirements/srd049-realpath.md) [AC1](../software-requirements/srd049-realpath.md#ac1)
+- [srd049-realpath](../software-requirements/srd049-realpath.md) [AC2](../software-requirements/srd049-realpath.md#ac2)
+- [srd049-realpath](../software-requirements/srd049-realpath.md) [AC3](../software-requirements/srd049-realpath.md#ac3)
+- [srd049-realpath](../software-requirements/srd049-realpath.md) [AC4](../software-requirements/srd049-realpath.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

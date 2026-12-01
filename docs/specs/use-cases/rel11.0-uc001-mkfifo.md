@@ -1,7 +1,7 @@
 ---
 id: rel11.0-uc001-mkfifo
 title: "Create named pipes via mkfifo"
-test_suite: test-rel-11.0
+test_suite: test-rel11.0
 ---
 
 <!-- field: summary -->
@@ -49,10 +49,10 @@ names, and error cases, confirming full parity with gmkfifo.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd092-mkfifo](../software-requirements/srd092-mkfifo.md) [AC1](../software-requirements/srd092-mkfifo.md#ac1)
+- [srd092-mkfifo](../software-requirements/srd092-mkfifo.md) [AC2](../software-requirements/srd092-mkfifo.md#ac2)
+- [srd092-mkfifo](../software-requirements/srd092-mkfifo.md) [AC3](../software-requirements/srd092-mkfifo.md#ac3)
+- [srd092-mkfifo](../software-requirements/srd092-mkfifo.md) [AC4](../software-requirements/srd092-mkfifo.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

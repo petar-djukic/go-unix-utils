@@ -1,7 +1,7 @@
 ---
 id: rel12.1-uc001-tsort
 title: "Perform topological sort via tsort"
-test_suite: test-rel-12.1
+test_suite: test-rel12.1
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gtsort.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd102-tsort](../software-requirements/srd102-tsort.md) [AC1](../software-requirements/srd102-tsort.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

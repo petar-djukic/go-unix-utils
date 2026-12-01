@@ -1,7 +1,7 @@
 ---
 id: rel05.3-uc002-comm
 title: "Compare two sorted files line by line via comm"
-test_suite: test-rel-05.3
+test_suite: test-rel05.3
 ---
 
 <!-- field: summary -->
@@ -54,12 +54,12 @@ confirming full parity with gcomm.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd029-comm](../software-requirements/srd029-comm.md) [AC1](../software-requirements/srd029-comm.md#ac1)
+- [srd029-comm](../software-requirements/srd029-comm.md) [AC2](../software-requirements/srd029-comm.md#ac2)
+- [srd029-comm](../software-requirements/srd029-comm.md) [AC3](../software-requirements/srd029-comm.md#ac3)
+- [srd029-comm](../software-requirements/srd029-comm.md) [AC4](../software-requirements/srd029-comm.md#ac4)
+- [srd029-comm](../software-requirements/srd029-comm.md) [AC5](../software-requirements/srd029-comm.md#ac5)
+- [srd029-comm](../software-requirements/srd029-comm.md) [AC6](../software-requirements/srd029-comm.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

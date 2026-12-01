@@ -1,7 +1,7 @@
 ---
 id: rel10.1-uc002-chgrp
 title: "Change group ownership via chgrp"
-test_suite: test-rel-10.1
+test_suite: test-rel10.1
 ---
 
 <!-- field: summary -->
@@ -50,10 +50,10 @@ handling, reference mode, and error cases, confirming full parity with gchgrp.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd090-chgrp](../software-requirements/srd090-chgrp.md) [AC1](../software-requirements/srd090-chgrp.md#ac1)
+- [srd090-chgrp](../software-requirements/srd090-chgrp.md) [AC2](../software-requirements/srd090-chgrp.md#ac2)
+- [srd090-chgrp](../software-requirements/srd090-chgrp.md) [AC3](../software-requirements/srd090-chgrp.md#ac3)
+- [srd090-chgrp](../software-requirements/srd090-chgrp.md) [AC4](../software-requirements/srd090-chgrp.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

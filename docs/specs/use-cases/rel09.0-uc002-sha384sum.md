@@ -1,7 +1,7 @@
 ---
 id: rel09.0-uc002-sha384sum
 title: "Compute and verify SHA-384 digests via sha384sum"
-test_suite: test-rel-09.0
+test_suite: test-rel09.0
 ---
 
 <!-- field: summary -->
@@ -52,11 +52,11 @@ The differential test passes for file digest, stdin digest, --check valid,
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd075-sha384sum](../software-requirements/srd075-sha384sum.md) [AC1](../software-requirements/srd075-sha384sum.md#ac1)
+- [srd075-sha384sum](../software-requirements/srd075-sha384sum.md) [AC2](../software-requirements/srd075-sha384sum.md#ac2)
+- [srd075-sha384sum](../software-requirements/srd075-sha384sum.md) [AC3](../software-requirements/srd075-sha384sum.md#ac3)
+- [srd075-sha384sum](../software-requirements/srd075-sha384sum.md) [AC4](../software-requirements/srd075-sha384sum.md#ac4)
+- [srd075-sha384sum](../software-requirements/srd075-sha384sum.md) [AC5](../software-requirements/srd075-sha384sum.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

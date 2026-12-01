@@ -1,7 +1,7 @@
 ---
 id: rel06.1-uc001-env
 title: "Run a command in a modified environment via env"
-test_suite: test-rel-06.1
+test_suite: test-rel06.1
 ---
 
 <!-- field: summary -->
@@ -52,12 +52,12 @@ genv.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd039-env](../software-requirements/srd039-env.md) [AC1](../software-requirements/srd039-env.md#ac1)
+- [srd039-env](../software-requirements/srd039-env.md) [AC2](../software-requirements/srd039-env.md#ac2)
+- [srd039-env](../software-requirements/srd039-env.md) [AC3](../software-requirements/srd039-env.md#ac3)
+- [srd039-env](../software-requirements/srd039-env.md) [AC4](../software-requirements/srd039-env.md#ac4)
+- [srd039-env](../software-requirements/srd039-env.md) [AC5](../software-requirements/srd039-env.md#ac5)
+- [srd039-env](../software-requirements/srd039-env.md) [AC6](../software-requirements/srd039-env.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

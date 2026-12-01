@@ -1,7 +1,7 @@
 ---
 id: rel06.1-uc005-groups
 title: "Print group memberships via groups"
-test_suite: test-rel-06.1
+test_suite: test-rel06.1
 ---
 
 <!-- field: summary -->
@@ -51,12 +51,12 @@ users, confirming full parity with ggroups.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd043-groups](../software-requirements/srd043-groups.md) [AC1](../software-requirements/srd043-groups.md#ac1)
+- [srd043-groups](../software-requirements/srd043-groups.md) [AC2](../software-requirements/srd043-groups.md#ac2)
+- [srd043-groups](../software-requirements/srd043-groups.md) [AC3](../software-requirements/srd043-groups.md#ac3)
+- [srd043-groups](../software-requirements/srd043-groups.md) [AC4](../software-requirements/srd043-groups.md#ac4)
+- [srd043-groups](../software-requirements/srd043-groups.md) [AC5](../software-requirements/srd043-groups.md#ac5)
+- [srd043-groups](../software-requirements/srd043-groups.md) [AC6](../software-requirements/srd043-groups.md#ac6)
 
 <!-- field: out_of_scope -->
 ## Out of scope

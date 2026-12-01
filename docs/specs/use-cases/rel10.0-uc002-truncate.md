@@ -1,7 +1,7 @@
 ---
 id: rel10.0-uc002-truncate
 title: "Shrink or extend file size via truncate"
-test_suite: test-rel-10.0
+test_suite: test-rel10.0
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ file, no-create mode, and error cases, confirming full parity with gtruncate.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd083-truncate](../software-requirements/srd083-truncate.md) [AC1](../software-requirements/srd083-truncate.md#ac1)
+- [srd083-truncate](../software-requirements/srd083-truncate.md) [AC2](../software-requirements/srd083-truncate.md#ac2)
+- [srd083-truncate](../software-requirements/srd083-truncate.md) [AC3](../software-requirements/srd083-truncate.md#ac3)
+- [srd083-truncate](../software-requirements/srd083-truncate.md) [AC4](../software-requirements/srd083-truncate.md#ac4)
+- [srd083-truncate](../software-requirements/srd083-truncate.md) [AC5](../software-requirements/srd083-truncate.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

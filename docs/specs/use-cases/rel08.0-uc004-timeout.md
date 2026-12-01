@@ -1,7 +1,7 @@
 ---
 id: rel08.0-uc004-timeout
 title: "Run command with time limit via timeout"
-test_suite: test-rel-08.0
+test_suite: test-rel08.0
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ preserve-status, and error cases, confirming exit code parity with gtimeout.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd063-timeout](../software-requirements/srd063-timeout.md) [AC1](../software-requirements/srd063-timeout.md#ac1)
+- [srd063-timeout](../software-requirements/srd063-timeout.md) [AC2](../software-requirements/srd063-timeout.md#ac2)
+- [srd063-timeout](../software-requirements/srd063-timeout.md) [AC3](../software-requirements/srd063-timeout.md#ac3)
+- [srd063-timeout](../software-requirements/srd063-timeout.md) [AC4](../software-requirements/srd063-timeout.md#ac4)
+- [srd063-timeout](../software-requirements/srd063-timeout.md) [AC5](../software-requirements/srd063-timeout.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

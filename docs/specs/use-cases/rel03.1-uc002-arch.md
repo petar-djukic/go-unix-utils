@@ -1,7 +1,7 @@
 ---
 id: rel03.1-uc002-arch
 title: "Print machine hardware name via arch"
-test_suite: test-rel-03.1
+test_suite: test-rel03.1
 ---
 
 <!-- field: summary -->
@@ -50,9 +50,9 @@ operand, unknown flag), confirming full parity with garch.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
+- [srd045-arch](../software-requirements/srd045-arch.md) [AC1](../software-requirements/srd045-arch.md#ac1)
+- [srd045-arch](../software-requirements/srd045-arch.md) [AC2](../software-requirements/srd045-arch.md#ac2)
+- [srd045-arch](../software-requirements/srd045-arch.md) [AC3](../software-requirements/srd045-arch.md#ac3)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel11.0-uc004-nohup
 title: "Run commands immune to hangups via nohup"
-test_suite: test-rel-11.0
+test_suite: test-rel11.0
 ---
 
 <!-- field: summary -->
@@ -51,10 +51,10 @@ stderr redirection, and error cases, confirming full parity with gnohup.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd095-nohup](../software-requirements/srd095-nohup.md) [AC1](../software-requirements/srd095-nohup.md#ac1)
+- [srd095-nohup](../software-requirements/srd095-nohup.md) [AC2](../software-requirements/srd095-nohup.md#ac2)
+- [srd095-nohup](../software-requirements/srd095-nohup.md) [AC3](../software-requirements/srd095-nohup.md#ac3)
+- [srd095-nohup](../software-requirements/srd095-nohup.md) [AC4](../software-requirements/srd095-nohup.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

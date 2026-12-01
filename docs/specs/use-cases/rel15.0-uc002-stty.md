@@ -1,7 +1,7 @@
 ---
 id: rel15.0-uc002-stty
 title: "Change terminal settings via stty"
-test_suite: test-rel-15.0
+test_suite: test-rel15.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gstty.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd105-stty](../software-requirements/srd105-stty.md) [AC1](../software-requirements/srd105-stty.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

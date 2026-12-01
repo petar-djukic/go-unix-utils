@@ -1,7 +1,7 @@
 ---
 id: rel09.0-uc004-cksum
 title: "Compute CRC checksums and byte counts via cksum"
-test_suite: test-rel-09.0
+test_suite: test-rel09.0
 ---
 
 <!-- field: summary -->
@@ -53,10 +53,10 @@ confirming full parity with gcksum.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd077-cksum](../software-requirements/srd077-cksum.md) [AC1](../software-requirements/srd077-cksum.md#ac1)
+- [srd077-cksum](../software-requirements/srd077-cksum.md) [AC2](../software-requirements/srd077-cksum.md#ac2)
+- [srd077-cksum](../software-requirements/srd077-cksum.md) [AC3](../software-requirements/srd077-cksum.md#ac3)
+- [srd077-cksum](../software-requirements/srd077-cksum.md) [AC4](../software-requirements/srd077-cksum.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

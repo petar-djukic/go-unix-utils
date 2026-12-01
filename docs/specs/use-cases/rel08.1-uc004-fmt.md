@@ -1,7 +1,7 @@
 ---
 id: rel08.1-uc004-fmt
 title: "Reformat text paragraphs via fmt"
-test_suite: test-rel-08.1
+test_suite: test-rel08.1
 ---
 
 <!-- field: summary -->
@@ -51,13 +51,13 @@ confirming output and exit code parity with gfmt.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd070-fmt](../software-requirements/srd070-fmt.md) [AC1](../software-requirements/srd070-fmt.md#ac1)
+- [srd070-fmt](../software-requirements/srd070-fmt.md) [AC2](../software-requirements/srd070-fmt.md#ac2)
+- [srd070-fmt](../software-requirements/srd070-fmt.md) [AC3](../software-requirements/srd070-fmt.md#ac3)
+- [srd070-fmt](../software-requirements/srd070-fmt.md) [AC4](../software-requirements/srd070-fmt.md#ac4)
+- [srd070-fmt](../software-requirements/srd070-fmt.md) [AC5](../software-requirements/srd070-fmt.md#ac5)
+- [srd070-fmt](../software-requirements/srd070-fmt.md) [AC6](../software-requirements/srd070-fmt.md#ac6)
+- [srd070-fmt](../software-requirements/srd070-fmt.md) [AC7](../software-requirements/srd070-fmt.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

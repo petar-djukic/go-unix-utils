@@ -1,7 +1,7 @@
 ---
 id: rel11.1-uc003-pinky
 title: "Display lightweight finger information via pinky"
-test_suite: test-rel-11.1
+test_suite: test-rel11.1
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gpinky.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd098-pinky](../software-requirements/srd098-pinky.md) [AC1](../software-requirements/srd098-pinky.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

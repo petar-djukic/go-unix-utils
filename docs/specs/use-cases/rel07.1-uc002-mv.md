@@ -1,7 +1,7 @@
 ---
 id: rel07.1-uc002-mv
 title: "Move or rename files via mv"
-test_suite: test-rel-07.1
+test_suite: test-rel07.1
 ---
 
 <!-- field: summary -->
@@ -51,13 +51,13 @@ confirming full parity with gmv.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd057-mv](../software-requirements/srd057-mv.md) [AC1](../software-requirements/srd057-mv.md#ac1)
+- [srd057-mv](../software-requirements/srd057-mv.md) [AC2](../software-requirements/srd057-mv.md#ac2)
+- [srd057-mv](../software-requirements/srd057-mv.md) [AC3](../software-requirements/srd057-mv.md#ac3)
+- [srd057-mv](../software-requirements/srd057-mv.md) [AC4](../software-requirements/srd057-mv.md#ac4)
+- [srd057-mv](../software-requirements/srd057-mv.md) [AC5](../software-requirements/srd057-mv.md#ac5)
+- [srd057-mv](../software-requirements/srd057-mv.md) [AC6](../software-requirements/srd057-mv.md#ac6)
+- [srd057-mv](../software-requirements/srd057-mv.md) [AC7](../software-requirements/srd057-mv.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

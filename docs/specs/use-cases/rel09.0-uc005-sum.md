@@ -1,7 +1,7 @@
 ---
 id: rel09.0-uc005-sum
 title: "Compute checksums and block counts via sum"
-test_suite: test-rel-09.0
+test_suite: test-rel09.0
 ---
 
 <!-- field: summary -->
@@ -52,10 +52,10 @@ multi-file input, and error cases, confirming full parity with gsum.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd078-sum](../software-requirements/srd078-sum.md) [AC1](../software-requirements/srd078-sum.md#ac1)
+- [srd078-sum](../software-requirements/srd078-sum.md) [AC2](../software-requirements/srd078-sum.md#ac2)
+- [srd078-sum](../software-requirements/srd078-sum.md) [AC3](../software-requirements/srd078-sum.md#ac3)
+- [srd078-sum](../software-requirements/srd078-sum.md) [AC4](../software-requirements/srd078-sum.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

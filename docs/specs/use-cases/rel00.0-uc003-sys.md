@@ -1,7 +1,7 @@
 ---
 id: rel00.0-uc003-sys
 title: "Query terminal width, stat files, and handle signals via pkg/sys"
-test_suite: test-rel-00.0
+test_suite: test-rel00.0
 ---
 
 <!-- field: summary -->
@@ -54,12 +54,12 @@ go test ./pkg/sys/... passes on darwin/arm64, validating all three API surfaces
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd002-sys](../software-requirements/srd002-sys.md) [AC1](../software-requirements/srd002-sys.md#ac1)
+- [srd002-sys](../software-requirements/srd002-sys.md) [AC2](../software-requirements/srd002-sys.md#ac2)
+- [srd002-sys](../software-requirements/srd002-sys.md) [AC3](../software-requirements/srd002-sys.md#ac3)
+- [srd002-sys](../software-requirements/srd002-sys.md) [AC4](../software-requirements/srd002-sys.md#ac4)
+- [srd002-sys](../software-requirements/srd002-sys.md) [AC5](../software-requirements/srd002-sys.md#ac5)
+- [srd002-sys](../software-requirements/srd002-sys.md) [AC6](../software-requirements/srd002-sys.md#ac6)
 
 <!-- sc: S2 -->
 ### S2
@@ -71,8 +71,8 @@ Darwin/Linux abstraction layer preserves the Stat/Lstat distinction.
 <!-- field: traces -->
 #### Traces
 
-- AC2
-- AC3
+- [srd002-sys](../software-requirements/srd002-sys.md) [AC2](../software-requirements/srd002-sys.md#ac2)
+- [srd002-sys](../software-requirements/srd002-sys.md) [AC3](../software-requirements/srd002-sys.md#ac3)
 
 <!-- field: out_of_scope -->
 ## Out of scope

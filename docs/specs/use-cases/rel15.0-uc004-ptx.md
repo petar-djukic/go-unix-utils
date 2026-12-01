@@ -1,7 +1,7 @@
 ---
 id: rel15.0-uc004-ptx
 title: "Produce a permuted index via ptx"
-test_suite: test-rel-15.0
+test_suite: test-rel15.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gptx.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd111-ptx](../software-requirements/srd111-ptx.md) [AC1](../software-requirements/srd111-ptx.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

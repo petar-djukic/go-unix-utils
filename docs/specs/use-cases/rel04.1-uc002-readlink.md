@@ -1,7 +1,7 @@
 ---
 id: rel04.1-uc002-readlink
 title: "Print symlink target or canonical path via readlink"
-test_suite: test-rel-04.1
+test_suite: test-rel04.1
 ---
 
 <!-- field: summary -->
@@ -53,10 +53,10 @@ parity with greadlink.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd050-readlink](../software-requirements/srd050-readlink.md) [AC1](../software-requirements/srd050-readlink.md#ac1)
+- [srd050-readlink](../software-requirements/srd050-readlink.md) [AC2](../software-requirements/srd050-readlink.md#ac2)
+- [srd050-readlink](../software-requirements/srd050-readlink.md) [AC3](../software-requirements/srd050-readlink.md#ac3)
+- [srd050-readlink](../software-requirements/srd050-readlink.md) [AC4](../software-requirements/srd050-readlink.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel02.0-uc002-false
 title: "Exit unsuccessfully via false"
-test_suite: test-rel-02.0
+test_suite: test-rel02.0
 ---
 
 <!-- field: summary -->
@@ -49,9 +49,9 @@ exit code 1 parity with gfalse across all invocation patterns.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC4
+- [srd014-false](../software-requirements/srd014-false.md) [AC1](../software-requirements/srd014-false.md#ac1)
+- [srd014-false](../software-requirements/srd014-false.md) [AC2](../software-requirements/srd014-false.md#ac2)
+- [srd014-false](../software-requirements/srd014-false.md) [AC4](../software-requirements/srd014-false.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

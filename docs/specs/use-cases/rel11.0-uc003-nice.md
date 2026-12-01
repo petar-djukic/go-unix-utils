@@ -1,7 +1,7 @@
 ---
 id: rel11.0-uc003-nice
 title: "Run commands with modified priority via nice"
-test_suite: test-rel-11.0
+test_suite: test-rel11.0
 ---
 
 <!-- field: summary -->
@@ -50,10 +50,10 @@ nice value display, and error cases, confirming full parity with gnice.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd094-nice](../software-requirements/srd094-nice.md) [AC1](../software-requirements/srd094-nice.md#ac1)
+- [srd094-nice](../software-requirements/srd094-nice.md) [AC2](../software-requirements/srd094-nice.md#ac2)
+- [srd094-nice](../software-requirements/srd094-nice.md) [AC3](../software-requirements/srd094-nice.md#ac3)
+- [srd094-nice](../software-requirements/srd094-nice.md) [AC4](../software-requirements/srd094-nice.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

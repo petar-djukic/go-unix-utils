@@ -1,7 +1,7 @@
 ---
 id: rel13.0-uc001-df
 title: "Report filesystem disk space usage via df"
-test_suite: test-rel-13.0
+test_suite: test-rel13.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gdf.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd106-df](../software-requirements/srd106-df.md) [AC1](../software-requirements/srd106-df.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

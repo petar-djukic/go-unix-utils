@@ -1,7 +1,7 @@
 ---
 id: rel03.1-uc004-hostname
 title: "Print system hostname via hostname"
-test_suite: test-rel-03.1
+test_suite: test-rel03.1
 ---
 
 <!-- field: summary -->
@@ -50,9 +50,9 @@ operand, unknown flag), confirming full parity with ghostname.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
+- [srd047-hostname](../software-requirements/srd047-hostname.md) [AC1](../software-requirements/srd047-hostname.md#ac1)
+- [srd047-hostname](../software-requirements/srd047-hostname.md) [AC2](../software-requirements/srd047-hostname.md#ac2)
+- [srd047-hostname](../software-requirements/srd047-hostname.md) [AC3](../software-requirements/srd047-hostname.md#ac3)
 
 <!-- field: out_of_scope -->
 ## Out of scope

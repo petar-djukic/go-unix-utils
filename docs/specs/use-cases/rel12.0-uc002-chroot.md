@@ -1,7 +1,7 @@
 ---
 id: rel12.0-uc002-chroot
 title: "Run commands in a changed root via chroot"
-test_suite: test-rel-12.0
+test_suite: test-rel12.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gchroot.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd100-chroot](../software-requirements/srd100-chroot.md) [AC1](../software-requirements/srd100-chroot.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel07.1-uc003-rm
 title: "Remove files or directories via rm"
-test_suite: test-rel-07.1
+test_suite: test-rel07.1
 ---
 
 <!-- field: summary -->
@@ -51,13 +51,13 @@ parity with grm.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd058-rm](../software-requirements/srd058-rm.md) [AC1](../software-requirements/srd058-rm.md#ac1)
+- [srd058-rm](../software-requirements/srd058-rm.md) [AC2](../software-requirements/srd058-rm.md#ac2)
+- [srd058-rm](../software-requirements/srd058-rm.md) [AC3](../software-requirements/srd058-rm.md#ac3)
+- [srd058-rm](../software-requirements/srd058-rm.md) [AC4](../software-requirements/srd058-rm.md#ac4)
+- [srd058-rm](../software-requirements/srd058-rm.md) [AC5](../software-requirements/srd058-rm.md#ac5)
+- [srd058-rm](../software-requirements/srd058-rm.md) [AC6](../software-requirements/srd058-rm.md#ac6)
+- [srd058-rm](../software-requirements/srd058-rm.md) [AC7](../software-requirements/srd058-rm.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

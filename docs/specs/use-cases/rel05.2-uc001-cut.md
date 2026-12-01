@@ -1,7 +1,7 @@
 ---
 id: rel05.2-uc001-cut
 title: "Extract fields and byte ranges from lines via cut"
-test_suite: test-rel-05.2
+test_suite: test-rel05.2
 ---
 
 <!-- field: summary -->
@@ -53,13 +53,13 @@ confirming full parity with gcut.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
-- AC7
+- [srd026-cut](../software-requirements/srd026-cut.md) [AC1](../software-requirements/srd026-cut.md#ac1)
+- [srd026-cut](../software-requirements/srd026-cut.md) [AC2](../software-requirements/srd026-cut.md#ac2)
+- [srd026-cut](../software-requirements/srd026-cut.md) [AC3](../software-requirements/srd026-cut.md#ac3)
+- [srd026-cut](../software-requirements/srd026-cut.md) [AC4](../software-requirements/srd026-cut.md#ac4)
+- [srd026-cut](../software-requirements/srd026-cut.md) [AC5](../software-requirements/srd026-cut.md#ac5)
+- [srd026-cut](../software-requirements/srd026-cut.md) [AC6](../software-requirements/srd026-cut.md#ac6)
+- [srd026-cut](../software-requirements/srd026-cut.md) [AC7](../software-requirements/srd026-cut.md#ac7)
 
 <!-- field: out_of_scope -->
 ## Out of scope

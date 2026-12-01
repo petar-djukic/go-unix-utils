@@ -1,7 +1,7 @@
 ---
 id: rel13.0-uc003-vdir
 title: "List directory contents verbosely via vdir"
-test_suite: test-rel-13.0
+test_suite: test-rel13.0
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gvdir.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd108-vdir](../software-requirements/srd108-vdir.md) [AC1](../software-requirements/srd108-vdir.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

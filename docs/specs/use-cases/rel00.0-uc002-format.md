@@ -1,7 +1,7 @@
 ---
 id: rel00.0-uc002-format
 title: "Format output with columns, color, and human-readable sizes"
-test_suite: test-rel-00.0
+test_suite: test-rel00.0
 ---
 
 <!-- field: summary -->
@@ -55,12 +55,12 @@ color control, human-readable sizes) in a single test run.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
-- AC6
+- [srd003-format](../software-requirements/srd003-format.md) [AC1](../software-requirements/srd003-format.md#ac1)
+- [srd003-format](../software-requirements/srd003-format.md) [AC2](../software-requirements/srd003-format.md#ac2)
+- [srd003-format](../software-requirements/srd003-format.md) [AC3](../software-requirements/srd003-format.md#ac3)
+- [srd003-format](../software-requirements/srd003-format.md) [AC4](../software-requirements/srd003-format.md#ac4)
+- [srd003-format](../software-requirements/srd003-format.md) [AC5](../software-requirements/srd003-format.md#ac5)
+- [srd003-format](../software-requirements/srd003-format.md) [AC6](../software-requirements/srd003-format.md#ac6)
 
 <!-- sc: S2 -->
 ### S2
@@ -71,8 +71,8 @@ all ANSI output, confirming the color subsystem interacts correctly with pkg/sys
 <!-- field: traces -->
 #### Traces
 
-- AC3
-- AC5
+- [srd003-format](../software-requirements/srd003-format.md) [AC3](../software-requirements/srd003-format.md#ac3)
+- [srd003-format](../software-requirements/srd003-format.md) [AC5](../software-requirements/srd003-format.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

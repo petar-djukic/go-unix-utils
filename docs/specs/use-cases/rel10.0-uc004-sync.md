@@ -1,7 +1,7 @@
 ---
 id: rel10.0-uc004-sync
 title: "Synchronize cached writes to storage via sync"
-test_suite: test-rel-10.0
+test_suite: test-rel10.0
 ---
 
 <!-- field: summary -->
@@ -51,10 +51,10 @@ filesystem sync, and error cases, confirming full parity with gsync.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd085-sync](../software-requirements/srd085-sync.md) [AC1](../software-requirements/srd085-sync.md#ac1)
+- [srd085-sync](../software-requirements/srd085-sync.md) [AC2](../software-requirements/srd085-sync.md#ac2)
+- [srd085-sync](../software-requirements/srd085-sync.md) [AC3](../software-requirements/srd085-sync.md#ac3)
+- [srd085-sync](../software-requirements/srd085-sync.md) [AC4](../software-requirements/srd085-sync.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

@@ -1,7 +1,7 @@
 ---
 id: rel09.0-uc001-sha224sum
 title: "Compute and verify SHA-224 digests via sha224sum"
-test_suite: test-rel-09.0
+test_suite: test-rel09.0
 ---
 
 <!-- field: summary -->
@@ -52,11 +52,11 @@ The differential test passes for file digest, stdin digest, --check valid,
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd074-sha224sum](../software-requirements/srd074-sha224sum.md) [AC1](../software-requirements/srd074-sha224sum.md#ac1)
+- [srd074-sha224sum](../software-requirements/srd074-sha224sum.md) [AC2](../software-requirements/srd074-sha224sum.md#ac2)
+- [srd074-sha224sum](../software-requirements/srd074-sha224sum.md) [AC3](../software-requirements/srd074-sha224sum.md#ac3)
+- [srd074-sha224sum](../software-requirements/srd074-sha224sum.md) [AC4](../software-requirements/srd074-sha224sum.md#ac4)
+- [srd074-sha224sum](../software-requirements/srd074-sha224sum.md) [AC5](../software-requirements/srd074-sha224sum.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

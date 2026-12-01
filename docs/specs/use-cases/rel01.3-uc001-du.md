@@ -1,7 +1,7 @@
 ---
 id: rel01.3-uc001-du
 title: "Report recursive directory disk usage via du"
-test_suite: test-rel-01.3
+test_suite: test-rel01.3
 ---
 
 <!-- field: summary -->
@@ -57,12 +57,12 @@ implementation against gdu in a single test run.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC5
-- AC7
-- AC9
+- [srd009-du](../software-requirements/srd009-du.md) [AC1](../software-requirements/srd009-du.md#ac1)
+- [srd009-du](../software-requirements/srd009-du.md) [AC2](../software-requirements/srd009-du.md#ac2)
+- [srd009-du](../software-requirements/srd009-du.md) [AC3](../software-requirements/srd009-du.md#ac3)
+- [srd009-du](../software-requirements/srd009-du.md) [AC5](../software-requirements/srd009-du.md#ac5)
+- [srd009-du](../software-requirements/srd009-du.md) [AC7](../software-requirements/srd009-du.md#ac7)
+- [srd009-du](../software-requirements/srd009-du.md) [AC9](../software-requirements/srd009-du.md#ac9)
 
 <!-- sc: S2 -->
 ### S2
@@ -75,7 +75,7 @@ st_ino from Stat).
 <!-- field: traces -->
 #### Traces
 
-- AC4
+- [srd009-du](../software-requirements/srd009-du.md) [AC4](../software-requirements/srd009-du.md#ac4)
 
 <!-- sc: S3 -->
 ### S3
@@ -86,7 +86,7 @@ integration between cmd/du and pkg/format.HumanSize.
 <!-- field: traces -->
 #### Traces
 
-- AC3
+- [srd009-du](../software-requirements/srd009-du.md) [AC3](../software-requirements/srd009-du.md#ac3)
 
 <!-- field: out_of_scope -->
 ## Out of scope

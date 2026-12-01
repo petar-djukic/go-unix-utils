@@ -1,7 +1,7 @@
 ---
 id: rel11.0-uc002-mknod
 title: "Create special files via mknod"
-test_suite: test-rel-11.0
+test_suite: test-rel11.0
 ---
 
 <!-- field: summary -->
@@ -51,10 +51,10 @@ parity with gmknod.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
+- [srd093-mknod](../software-requirements/srd093-mknod.md) [AC1](../software-requirements/srd093-mknod.md#ac1)
+- [srd093-mknod](../software-requirements/srd093-mknod.md) [AC2](../software-requirements/srd093-mknod.md#ac2)
+- [srd093-mknod](../software-requirements/srd093-mknod.md) [AC3](../software-requirements/srd093-mknod.md#ac3)
+- [srd093-mknod](../software-requirements/srd093-mknod.md) [AC4](../software-requirements/srd093-mknod.md#ac4)
 
 <!-- field: out_of_scope -->
 ## Out of scope

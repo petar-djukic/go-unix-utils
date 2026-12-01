@@ -1,7 +1,7 @@
 ---
 id: rel10.1-uc001-chmod
 title: "Change file permission bits via chmod"
-test_suite: test-rel-10.1
+test_suite: test-rel10.1
 ---
 
 <!-- field: summary -->
@@ -52,11 +52,11 @@ with gchmod.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd089-chmod](../software-requirements/srd089-chmod.md) [AC1](../software-requirements/srd089-chmod.md#ac1)
+- [srd089-chmod](../software-requirements/srd089-chmod.md) [AC2](../software-requirements/srd089-chmod.md#ac2)
+- [srd089-chmod](../software-requirements/srd089-chmod.md) [AC3](../software-requirements/srd089-chmod.md#ac3)
+- [srd089-chmod](../software-requirements/srd089-chmod.md) [AC4](../software-requirements/srd089-chmod.md#ac4)
+- [srd089-chmod](../software-requirements/srd089-chmod.md) [AC5](../software-requirements/srd089-chmod.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

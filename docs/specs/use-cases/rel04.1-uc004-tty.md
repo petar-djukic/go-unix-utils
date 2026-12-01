@@ -1,7 +1,7 @@
 ---
 id: rel04.1-uc004-tty
 title: "Print terminal device name via tty"
-test_suite: test-rel-04.1
+test_suite: test-rel04.1
 ---
 
 <!-- field: summary -->
@@ -52,9 +52,9 @@ piped and terminal stdin, confirming full parity with gtty.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
+- [srd052-tty](../software-requirements/srd052-tty.md) [AC1](../software-requirements/srd052-tty.md#ac1)
+- [srd052-tty](../software-requirements/srd052-tty.md) [AC2](../software-requirements/srd052-tty.md#ac2)
+- [srd052-tty](../software-requirements/srd052-tty.md) [AC3](../software-requirements/srd052-tty.md#ac3)
 
 <!-- field: out_of_scope -->
 ## Out of scope

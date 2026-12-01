@@ -1,7 +1,7 @@
 ---
 id: rel08.1-uc001-split
 title: "Split files into pieces via split"
-test_suite: test-rel-08.1
+test_suite: test-rel08.1
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ and exit code parity with gsplit.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd067-split](../software-requirements/srd067-split.md) [AC1](../software-requirements/srd067-split.md#ac1)
+- [srd067-split](../software-requirements/srd067-split.md) [AC2](../software-requirements/srd067-split.md#ac2)
+- [srd067-split](../software-requirements/srd067-split.md) [AC3](../software-requirements/srd067-split.md#ac3)
+- [srd067-split](../software-requirements/srd067-split.md) [AC4](../software-requirements/srd067-split.md#ac4)
+- [srd067-split](../software-requirements/srd067-split.md) [AC5](../software-requirements/srd067-split.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

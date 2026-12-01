@@ -1,7 +1,7 @@
 ---
 id: rel08.0-uc001-date
 title: "Display and format date/time via date"
-test_suite: test-rel-08.0
+test_suite: test-rel08.0
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ cases, confirming output and exit code parity with gdate.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd060-date](../software-requirements/srd060-date.md) [AC1](../software-requirements/srd060-date.md#ac1)
+- [srd060-date](../software-requirements/srd060-date.md) [AC2](../software-requirements/srd060-date.md#ac2)
+- [srd060-date](../software-requirements/srd060-date.md) [AC3](../software-requirements/srd060-date.md#ac3)
+- [srd060-date](../software-requirements/srd060-date.md) [AC4](../software-requirements/srd060-date.md#ac4)
+- [srd060-date](../software-requirements/srd060-date.md) [AC5](../software-requirements/srd060-date.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope

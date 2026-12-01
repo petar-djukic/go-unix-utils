@@ -1,7 +1,7 @@
 ---
 id: rel11.1-uc001-users
 title: "Print login names of logged-in users via users"
-test_suite: test-rel-11.1
+test_suite: test-rel11.1
 ---
 
 <!-- field: summary -->
@@ -49,7 +49,7 @@ full parity with gusers.
 <!-- field: traces -->
 #### Traces
 
-- AC1
+- [srd096-users](../software-requirements/srd096-users.md) [AC1](../software-requirements/srd096-users.md#ac1)
 
 <!-- field: out_of_scope -->
 ## Out of scope

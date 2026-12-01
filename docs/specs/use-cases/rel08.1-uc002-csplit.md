@@ -1,7 +1,7 @@
 ---
 id: rel08.1-uc002-csplit
 title: "Split files at context boundaries via csplit"
-test_suite: test-rel-08.1
+test_suite: test-rel08.1
 ---
 
 <!-- field: summary -->
@@ -51,11 +51,11 @@ with gcsplit.
 <!-- field: traces -->
 #### Traces
 
-- AC1
-- AC2
-- AC3
-- AC4
-- AC5
+- [srd068-csplit](../software-requirements/srd068-csplit.md) [AC1](../software-requirements/srd068-csplit.md#ac1)
+- [srd068-csplit](../software-requirements/srd068-csplit.md) [AC2](../software-requirements/srd068-csplit.md#ac2)
+- [srd068-csplit](../software-requirements/srd068-csplit.md) [AC3](../software-requirements/srd068-csplit.md#ac3)
+- [srd068-csplit](../software-requirements/srd068-csplit.md) [AC4](../software-requirements/srd068-csplit.md#ac4)
+- [srd068-csplit](../software-requirements/srd068-csplit.md) [AC5](../software-requirements/srd068-csplit.md#ac5)
 
 <!-- field: out_of_scope -->
 ## Out of scope
