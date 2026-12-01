@@ -5,6 +5,14 @@ admission:
   require_milestone: true
   require_acceptance_criteria: true
   require_approval: false
+  merge_checks:
+    petar-djukic/go-unix-utils:
+      - name: build
+        command: go build ./...
+      - name: vet
+        command: go vet ./...
+      - name: test
+        command: go test ./...
   # The check is the corpus gate the merge runs on a docs/ change. A
   # repository's code gates are its merge checks, run on a branch that
   # changes anything outside docs/, merged with the default branch; default
@@ -25,14 +33,6 @@ admission:
     - data-milestone
     - work-sections
     - management-filers
-  merge_checks:
-    petar-djukic/go-unix-utils:
-      - name: build
-        command: go build ./...
-      - name: vet
-        command: go vet ./...
-      - name: test
-        command: go test ./...
 escalation:
   blocker_age_days: 14
   waiting_chain_length: 3
