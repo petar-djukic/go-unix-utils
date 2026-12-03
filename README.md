@@ -107,6 +107,8 @@ Seven generation runs are documented in [engineering reports](docs/engineering/)
 
 Runs that compare agents and models on the same issues do not work in this repository. Each one works an arm, a private copy of this repository cut from one baseline tag with the same issues. The arms, each run's request, report and telemetry, and the statistics are in the private repository [petar-djukic/go-unix-utils-runs](https://github.com/petar-djukic/go-unix-utils-runs). This repository takes work only from the arm a person chooses to keep.
 
+An arm is cut from a tag of this repository, its baseline. `arm-baseline-ep002-cat` marks `main` before the first ep002-cat merge, for arms that work that epic. The runs repository's `scripts/cut-arm.sh` cuts an arm, and its README says how to choose a baseline.
+
 <!-- managed:begin: the init and onboard profiles write the text down to managed:end and refresh it on a rerun; write your own notes outside it -->
 # Program system repository
 
