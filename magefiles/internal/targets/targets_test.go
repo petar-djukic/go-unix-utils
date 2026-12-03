@@ -190,7 +190,7 @@ func TestPackagesAreTheCmdUtilities(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list cmd: %v", err)
 	}
-	if want := []string{"version"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"cat", "version"}; !reflect.DeepEqual(names, want) {
 		t.Errorf("packages = %v, want the cmd/ utilities %v", names, want)
 	}
 }
