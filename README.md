@@ -103,6 +103,10 @@ The intended lifecycle: a human writes specifications and tags v0, the pipeline 
 
 Seven generation runs are documented in [engineering reports](docs/engineering/) (eng04 through eng14). These tags are cobbler's and are frozen. `cobbler-baseline` marks the last main commit with cobbler's generated code; from there agents build the code on main, issue by issue, and sdlc-manager's release tags take over.
 
+## Model Comparison Runs
+
+Runs that compare agents and models on the same issues do not work in this repository. Each one works an arm, a private copy of this repository cut from one baseline tag with the same issues. The arms, each run's request, report and telemetry, and the statistics are in the private repository [petar-djukic/go-unix-utils-runs](https://github.com/petar-djukic/go-unix-utils-runs). This repository takes work only from the arm a person chooses to keep.
+
 <!-- managed:begin: the init and onboard profiles write the text down to managed:end and refresh it on a rerun; write your own notes outside it -->
 # Program system repository
 
