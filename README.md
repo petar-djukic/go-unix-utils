@@ -113,6 +113,8 @@ Its `scripts/run-arm.sh` runs the issue orchestrator on an arm. Each run sends a
 
 A run's statistics are read from that export: model calls, tokens, cost, and the seconds in the model, in tools, and in pop and merge, for each issue. The runs repository sets runs of one epic side by side, one column per arm. The cobbler-era cost scripts under `analysis/scripts/` are not part of this: they read Claude Code's transcripts, which a run on opencode does not write.
 
+The first comparison is of two arms on ep002-cat: opencode with ollama-cloud/glm-5.3-flash, and opencode with ollama/qwen3.8:27b-mlx on the same machine. The first merged all three issues for $0.2759; the second merged none, because reading each prompt took longer than opencode waits for an answer. The runs repository's `comparisons/ep002-cat.md` holds the figures side by side, what a read of the merged code found, and the report against in022-sdlc-token-use R3.1. Its README names each provider tried and the login it needs.
+
 <!-- managed:begin: the init and onboard profiles write the text down to managed:end and refresh it on a rerun; write your own notes outside it -->
 # Program system repository
 
