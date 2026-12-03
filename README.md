@@ -109,6 +109,8 @@ Runs that compare agents and models on the same issues do not work in this repos
 
 An arm is cut from a tag of this repository, its baseline. `arm-baseline-ep002-cat` marks `main` before the first ep002-cat merge, for arms that work that epic. The runs repository's `scripts/cut-arm.sh` cuts an arm, and its README says how to choose a baseline.
 
+Its `scripts/run-arm.sh` runs the issue orchestrator on an arm. Each run sends agent-kernel's telemetry and the coding agent's to one OpenTelemetry Collector, a local process built with go, and the run's record keeps the export beside the request and the report.
+
 <!-- managed:begin: the init and onboard profiles write the text down to managed:end and refresh it on a rerun; write your own notes outside it -->
 # Program system repository
 
