@@ -115,6 +115,8 @@ A run's statistics are read from that export: model calls, tokens, cost, and the
 
 The first comparison is of two arms on ep002-cat: opencode with ollama-cloud/glm-5.3-flash, and opencode with ollama/qwen3.8:27b-mlx on the same machine. The first merged all three issues for $0.2759; the second merged none, because reading each prompt took longer than opencode waits for an answer. The runs repository's `comparisons/ep002-cat.md` holds the figures side by side, what a read of the merged code found, and the report against in022-sdlc-token-use R3.1. Its README names each provider tried and the login it needs.
 
+Why the local arm stopped was looked into after it. Ollama 0.40.19's MLX runner drops its prompt cache when the machine is short of memory, so at 40,300 tokens three calls in a row each read the whole prompt, in 320, 264 and 255 s, and opencode's wait of 300 s for an answer ran out. That wait can be raised, and without the cache an issue would still take three to five hours. No second qwen run was made: the local fix failed its trial, Ollama Cloud has no qwen under the stored login, and there is no OpenRouter account to use. The runs repository's README has the measurements under "Why the local arm stopped".
+
 <!-- managed:begin: the init and onboard profiles write the text down to managed:end and refresh it on a rerun; write your own notes outside it -->
 # Program system repository
 
