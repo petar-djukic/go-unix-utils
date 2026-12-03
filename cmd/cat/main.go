@@ -2,14 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 // Command cat concatenates files (or stdin) to stdout. It is the
-// go-unix-utils cat built to srd006-cat R1 to R4: verbatim concatenation of
+// go-unix-utils cat built to srd006-cat R1 to R5: verbatim concatenation of
 // the operands in order, with stdin selected by no operands or by a "-"
 // operand (R1); line numbering with -n and -b (R2); blank-line squeezing
 // with -s (R3), squeezed before it is numbered, the order R3.3 fixes; and
 // the non-printing display flags -v, -E, -T and their -A, -e, -t, -u
 // shortcuts (R4), applied after squeezing in the order R4.9 fixes. The
-// byte-exact error and exit-code contract (R5) is cat's remaining story
-// (st013-cat-3).
+// error and exit-code contract is R5, byte-shaped the way gcat reports it:
+// an operand that cannot be opened or read reports its gcat-shaped line and
+// ends the run with 1 while the remaining operands are still processed
+// (R5.2), a stdout write fault is reported once as gcat's "cat: write
+// error: reason" and ends the run with 1 before the remaining operands
+// (R5.3), and a pipe the downstream consumer has closed ends the run
+// silently with 0, which the SIGPIPE handler pkg/sys installs at startup
+// makes the exit (R5.4).
 package main
 
 import (
@@ -17,10 +23,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/petar-djukic/go-unix-utils/pkg/sys"
 )
@@ -181,25 +187,31 @@ func (o *options) setShort(flag rune) bool {
 	return true
 }
 
-// catPlain concatenates every source to stdout with io.Copy, so the bytes
-// pass through unchanged: binary input survives and no newline is added or
-// removed (srd006-cat R1.4, R1.5). It returns the exit code: 1 when any
-// source failed, with the failure reported to stderr and the remaining
-// sources still processed.
+// catPlain concatenates every source to stdout, the srd006-cat R1 byte
+// passthrough: binary input survives and no newline is added or removed
+// (R1.4, R1.5). It returns the exit code per R5: an operand that cannot be
+// opened or read reports its gcat-shaped line and the remaining operands
+// are still processed (R5.2), while a stdout write fault ends the run
+// through writeErrorStatus (R5.3, R5.4).
 func catPlain(progName string, files []string, stdout, stderr io.Writer) int {
 	status := 0
 	for _, name := range files {
 		src, closer, err := openSource(name)
 		if err != nil {
-			reportOpenError(stderr, progName, name, err)
-			status = 1
+			reportInputError(stderr, progName, name, err)
+			status = 1 // R5.2: non-zero, but the remaining operands follow
 			continue
 		}
-		_, err = io.Copy(stdout, src)
+		var readFault error
+		_, err = io.Copy(stdout, faultReader{reader: src, fault: &readFault})
 		closeSource(closer)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "%s: %s: %v\n", progName, name, err)
-			status = 1
+			if readFault != nil && err == readFault {
+				reportInputError(stderr, progName, name, err)
+				status = 1 // R5.2: a failed operand does not stop the rest
+				continue
+			}
+			return writeErrorStatus(stderr, progName, err)
 		}
 	}
 	return status
@@ -210,7 +222,12 @@ func catPlain(progName string, files []string, stdout, stderr io.Writer) int {
 // the line number counts across files (R2.1), the blank-run detection spans
 // file boundaries (R3.2), and an unterminated line one source leaves behind
 // is completed by the next source rather than numbered twice (gcat turns
-// "x" plus "y\n" into the one line "xy").
+// "x" plus "y\n" into the one line "xy"). The exit-code contract is R5's:
+// open and read faults report their operand line and the remaining operands
+// are still processed (R5.2), and a stdout write fault ends the run through
+// writeErrorStatus (R5.3, R5.4) — the flush between sources catches the
+// fault before the next operand is read, as gcat stops at its first write
+// error.
 func catTransformed(progName string, opts options, files []string, stdout, stderr io.Writer) int {
 	status := 0
 	state := &lineState{number: 1} // R2.1: the count starts at 1 per invocation
@@ -218,21 +235,24 @@ func catTransformed(progName string, opts options, files []string, stdout, stder
 	for _, name := range files {
 		src, closer, err := openSource(name)
 		if err != nil {
-			reportOpenError(stderr, progName, name, err)
-			status = 1
+			reportInputError(stderr, progName, name, err)
+			status = 1 // R5.2: non-zero, but the remaining operands follow
 			continue
 		}
 		err = state.cat(out, src, opts)
 		closeSource(closer)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "%s: %s: %v\n", progName, name, err)
-			status = 1
+			reportInputError(stderr, progName, name, err)
+			status = 1 // R5.2: a failed operand does not stop the rest
+			continue
+		}
+		if err := out.Flush(); err != nil {
+			return writeErrorStatus(stderr, progName, err)
 		}
 	}
 	state.flush(out, opts)
 	if err := out.Flush(); err != nil {
-		_, _ = fmt.Fprintf(stderr, "%s: write error: %v\n", progName, err)
-		status = 1
+		return writeErrorStatus(stderr, progName, err)
 	}
 	return status
 }
@@ -257,15 +277,75 @@ func closeSource(closer io.Closer) {
 	}
 }
 
-// reportOpenError writes a gcat-shaped "cat: file: reason" line for the
-// source that could not be opened.
-func reportOpenError(stderr io.Writer, progName, name string, err error) {
-	var pathErr *fs.PathError
-	if errors.As(err, &pathErr) {
-		_, _ = fmt.Fprintf(stderr, "%s: %s: %v\n", progName, pathErr.Path, pathErr.Err)
-		return
+// faultReader tags the io.Copy source's own read failures, so catPlain can
+// attribute an io.Copy error, which never says which side failed, to the
+// input (R5.2: report the operand, keep going) or to stdout (R5.3: the
+// write fault that ends the run). io.Copy remains the copy engine, the way
+// the srd006-cat non-goals intend (no custom copy syscall): the wrapper
+// only watches Read, recording a failure before io.Copy returns it, while
+// a destination fault passes straight through, and the copy runs the plain
+// generic loop end to end, because a source without WriterTo keeps stdin
+// and a file inside that loop and the destination's own ReaderFrom falls
+// back to it too.
+type faultReader struct {
+	reader io.Reader
+	fault  *error
+}
+
+// Read runs one Read of the wrapped source and, on a failure that is not
+// the clean io.EOF, remembers it: the failure io.Copy returns is then
+// exactly the one recorded, which is how catPlain tells a read fault from
+// a write fault.
+func (fr faultReader) Read(p []byte) (int, error) {
+	n, err := fr.reader.Read(p)
+	if err != nil && err != io.EOF {
+		*fr.fault = err
 	}
-	_, _ = fmt.Fprintf(stderr, "%s: %s: %v\n", progName, name, err)
+	return n, err
+}
+
+// errnoText renders err as the C strerror text gcat reports: the Go message
+// of a syscall errno with its leading letter uppercased ("no such file or
+// directory" becomes "No such file or directory", what Go keeps lowercase
+// and macOS strerror capitalizes). Errno strings are ASCII, and an error
+// that is not an errno keeps its own text.
+func errnoText(err error) string {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		return strings.ToUpper(errno.Error()[:1]) + errno.Error()[1:]
+	}
+	return err.Error()
+}
+
+// reportInputError writes the gcat-shaped "cat: operand: reason" line for
+// an operand's open or read fault (srd006-cat R5.2): the operand as given
+// on the command line and the errno text, so "-" reports "-" the way gcat
+// reports it, not /dev/stdin.
+func reportInputError(stderr io.Writer, progName, name string, err error) {
+	_, _ = fmt.Fprintf(stderr, "%s: %s: %s\n", progName, name, errnoText(err))
+}
+
+// reportWriteError writes the gcat-shaped "cat: write error: reason" line
+// for the stdout fault that ends the run (srd006-cat R5.3).
+func reportWriteError(stderr io.Writer, progName string, err error) {
+	_, _ = fmt.Fprintf(stderr, "%s: write error: %s\n", progName, errnoText(err))
+}
+
+// writeErrorStatus returns the exit status a failed stdout write ends the
+// run with (srd006-cat R5.3, R5.4): a broken pipe means the downstream
+// consumer closed stdout, and the SIGPIPE handler pkg/sys installs at
+// startup exits 0, so cat exits 0 too and shows no message, the way GNU
+// dies silently on SIGPIPE (R5.4 forbids a non-zero exit there). Any other
+// write fault is reported once, gcat-shaped, and ends the run with 1 before
+// the remaining operands, which a failed input keeps processing (R5.2) but
+// a failed write does not, the way gcat stops at its first write error
+// (R5.3).
+func writeErrorStatus(stderr io.Writer, progName string, err error) int {
+	if errors.Is(err, syscall.EPIPE) {
+		return 0 // R5.4: the consumer closed the pipe
+	}
+	reportWriteError(stderr, progName, err)
+	return 1 // R5.3: the write fault must be reported and exit 1
 }
 
 // lineState carries one transformed pass across the sources of a cat
