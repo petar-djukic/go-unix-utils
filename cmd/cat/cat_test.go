@@ -137,3 +137,47 @@ func TestCatMeetsR3SqueezeBlank(t *testing.T) {
 	)
 	runCatDiffTests(t, tests)
 }
+
+// TestCatMeetsR4NonPrinting covers the srd006-cat R4 differential cases: -v
+// displays the control and high bytes in caret and M- notation while the tab
+// and the newline stay raw (R4.1, R4.2), -E puts a "$" before each newline and
+// none after an unterminated last line (R4.3), -T shows the tab as "^I" while
+// the other control bytes still pass through raw (R4.4), -A composes -v -E -T
+// (R4.5), -e is -v -E (R4.6), -t is -v -T (R4.7), -u is accepted without effect
+// (R4.8), the display composes with -n, -b and -s with blankness judged on the
+// raw line (R4.9), and a line one file leaves unterminated is transformed and
+// terminated by the next file. The text cases run beside the whole-byte cases
+// (AC5: text and binary inputs).
+func TestCatMeetsR4NonPrinting(t *testing.T) {
+	tests := []testutils.DiffTest{
+		{Name: "cat_show_nonprinting", Args: []string{"-v"}, Stdin: []byte("\x01\x09\x1b\x7f\x80\xff"), ExitCode: 0},
+		{Name: "cat_show_ends", Args: []string{"-E"}, Stdin: []byte("line one\nline two\n"), ExitCode: 0},
+		{Name: "cat_show_tabs", Args: []string{"-T"}, Stdin: []byte("col1\tcol2\tcol3"), ExitCode: 0},
+		{Name: "cat_show_all", Args: []string{"-A"}, Stdin: []byte("\x01\thello\n"), ExitCode: 0},
+		{Name: "cat_flag_e", Args: []string{"-e"}, Stdin: []byte("\x01hello\n"), ExitCode: 0},
+		{Name: "cat_flag_t", Args: []string{"-t"}, Stdin: []byte("\x01\thello"), ExitCode: 0},
+		{Name: "cat_flag_u_accepted", Args: []string{"-u"}, Stdin: []byte("test"), ExitCode: 0},
+		{Name: "cat_v_every_byte", Args: []string{"-v"}, Stdin: everyByteValue(), ExitCode: 0},
+		{Name: "cat_A_every_byte", Args: []string{"-A"}, Stdin: everyByteValue(), ExitCode: 0},
+		{Name: "cat_bundle_vET", Args: []string{"-vET"}, Stdin: []byte("\x01\tend\n"), ExitCode: 0},
+		{Name: "cat_bundle_vE", Args: []string{"-vE"}, Stdin: []byte("\x01end\n"), ExitCode: 0},
+		{Name: "cat_bundle_vT", Args: []string{"-vT"}, Stdin: []byte("\x01\tend\n"), ExitCode: 0},
+		{Name: "cat_long_show_nonprinting", Args: []string{"--show-nonprinting"}, Stdin: []byte("\x01\x7f\ta\n"), ExitCode: 0},
+		{Name: "cat_long_show_ends", Args: []string{"--show-ends"}, Stdin: []byte("a\n"), ExitCode: 0},
+		{Name: "cat_long_show_tabs", Args: []string{"--show-tabs"}, Stdin: []byte("a\tb\n"), ExitCode: 0},
+		{Name: "cat_long_show_all", Args: []string{"--show-all"}, Stdin: []byte("\x01\tb\n"), ExitCode: 0},
+		{Name: "cat_numbered_show_all", Args: []string{"-n", "-A"}, Stdin: []byte("a\n\nb\n"), ExitCode: 0},
+		{Name: "cat_nonblank_numbered_show_ends", Args: []string{"-b", "-E"}, Stdin: []byte("a\n\nb\n"), ExitCode: 0},
+		{Name: "cat_squeezed_numbered_show_all", Args: []string{"-Anbs"}, Stdin: []byte("\x01\n\n\t\n\n\x7f\n"), ExitCode: 0},
+		{Name: "cat_flag_u_with_flags", Args: []string{"-uA"}, Stdin: []byte("\x01\tz\n"), ExitCode: 0},
+	}
+	fixtures := catFixtures(t,
+		fixture{name: "tail_ctrl.txt", content: "no-1\x01"},
+		fixture{name: "head_tab.txt", content: "\tb\n"},
+	)
+	tests = append(tests,
+		testutils.DiffTest{Name: "cat_display_across_files", Args: []string{"-A", "tail_ctrl.txt", "head_tab.txt"}, WorkDir: fixtures, ExitCode: 0},
+		testutils.DiffTest{Name: "cat_display_numbered_across_files", Args: []string{"-n", "-A", "tail_ctrl.txt", "head_tab.txt"}, WorkDir: fixtures, ExitCode: 0},
+	)
+	runCatDiffTests(t, tests)
+}
