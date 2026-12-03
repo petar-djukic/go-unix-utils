@@ -117,6 +117,8 @@ The first comparison is of two arms on ep002-cat: opencode with ollama-cloud/glm
 
 Why the local arm stopped was looked into after it. Ollama 0.40.19's MLX runner drops its prompt cache when the machine is short of memory, so at 40,300 tokens three calls in a row each read the whole prompt, in 320, 264 and 255 s, and opencode's wait of 300 s for an answer ran out. That wait can be raised, and without the cache an issue would still take three to five hours. No second qwen run was made: the local fix failed its trial, Ollama Cloud has no qwen under the stored login, and there is no OpenRouter account to use. The runs repository's README has the measurements under "Why the local arm stopped".
 
+A merge says the gates passed, and a run's quality says how close the merged utility is to the GNU one. The runs repository's `scripts/run-quality.py` builds a run's merged utility and runs it beside the GNU utility on stored command lines, a file for each utility under `cases/`. A line counts when the output, the exit status and the message are all equal, the program's name set aside. For ep002-cat, on 28 command lines beside GNU cat 9.12, the glm arm's cat equals it on 15 and the real repository's on 27; the qwen arm merged no cat and has no number. The count is in each run's statistics and in a row of `comparisons/ep002-cat.md`.
+
 <!-- managed:begin: the init and onboard profiles write the text down to managed:end and refresh it on a rerun; write your own notes outside it -->
 # Program system repository
 
